@@ -1,0 +1,22 @@
+/* aurora/aurora-top.css
+   Copyright (c) 2026 John Bonzey
+   Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
+   Version 0.4.0   27-Dec-2026
+   Revision history
+     0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
+     0.3.0  27-Dec-2026  first version for any place */
+/* The banner, the menu and the bottom line, the same on every full page. */
+body{margin:0;background:#04122a}h1,h2,h3,p{margin:0}.fx{display:flex;flex-wrap:wrap}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.hdr{background:#04122a}
+.bn{display:flex;align-items:center;justify-content:space-between;gap:24px;box-sizing:border-box;padding:10px 3.4vw;background:linear-gradient(100deg,#ff5a5f,#ff9f43 34%,#ffd23f 56%,#2fc48d 78%,#1c8fe0);color:#17163f;text-decoration:none;font-family:'Red Hat Display','Segoe UI',sans-serif}
+.bn:hover{text-decoration:none}.bn.np{padding-top:22px;padding-bottom:22px}
+.bw{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
+.b1{font-weight:800;font-size:clamp(32px,4.2vw,76px);line-height:1;letter-spacing:-.045em}
+.b2{font-weight:800;font-size:clamp(16px,1.8vw,30px);line-height:1.15;letter-spacing:-.02em;margin-top:5px}
+.b3{font-weight:700;font-size:clamp(14px,1.1vw,18px);line-height:1.3;margin-top:2px}
+.bp{flex:0 0 clamp(120px,13vw,230px);transform:rotate(3deg);background:#fff;padding:6px 6px 16px;box-shadow:0 10px 24px #0005;box-sizing:border-box}.bp img{display:block;width:100%}
+.mn{display:flex;justify-content:center;padding:6px 2vw}.n{display:flex;flex-wrap:wrap}
+.n a{padding:12px 13px;font-size:17px;font-weight:600;color:#fff;text-decoration:none;font-family:'Exo 2','Segoe UI',sans-serif}.n a:hover{text-decoration:underline}
+.n a[aria-current]{background:#19f0a0;color:#04122a;border-radius:99px}
+.ftr{background:#030d1f;color:#aebfe0;font:15px/1.5 'Exo 2','Segoe UI',sans-serif;padding:18px 2vw 22px;text-align:center}.ftr a{color:#6ff5c0}

@@ -1,0 +1,1222 @@
+#!/usr/bin/env python3
+# aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
+# Copyright (c) 2026 John Bonzey
+# Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
+# Version 0.4.0   27-Dec-2026
+# Revision history
+#   0.4.0  27-Dec-2026  first version
+"""
+  sudo aurora setup           asks the questions on a page in your web browser, then installs. Run it again to change an answer
+  sudo aurora setup --text    the same questions in this window
+  sudo aurora update          puts in the newest release. Goes back by itself when something is not right
+  sudo aurora update FILE.zip the same, from a file you downloaded
+  sudo aurora undo            goes back to the version before. Needs nothing from GitHub
+  sudo aurora status          shows how it is doing. Changes nothing
+
+Your weather history is only read, never changed. Your answers, passwords and own files are never touched by an update.
+The web host is only logged in to by the upload that WeeWX makes after its reports, once each round, and once by the login test in setup.
+"""
+import fcntl
+import getpass
+import hashlib
+import json
+import os
+import pwd
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+PROJECT = 'jbonzey/aurora-weewx'   # the GitHub project
+NAP = float(os.environ.get('AURORA_NAP', 10))
+WHO = os.environ.get('SUDO_USER') or getpass.getuser()
+HOME = os.path.expanduser('~' + WHO)
+REPORTS = ('AuroraTagsReport', 'AuroraClientrawReport', 'AuroraExtraReport', 'AuroraPush')
+SERVICES = (('process_services', 'user.aurora_ws.WsWXCalculate'), ('xtype_services', 'user.aurora_xtypes.StdWSXTypes'),
+            ('archive_services', 'user.aurora_ws.WsArchive'), ('report_services', 'user.aurora_rtcr.RealtimeClientraw'))
+
+
+class Problem(Exception):
+    """something the owner has to know. The text is shown as it is"""
+
+
+def weewx_python():
+    """run on the Python that WeeWX uses, so that its parts can be imported"""
+    lib = os.environ.get('AURORA_WEEWX_LIB', '/usr/share/weewx')
+    if os.path.isdir(lib) and lib not in sys.path:
+        sys.path.insert(0, lib)
+    try:
+        import configobj, weewx  # noqa: F401
+        return
+    except ImportError:
+        pass
+    tries = [os.path.join(HOME, 'weewx-venv/bin/python3'), os.path.join(HOME, 'weewx-venv/bin/python')]
+    exe = shutil.which('weectl')
+    if exe:
+        with open(exe, 'rb') as f:
+            m = re.match(rb'#!(\S*python\S*)', f.readline())
+        if m:
+            tries.insert(0, m.group(1).decode())
+    for t in tries:
+        if os.path.exists(t) and os.environ.get('AURORA_AGAIN') != t:
+            os.environ['AURORA_AGAIN'] = t
+            os.execv(t, [t, os.path.realpath(__file__)] + sys.argv[1:])
+    raise Problem('WeeWX was not found on this computer. Aurora has to be set up on the computer that runs WeeWX.')
+
+
+def read(path, mode='r'):
+    with open(path, mode, **({} if 'b' in mode else {'encoding': 'utf-8'})) as f:
+        return f.read()
+
+
+def write(path, data, mode=0o644, like=None):
+    """in one step, so that nobody ever sees half a file"""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp-aurora'
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'wb') as f:
+        f.write(data if isinstance(data, bytes) else data.encode('utf-8'))
+    if like is not None:
+        os.chown(tmp, like.st_uid, like.st_gid)
+        mode = like.st_mode & 0o777
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def web(url, seconds=20, limit=3000000):
+    """(answer code, bytes). 0 = no answer"""
+    try:
+        r = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Aurora for WeeWX setup)', 'Cache-Control': 'no-cache'})
+        with urllib.request.urlopen(r, timeout=seconds) as f:
+            return f.status, f.read(limit)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(20000)
+    except Exception as e:
+        return 0, str(e).encode()
+
+
+def nws(path):
+    code, b = web(os.environ.get('AURORA_NWS', 'https://api.weather.gov') + path)
+    try:
+        return json.loads(b) if code == 200 else None
+    except ValueError:
+        return None
+
+
+def version_key(v):
+    return tuple(int(x) for x in re.findall(r'\d+', v)[:4])
+
+
+# ------------------------------------------------------------------ this computer
+class Computer(object):
+    def __init__(self):
+        import configobj
+        self.configobj = configobj
+        tries = [os.environ.get('AURORA_CONF'), '/etc/weewx/weewx.conf', os.path.join(HOME, 'weewx-data/weewx.conf')]
+        self.conf = next((t for t in tries if t and os.path.isfile(t)), None)
+        if not self.conf:
+            raise Problem('The settings file of WeeWX, weewx.conf, was not found. Aurora has to be set up on the computer that runs WeeWX.')
+        c = self.load()
+        self.root = os.path.normpath(os.path.join(os.path.dirname(self.conf), c.get('WEEWX_ROOT') or '.'))
+        self.user = os.path.join(self.root, c.get('USER_ROOT', 'bin/user'))
+        self.skins = os.path.join(self.root, c.get('StdReport', {}).get('SKIN_ROOT', 'skins'))
+        self.base = os.environ.get('AURORA_BASE') or '/var/lib/aurora-weewx'
+        # the user WeeWX runs as owns the weather history
+        lite = c.get('DatabaseTypes', {}).get('SQLite', {}).get('SQLITE_ROOT', 'archive')
+        self.data = os.path.join(self.root, lite)
+        name = c.get('DataBindings', {}).get(c.get('StdArchive', {}).get('data_binding', 'wx_binding'), {}).get('database', '')
+        d = c.get('Databases', {}).get(name, {})
+        self.sqlite = d.get('database_type', 'SQLite').lower() == 'sqlite'
+        self.db = os.path.join(self.data, d.get('database_name', 'weewx.sdb'))
+        s = os.stat(self.db if os.path.exists(self.db) else self.conf)
+        self.uid, self.gid = s.st_uid, s.st_gid
+        for p in (os.path.dirname(self.user),):
+            if p not in sys.path:
+                sys.path.insert(0, p)
+        self.made, self.site, self.own, self.notes = (os.path.join(self.base, x) for x in ('made', 'site', 'own', 'notes'))
+
+    def load(self, path=None):
+        return self.configobj.ConfigObj(path or self.conf, file_error=True, encoding='utf-8', interpolation=False, default_encoding='utf-8')
+
+    def folders(self):
+        for p in (self.base, self.site, self.own, self.made, self.notes, os.path.join(self.made, 'aurora')):
+            os.makedirs(p, exist_ok=True)
+        os.chmod(self.base, 0o755)
+        for d, _, F in list(os.walk(self.made)) + list(os.walk(self.notes)):
+            for x in [d] + [os.path.join(d, f) for f in F]:
+                os.chown(x, self.uid, self.gid)
+        os.chmod(self.notes, 0o700)
+
+    def as_weewx(self, *a, **k):
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+        if os.getuid() == 0:
+            k.update(user=self.uid, group=self.gid, extra_groups=[])
+            env['HOME'] = pwd.getpwuid(self.uid).pw_dir
+        return subprocess.run(a, env=env, capture_output=True, text=True, errors='replace', cwd='/', **k)
+
+    def running(self):
+        return subprocess.run(['systemctl', 'is-active', 'weewx'], capture_output=True, text=True).stdout.strip() == 'active'
+
+    def service(self, what):
+        subprocess.run(['systemctl', what, 'weewx'], capture_output=True)
+
+    def newest_record(self):
+        """(time of the newest record, did it rain in the hour before)"""
+        if not self.sqlite:
+            return time.time(), False
+        with sqlite3.connect('file:%s?mode=ro' % self.db, uri=True, timeout=30) as q:
+            return q.execute('SELECT max(dateTime), sum(CASE WHEN rain > 0 THEN 1 ELSE 0 END) > 0 FROM archive WHERE dateTime > ?', (time.time() - 3600,)).fetchone()
+
+    def history(self):
+        """(first record, last record) of the weather history"""
+        import weewx.manager
+        with weewx.manager.open_manager_with_config(self.config(), 'wx_binding') as m:
+            return m.firstGoodStamp(), m.lastGoodStamp()
+
+    def config(self, path=None):
+        """the settings the way WeeWX reads them"""
+        import weecfg
+        import weewx.units  # noqa: F401  (the user's extra observation types)
+        return weecfg.read_config(path or self.conf)[1]
+
+
+def state(pc, new=None):
+    """what this program has to remember: version, when it was put in, sums of what it wrote"""
+    p = os.path.join(pc.base, 'state.json')
+    if new is not None:
+        write(p, json.dumps(new, indent=1), 0o600)
+    try:
+        return json.loads(read(p))
+    except (OSError, ValueError):
+        return {}
+
+
+def answers(pc, new=None):
+    p = os.path.join(pc.base, 'answers.json')
+    if new is not None:
+        write(p, json.dumps(new, indent=1, ensure_ascii=False), 0o600)
+    try:
+        return json.loads(read(p))
+    except (OSError, ValueError):
+        return {}
+
+
+# ------------------------------------------------------------------ the questions. The browser page and the text window both use this list
+SAT = {'ne': 'CT DE MA MD ME NH NJ NY PA RI VA VT WV DC', 'se': 'AL FL GA NC SC TN', 'cgl': 'IL IN MI OH WI KY', 'umv': 'IA MN ND NE SD', 'smv': 'AR LA MS MO',
+       'sp': 'KS OK TX', 'nr': 'ID MT WY', 'sr': 'AZ CO NM UT', 'pnw': 'OR WA', 'psw': 'CA NV', 'ak': 'AK'}
+STEPS = [
+    ('Your station', 'What people see at the top of your website.', [
+        ('name', 'text', 'Name of your weather website', 'For example Maple Hill Weather. It is the big name at the top.', 1),
+        ('town', 'text', 'Town', 'For example Springfield', 1),
+        ('state', 'text', 'State, two letters', 'For example IL', 1),
+        ('latitude', 'text', 'Latitude', 'Taken from WeeWX. Visitors only ever get a rounded place, within about a mile.', 1),
+        ('longitude', 'text', 'Longitude', 'Taken from WeeWX. West is a minus number.', 1),
+        ('elevation_ft', 'text', 'Feet above sea level', 'Leave blank and it is not shown.', 0),
+        ('timezone', 'text', 'Time zone', 'For example America/Chicago', 1),
+        ('motto', 'text', 'A small line under the name', 'Leave blank for none.', 0)]),
+    ('Website FTP login', 'So WeeWX can send your website to your web host. The login stays on this computer. It is never sent to us or to GitHub.', [
+        ('address', 'text', 'Address of your website', 'What people type to see it, for example https://www.example.com or https://www.example.com/weather', 1),
+        ('ftp_host', 'text', 'FTP server name', 'From your web host, for example ftp.example.com', 1),
+        ('ftp_user', 'text', 'User name', '', 1),
+        ('ftp_password', 'password', 'Password', '', 1),
+        ('ftp_path', 'text', 'Folder on the web host', 'The folder your website is in, often /public_html. For a website in its own folder, for example /public_html/weather', 1),
+        ('ftp_method', 'choice', 'How to connect', 'Leave this alone unless your web host says otherwise.', 1, [['ftps', 'FTP with encryption (normal)'], ['sftp', 'SFTP'], ['ftp', 'FTP without encryption (not safe)']])]),
+    ('Weather history', 'Aurora uses the history WeeWX already has. It is only read. Nothing in it is changed or deleted.', [
+        ('history', 'note', 'Your history', '@history', 0),
+        ('old_reports', 'text', 'Folder with older NOAA reports', 'Only if you have monthly reports (NOAA-2015-03.txt and so on) from before this history began. Leave blank for none.', 0)]),
+    ('Webcam', 'No is fine. Then it is left out of the website, and the rest fills the space.', [
+        ('has_webcam', 'yes', 'Do you have a webcam?', '', 1),
+        ('webcam', 'text', 'Where is the newest picture?', 'On your website, for example webcam/latest.jpg, or a full https address', 1, None, 'has_webcam'),
+        ('webcam_video', 'text', 'A time lapse video', 'For example webcam/timelapse.mp4. Leave blank for none.', 0, None, 'has_webcam')]),
+    ('Extra sensors', 'These gave a reading in the last 7 days. Tick the ones people may see, and give each a name.', [
+        ('sensors', 'sensors', 'Your extra sensors', '', 0)]),
+    ('Headline', 'The words at the top of your main page.', [
+        ('claude', 'yes', 'Shall Claude write the headline?', 'No = it is made from the National Weather Service forecast. Yes needs your own Claude API key, and Anthropic charges you a little for each headline.', 1),
+        ('claude_key', 'password', 'Your Claude API key', 'It stays on this computer.', 1, None, 'claude')]),
+    ('Extras', 'All of these can stay blank. A blank one is not shown.', [
+        ('madis_id', 'text', 'CWOP or MADIS number', 'For example C1234. Gives a button to your data quality results.', 0),
+        ('radio_link', 'text', 'NOAA Weather Radio, address of the sound', '', 0),
+        ('radio_name', 'text', 'Name of that radio', 'For example NOAA Weather Radio, Springfield', 0),
+        ('contact_link', 'text', 'Contact page or email', 'For example mailto:me@example.com. Everybody can see it.', 0),
+        ('tip_link', 'text', 'Page for a tip', '', 0),
+        ('about', 'area', 'A few words about your station', '', 0),
+        ('listing', 'yes', 'Would you like your site listed on auburnweatherlive.com to show others your site?', 'Nothing is sent now. Yes gives you a link at the end, to a form you can look over first.', 1)])]
+FIELDS = {f[0]: f for _, _, L in STEPS for f in L}
+SECRET = [k for k, f in FIELDS.items() if f[1] == 'password']
+
+
+def suggest(pc):
+    """the answers so far, or what WeeWX already knows"""
+    a = answers(pc)
+    if a:
+        return a
+    c = pc.load()
+    s = c.get('Station', {})
+    alt = s.get('altitude') or []
+    alt = alt if isinstance(alt, list) else [alt]
+    try:
+        feet = round(float(alt[0]) * (3.28084 if len(alt) > 1 and 'met' in alt[1] else 1))
+    except (ValueError, IndexError):
+        feet = ''
+    zone = os.environ.get('TZ', '')
+    if '/' not in zone:
+        zone = os.path.realpath('/etc/localtime').partition('zoneinfo/')[2]
+    if '/' not in zone and os.path.exists('/etc/timezone'):
+        zone = read('/etc/timezone').strip()
+    loc = s.get('location', '')
+    loc = ', '.join(loc) if isinstance(loc, list) else loc
+    m = re.search(r'([A-Za-z .\'-]+), *([A-Z]{2})\b', loc)
+    a = {'name': loc, 'town': m.group(1).strip() if m else '', 'state': m.group(2) if m else '', 'latitude': s.get('latitude', ''), 'longitude': s.get('longitude', ''),
+         'elevation_ft': feet, 'timezone': zone, 'address': s.get('station_url', ''), 'ftp_method': 'ftps', 'ftp_path': '/public_html', 'sensors': {}}
+    f = c.get('StdReport', {}).get('FTP', {})                            # WeeWX's own uploader knows the login already
+    if f.get('server') and 'replace' not in str(f.get('server')).lower():
+        a.update(ftp_host=f.get('server', ''), ftp_user=f.get('user', ''), ftp_path=f.get('path', '/public_html'))
+    where = place(a['latitude'], a['longitude'])
+    if where:
+        a['town'], a['state'], a['timezone'] = a['town'] or where['town'], a['state'] or where['state'], zone
+    return a
+
+
+def place(lat, lon):
+    """what the National Weather Service knows about a spot. None = no answer"""
+    try:
+        p = nws('/points/%.4f,%.4f' % (float(lat), float(lon)))['properties']
+        r = p['relativeLocation']['properties']
+        o = {'town': r['city'], 'state': r['state'], 'timezone': p.get('timeZone'), 'radar': p.get('radarStation') or '', 'airport': '', 'airport_name': ''}
+    except (TypeError, KeyError, ValueError):
+        return None
+    st = nws('/gridpoints/%s/%s,%s/stations' % (p.get('gridId'), p.get('gridX'), p.get('gridY')))
+    for s in (st or {}).get('features', [])[:12]:
+        q = s['properties']
+        if re.match(r'[KP][A-Z]{3}$', q['stationIdentifier']):
+            o['airport'], o['airport_name'] = q['stationIdentifier'], q['name'].split(',')[0].strip()
+            break
+    return o
+
+
+def sensors_here(pc):
+    """[(WeeWX name, reading, name from weewx.conf)] of the extra sensors with a reading in the last 7 days"""
+    import importlib.util
+    import weewx.manager
+    spec = importlib.util.spec_from_file_location('aurora_extra_new', os.path.join(HERE, 'weewx/bin/user/aurora_extra.py'))
+    x = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(x)
+    c = pc.config()
+    names = {}
+    for t in (c.get('StdReport', {}).get('Defaults', {}), ):
+        names.update(t.get('Labels', {}).get('Generic', {}))
+    with weewx.manager.open_manager_with_config(c, 'wx_binding') as m:
+        return [(n, v + u, names.get(n) or re.sub(r'(?<=[a-z])(?=[A-Z0-9])', ' ', n).capitalize()) for n, v, u in x.found(m, m.lastGoodStamp() or time.time())]
+
+
+def wrong(a):
+    """{question: what is wrong with the answer}"""
+    e = {}
+    for k, f in FIELDS.items():
+        shown = len(f) < 7 or a.get(f[6])
+        v = a.get(k)
+        if f[1] in ('text', 'password', 'area'):
+            v = '' if v is None else str(v).strip()
+            a[k] = v
+            if f[4] and shown and not v:
+                e[k] = 'Please fill this in.'
+            elif re.search(r'[\x00-\x08\x0b-\x1f]' if f[1] == 'area' else r'[\x00-\x1f]', v):
+                e[k] = 'There is a character in here that does not belong.'
+    num = lambda k, lo, hi: None if k in e else e.update({k: 'This must be a number between %s and %s.' % (lo, hi)}) if not re.match(r'-?\d+(\.\d+)?$', str(a.get(k, ''))) or not lo <= float(a[k]) <= hi else None
+    num('latitude', 13, 72), num('longitude', -180, -64)
+    if str(a.get('elevation_ft', '')) != '':
+        num('elevation_ft', -300, 15000)
+    if 'state' not in e:
+        a['state'] = a['state'].upper()
+        if not re.match(r'[A-Z]{2}$', a['state']):
+            e['state'] = 'Two letters, please. Aurora is for places in the USA.'
+    if 'timezone' not in e:
+        try:
+            from zoneinfo import ZoneInfo
+            from datetime import datetime
+            if datetime.now(ZoneInfo(a['timezone'])).utcoffset() != datetime.now().astimezone().utcoffset():
+                e['timezone'] = 'The clock of this computer is set to another time zone (%s). They have to be the same, or your readings look hours old.' % (time.tzname[time.localtime().tm_isdst > 0])
+        except Exception:
+            e['timezone'] = 'This is not a time zone. For example America/Chicago'
+    if 'address' not in e:
+        a['address'] = a['address'].rstrip('/')
+        if not re.match(r'https?://[\w.-]+(:\d+)?(/[\w./-]*)?$', a['address']):
+            e['address'] = 'It must begin with https:// and have no spaces, for example https://www.example.com'
+    if 'ftp_host' not in e:
+        a['ftp_host'] = re.sub(r'^\w+://', '', a['ftp_host']).strip('/')
+        if not re.match(r'[\w.-]+(:\d+)?$', a['ftp_host']):
+            e['ftp_host'] = 'Only the name, for example ftp.example.com'
+    if '%(' in str(a.get('ftp_password', '')) or '%(' in str(a.get('claude_key', '')):
+        e['ftp_password'] = 'WeeWX cannot keep a password with %( in it. Please choose another password at your web host.'
+    if 'ftp_path' not in e:
+        a['ftp_path'] = '/' + a['ftp_path'].strip('/')
+        if '..' in a['ftp_path']:
+            e['ftp_path'] = 'Please give the folder without ..'
+    for k in ('radio_link', 'tip_link', 'contact_link'):
+        if a.get(k) and not re.match(r'(https?://|mailto:)\S+$', a[k]):
+            e[k] = 'It must begin with https://' + (' or mailto:' if k == 'contact_link' else '')
+    for k in ('webcam', 'webcam_video'):
+        if a.get('has_webcam') and a.get(k) and (re.search(r'\s|\.\.', a[k]) or re.match(r'(?!https?:)\w+:', a[k])):
+            e[k] = 'For example webcam/latest.jpg, or a full https address'
+    if a.get('madis_id') and not re.match(r'\w{3,12}$', a['madis_id']):
+        e['madis_id'] = 'Only letters and numbers, for example C1234'
+    if a.get('old_reports') and not os.path.isdir(a['old_reports']):
+        e['old_reports'] = 'There is no such folder on this computer.'
+    s = a.get('sensors') if isinstance(a.get('sensors'), dict) else {}
+    a['sensors'] = {k: str(v).strip()[:60] for k, v in s.items() if re.match(r'[A-Za-z_]\w*$', k) and str(v).strip()}
+    return e
+
+
+# ------------------------------------------------------------------ the login test: one login, and everything is looked at in that one
+def fetch(c, command):
+    """what an FTP server sends for one command. Some servers just hang up at the end; their answer after it decides, and it is always read"""
+    import ftplib
+    import ssl
+    c.voidcmd('TYPE I')
+    out = []
+    try:
+        conn = c.transfercmd(command)
+    except ftplib.error_perm as e:
+        if str(e)[:3] == '550':                                  # nothing there
+            return b''
+        raise
+    with conn:
+        while True:
+            try:
+                b = conn.recv(65536)
+            except ssl.SSLEOFError:
+                b = b''
+            if not b:
+                break
+            out.append(b)
+        if isinstance(conn, ssl.SSLSocket):
+            try:
+                conn.unwrap()
+            except (OSError, ValueError):
+                pass
+    c.voidresp()
+    return b''.join(out)
+
+
+def try_login(pc, a):
+    """returns [(good?, text)]. Leaves nothing behind on the web host"""
+    sys.path.insert(0, os.path.join(HERE, 'weewx/bin/user'))
+    import aurora_push as p
+    host, _, port = a['ftp_host'].partition(':')
+    path = '/' + a['ftp_path'].strip('/') + ('/' if a['ftp_path'].strip('/') else '')
+    o = {'method': a['ftp_method'], 'host': host, 'port': int(port or 0), 'user': a['ftp_user'], 'password': a['ftp_password'], 'verify': not os.environ.get('AURORA_NOVERIFY'),
+         'hostkeys': os.path.join(pc.notes, 'hostkeys')}
+    pc.folders()
+    con = (p.Sftp if o['method'] == 'sftp' else p.Ftp)(o)
+    made, out, name = False, [], 'aurora-test-%s.php' % hashlib.sha256(os.urandom(16)).hexdigest()[:20]
+    ftp = o['method'] != 'sftp'
+    try:
+        try:
+            con.open()
+        except p.Refused:
+            return [(False, 'The web host does not accept this user name and password.')]
+        except ImportError:
+            return [(False, 'SFTP needs the Python part paramiko, and it is not on this computer. FTP with encryption usually works too.')]
+        except Exception as e:
+            t = str(e) or type(e).__name__
+            if 'certificate' in t.lower():
+                return [(False, 'The web host answers, but its certificate is for another name. Ask your web host for the exact FTP server name to use with encryption. (%s)' % t[:140])]
+            return [(False, 'No connection to %s (%s). Check the FTP server name.' % (host, t[:120]))]
+        out.append((True, 'The login works.'))
+        try:
+            L = fetch(con.c, 'NLST ' + path).decode('utf-8', 'replace').split('\n') if ftp else con.f.listdir(path)
+            L = [x.strip().rstrip('/') for x in L if x.strip()]
+        except Exception:
+            L = []
+        made = False
+        if not L and path != '/':                                # is it there? If not, make it. When the test fails it goes away again
+            try:
+                (con.c.mkd if ftp else con.f.mkdir)(path.rstrip('/'))
+                made = True
+            except Exception:
+                pass
+        there = {os.path.basename(x) for x in L}
+        old = sorted(there & {'index.html', 'index.htm', 'index.php', 'default.html', 'home.html', 'cell.php'})
+        with tempfile.TemporaryFile() as f:
+            f.write(b"<?php echo 'aurora ', PHP_VERSION;")
+            f.seek(0)
+            try:
+                con.put(f, path + name, lambda: True)
+            except Exception as e:
+                return out + [(False, 'The folder %s cannot be written to (%s). Check the folder.' % (path, str(e)[:100]))]
+        out.append((True, 'The folder %s can be written to.' % path))
+        code, b = web(a['address'] + '/' + name)
+        if code != 200:                                          # the web server can be a moment behind the FTP server
+            time.sleep(3)
+            code, b = web(a['address'] + '/' + name)
+        m = re.match(rb'aurora (\d+)\.(\d+)', b)
+        if m:
+            v = (int(m.group(1)), int(m.group(2)))
+            out.append((v >= (8, 3), 'Your web host runs PHP %d.%d%s' % (v + ('' if v >= (8, 3) else '. Aurora needs PHP 8.3 or newer. You can usually choose it in the control panel of your web host.',))))
+        elif b.startswith(b'<?php'):
+            out.append((False, 'Your web host does not run PHP. Aurora needs PHP 8.3 or newer.'))
+        else:
+            out.append((False, 'The folder %s and the address %s do not belong together: a test file put in that folder was not found at that address (answer %s). Check the folder.' % (path, a['address'], code or 'none')))
+        mine = b'Aurora for WeeWX' in (web(a['address'] + '/aurora/aurora-top.css')[1])
+        block = [x for x in old if x not in ('index.php', 'cell.php')]           # most web hosts show index.html before index.php
+        if old and not block and not mine and a.get('replace') == path:
+            out.append((True, 'The website that is in this folder now (%s) will be replaced. A copy of those files is in %s' % (', '.join(old), os.path.join(pc.base, 'was-on-the-website'))))
+        elif block or old and not mine:
+            save = os.path.join(pc.base, 'was-on-the-website')
+            os.makedirs(save, exist_ok=True)
+            for x in old:                                        # a copy of every page that Aurora would write over
+                with open(os.path.join(save, x), 'wb') as f:
+                    f.write(fetch(con.c, 'RETR ' + path + x)) if ftp else con.f.getfo(path + x, f)
+            out.append((False, 'There is already a website in this folder (%s). Aurora would %s. Give Aurora its own folder, for example %sweather with the address %s/weather' % (
+                ', '.join(old), 'write over it' if not block else 'stay hidden behind it', path, a['address']), *([] if block else ['replace'])))
+        return out
+    finally:
+        try:
+            for x in (name, name + '.new'):
+                try:
+                    con.c.delete(path + x) if ftp else con.f.remove(path + x)
+                except Exception:
+                    pass
+            if made and not all(r[0] for r in out):
+                try:
+                    (con.c.rmd if ftp else con.f.rmdir)(path.rstrip('/'))
+                except Exception:
+                    pass
+        finally:
+            con.close(True)
+
+
+# ------------------------------------------------------------------ making the settings
+US = {'group_altitude': 'foot', 'group_degree_day': 'degree_F_day', 'group_distance': 'mile', 'group_pressure': 'inHg', 'group_pressurerate': 'inHg_per_hour', 'group_rain': 'inch',
+      'group_rainrate': 'inch_per_hour', 'group_speed': 'mile_per_hour', 'group_speed2': 'mile_per_hour2', 'group_temperature': 'degree_F'}
+CLIENTRAW = {'degree_C': '%.1f', 'degree_compass': '%.0f', 'foot': '%.0f', 'hPa': '%.1f', 'km': '%.1f', 'knot': '%.1f', 'mm': '%.1f', 'percent': '%.0f', 'uv_index': '%.1f',
+             'watt_per_meter_squared': '%.0f', 'NONE': '--'}
+
+
+def listed(v):
+    return [x for x in (v if isinstance(v, list) else [v]) if x]
+
+
+def merge(have, new):
+    for k, v in new.items():
+        if isinstance(v, dict):
+            if not isinstance(have.get(k), dict):
+                have[k] = {}
+            merge(have[k], v)
+        else:
+            have[k] = v
+
+
+def new_conf(pc, a):
+    """weewx.conf with the parts of Aurora in it. Everything else stays as it is"""
+    c = pc.load()
+    host, _, port = a['ftp_host'].partition(':')
+    S = c.setdefault('StdReport', {})
+    for r in REPORTS:                                            # always last, and the upload after everything
+        S.pop(r, None)
+    merge(S, {
+        'AuroraTagsReport': {'HTML_ROOT': pc.made, 'skin': 'AuroraTags', 'enable': 'true', 'Units': {
+            'Groups': US, 'StringFormats': {'NONE': '--'}, 'TimeFormats': {'date_f': '%-m/%-d/%Y', 'date_time_f': '%-m/%-d/%Y %H:%M'}}},
+        'AuroraClientrawReport': {'HTML_ROOT': pc.made, 'skin': 'AuroraClientraw', 'enable': 'true', 'Units': {'StringFormats': CLIENTRAW}},
+        'AuroraExtraReport': {'HTML_ROOT': pc.made, 'skin': 'AuroraExtra', 'enable': 'true', 'Units': {'Groups': US}},
+        'AuroraPush': {'HTML_ROOT': pc.made, 'skin': 'AuroraPush', 'enable': 'true', 'method': a['ftp_method'], 'host': host, 'user': a['ftp_user'], 'password': a['ftp_password'],
+                       'path': a['ftp_path'], 'first': ['WEEWXtags.php', 'aurora-settings.php'], 'exclude': ['clientraw.txt'], 'second_try': '90', 'delay': '0',
+                       'also': ['%s -> /' % pc.own, '%s -> /' % pc.site], 'visit': [a['address'] + '/wxtags-cache-refresh.php', a['address'] + '/aqi-uv-cache-refresh.php'],
+                       'visit_hourly': [a['address'] + '/usa-extremes-refresh.php']}})
+    if port:
+        S['AuroraPush']['port'] = port
+    if os.environ.get('AURORA_NOVERIFY'):
+        S['AuroraPush']['verify'] = 'false'
+    c.setdefault('DataBindings', {})['aurora_binding'] = {'database': 'aurora_sqlite', 'table_name': 'archive', 'manager': 'weewx.manager.DaySummaryManager', 'schema': 'user.aurora_schema.ws_schema'}
+    D = c.setdefault('Databases', {}).setdefault('aurora_sqlite', {})      # a station that runs our plugin already keeps its database
+    D['database_type'] = 'SQLite'
+    D.setdefault('database_name', 'aurora.sdb')
+    A = c.setdefault('WeewxAurora', {})
+    for k in ('Sensors', 'Website', 'Headline'):
+        A.pop(k, None)
+    for k, v in (('data_binding', 'aurora_binding'), ('sunshine_threshold', '120'), ('storm_dry_hours', '24')):
+        A.setdefault(k, v)
+    merge(A, {'RealtimeClientraw': {'remote_server_url': a['address'] + '/post_clientraw.php', 'rtcr_path': pc.made, 'min_interval': '10', 'date_format': '%-m/%-d/%Y',
+                                    'long_time_format': '%-I:%M:%S_%p', 'short_time_format': '%-I:%M_%p'},
+              'Sensors': dict(a['sensors']),
+              'Website': {'latitude': a['latitude'], 'longitude': a['longitude'], 'town': a['town'], 'place': a['town'] + ', ' + a['state'], 'timezone': a['timezone'], 'address': a['address'],
+                          'project': PROJECT, 'notes': pc.notes},
+              'Headline': {'enable': 'false' if a.get('own_headline') else 'true', 'claude_key': a.get('claude_key', '') if a.get('claude') else ''}})
+    Q = c.setdefault('Engine', {}).setdefault('Services', {})
+    for k, s in SERVICES:
+        L = listed(Q.get(k, []))
+        if s not in L:
+            Q[k] = L + [s]
+    K = c.setdefault('StdWXCalculate', {}).setdefault('Calculations', {})
+    K.setdefault('wet_bulb', 'prefer_hardware')
+    K.setdefault('abs_humidity', ['prefer_hardware', 'archive'])
+    M = c.setdefault('Accumulator', {})
+    M.setdefault('forecastRule', {'extractor': 'last'})
+    M.setdefault('forecastText', {'accumulator': 'firstlast', 'extractor': 'last'})
+    return c
+
+
+def without(pc, c):
+    """the settings without the parts of Aurora, for going back to before the first install"""
+    for r in REPORTS:
+        c.get('StdReport', {}).pop(r, None)
+    c.get('DataBindings', {}).pop('aurora_binding', None)
+    c.get('Databases', {}).pop('aurora_sqlite', None)
+    c.pop('WeewxAurora', None)
+    Q = c.get('Engine', {}).get('Services', {})
+    for k, s in SERVICES:
+        if k in Q:
+            Q[k] = [x for x in listed(Q[k]) if x != s]
+    return c
+
+
+def conf_bytes(pc, c):
+    """as text, and read back once to be sure that WeeWX will find what we put in"""
+    from io import BytesIO
+    b = BytesIO()
+    c.write(b)
+    t = b.getvalue()
+    d = pc.configobj.ConfigObj(BytesIO(t), encoding='utf-8', interpolation=False, default_encoding='utf-8')
+    if d.dict() != c.dict():
+        bad = [k for k in c.dict() if c.dict()[k] != d.dict().get(k)]
+        raise Problem('The settings could not be written safely (%s). A name or password may hold quotes that WeeWX cannot keep. Nothing was changed.' % ', '.join(bad))
+    return t
+
+
+def php(v):
+    if isinstance(v, bool):
+        return 'true' if v else 'false'
+    if v is None:
+        return 'null'
+    if isinstance(v, (int, float)):
+        return repr(v)
+    if isinstance(v, dict):
+        return '[' + ', '.join('%s => %s' % (php(str(k)), php(x)) for k, x in v.items()) + ']'
+    return "'" + str(v).replace('\\', '\\\\').replace("'", "\\'") + "'"
+
+
+def settings_php(a):
+    s = {'name': a['name'], 'motto': a['motto'], 'address': a['address'], 'town': a['town'], 'state': a['state'], 'latitude': float(a['latitude']), 'longitude': float(a['longitude']),
+         'elevation_ft': float(a['elevation_ft']) if str(a['elevation_ft']) else None, 'timezone': a['timezone'], 'airport': a.get('airport', ''), 'radar': a.get('radar', ''),
+         'airports': {a['airport']: a.get('airport_name') or a['town']} if a.get('airport') else {},
+         'satellite': next((k for k, v in SAT.items() if a['state'] in v.split()), ''), 'webcam': a['webcam'] if a.get('has_webcam') else '',
+         'webcam_video': a['webcam_video'] if a.get('has_webcam') else ''}
+    s.update({k: a[k] for k in ('madis_id', 'radio_link', 'radio_name', 'contact_link', 'tip_link', 'about')})
+    if a.get('banner_photo'):
+        s.update(banner_photo=a['banner_photo'], banner_photo_words=a.get('banner_photo_words', ''))
+    return ("<?php\n// The settings of this website, made by the setup. Do not change this file: run  sudo aurora setup  again.\n"
+            "// Settings the setup does not ask for (see aurora-settings.sample.php) go in  %s/aurora-own-settings.php\nreturn [\n" % '@OWN@'
+            + ''.join('    %s => %s,\n' % (php(k), php(v)) for k, v in s.items()) + '];\n')
+
+
+# ------------------------------------------------------------------ putting files in place
+def tree(root):
+    out = {}
+    for d, D, F in os.walk(root):
+        D[:] = [x for x in D if x != '__pycache__']
+        for f in F:
+            if not f.endswith(('.pyc', '.tmp-aurora')):
+                p = os.path.join(d, f)
+                out[os.path.relpath(p, root)] = p
+    return out
+
+
+def same(a, b):
+    try:
+        return os.path.getsize(a) == os.path.getsize(b) and read(a, 'rb') == read(b, 'rb')
+    except OSError:
+        return False
+
+
+def plugin_files(pc, release):
+    """{file on this computer: file in the release}"""
+    w = os.path.join(release, 'weewx')
+    out = {os.path.join(pc.user, n): p for n, p in tree(os.path.join(w, 'bin/user')).items()}
+    out.update({os.path.join(pc.skins, n): p for n, p in tree(os.path.join(w, 'skins')).items()})
+    return out
+
+
+def put_site(pc, release, a):
+    """the website files in the folder the upload looks at. Only what is different is written, so only that is sent"""
+    new = {n: p for n, p in tree(os.path.join(release, 'website')).items() if n != 'aurora-settings.sample.php'}
+    for n, p in new.items():
+        t = os.path.join(pc.site, n)
+        if not same(p, t):
+            write(t, read(p, 'rb'))
+    s = settings_php(a).replace('@OWN@', pc.own)
+    t = os.path.join(pc.site, 'aurora-settings.php')
+    if not os.path.exists(t) or read(t) != s:
+        write(t, s)
+    for n, p in tree(pc.site).items():
+        if n not in new and n != 'aurora-settings.php':
+            os.remove(p)
+    if a.get('old_reports'):                                     # older NOAA reports, never over a newer one of WeeWX
+        for f in sorted(os.listdir(a['old_reports'])):
+            m = re.match(r'NOAA-(\d{4})(?:-(\d\d))?\.txt$', f)
+            t = os.path.join(pc.own, 'NOAA', f)
+            if m and not os.path.exists(os.path.join(pc.made, 'NOAA', f)) and not os.path.exists(t):
+                write(t, read(os.path.join(a['old_reports'], f), 'rb'))
+
+
+def keep(pc):
+    """a full copy of what is there now: settings, plugin, website files. Returns its folder"""
+    st = state(pc)
+    B = os.path.join(pc.base, 'before', time.strftime('%Y%m%d-%H%M%S'))
+    os.makedirs(B, mode=0o700)
+    shutil.copy2(pc.conf, os.path.join(B, 'weewx.conf'))
+    if not same(pc.conf, os.path.join(B, 'weewx.conf')):
+        raise Problem('The backup of weewx.conf failed. Nothing was changed.')
+    had = {}
+    for p in sorted(set(plugin_files(pc, HERE)) | set(st.get('plugin', []))):
+        if os.path.exists(p):
+            q = os.path.join(B, 'plugin', hashlib.sha256(p.encode()).hexdigest()[:24])
+            os.makedirs(os.path.dirname(q), exist_ok=True)
+            shutil.copy2(p, q)
+            had[p] = os.path.basename(q)
+    if os.path.isdir(pc.site):
+        shutil.copytree(pc.site, os.path.join(B, 'site'))
+    write(os.path.join(B, 'what.json'), json.dumps({'version': st.get('version'), 'plugin': had, 'all': sorted(set(plugin_files(pc, HERE)) | set(st.get('plugin', []))), 'answers': answers(pc),
+                                                    'conf_after': None}), 0o600)
+    return B
+
+
+def fill_history(pc, conf, say):
+    """the day/night database, made from the weather history while WeeWX keeps running. The history is only read"""
+    from user import aurora_ws
+    import weewx.manager
+    if not pc.sqlite:
+        say('Your history is in MySQL. WeeWX fills the day/night database at its next start. That can take some minutes.')
+        return
+    final = os.path.join(pc.data, conf['Databases']['aurora_sqlite']['database_name'])
+    work = os.path.join(pc.data, 'aurora-filling.sdb')
+    if os.path.exists(final):
+        return                                                   # it is there; WeeWX brings the last records over when it starts
+    for x in ('', '-journal', '-wal', '-shm'):
+        if os.path.exists(work + x):
+            os.remove(work + x)
+    old = os.path.join(pc.data, 'weewxwd.sdb')                    # weewx-saratoga keeps the same numbers: take a copy
+    if os.path.exists(old):
+        try:
+            with sqlite3.connect('file:%s?mode=ro' % old, uri=True, timeout=60) as q, sqlite3.connect(work) as z:
+                q.backup(z)
+            z.close()
+            say('Took the day/night numbers of the weewx-saratoga plugin over.')
+        except sqlite3.Error:
+            os.path.exists(work) and os.remove(work)
+    c = conf.dict()
+    c['Databases']['aurora_sqlite']['database_name'] = 'aurora-filling.sdb'
+    c['WEEWX_ROOT'] = pc.root
+    last = [0]
+
+    def progress(n, of):
+        if time.time() - last[0] > 3:
+            last[0] = time.time()
+            say('Reading your weather history: %s of %s records (%d%%)' % (format(n, ','), format(of, ','), 100 * n / max(of, 1)), True)
+    with weewx.manager.open_manager_with_config(c, 'aurora_binding', initialize=True) as m, weewx.manager.open_manager_with_config(c, c.get('StdArchive', {}).get('data_binding', 'wx_binding')) as wx:
+        try:
+            limit = float(c['WeewxAurora'].get('sunshine_threshold', 120))
+            n = aurora_ws.backfill(m, wx, limit, m.lastGoodStamp() or 0, progress)
+        except Exception as e:
+            raise Problem('The day/night database could not be made (%s: %s). Your history was not touched.' % (type(e).__name__, str(e)[:160]))
+    os.chown(work, pc.uid, pc.gid)
+    os.replace(work, final)
+    say('Read %s records of your weather history.' % format(n, ','))
+
+
+def first_files(pc, conf, say):
+    """let the new reports make their files once, before anything is switched over"""
+    with tempfile.TemporaryDirectory() as T:
+        os.chmod(T, 0o755)
+        c = pc.configobj.ConfigObj(conf.dict(), interpolation=False, encoding='utf-8', default_encoding='utf-8')
+        c['WEEWX_ROOT'] = pc.root
+        c['WeewxAurora']['Headline']['enable'] = 'false'
+        p = os.path.join(T, 'weewx.conf')
+        write(p, conf_bytes(pc, c), 0o600)
+        os.chown(p, pc.uid, pc.gid)
+        names = ', '.join('user.' + f[:-3] for f in sorted(os.listdir(os.path.join(HERE, 'weewx/bin/user'))) if f.endswith('.py'))
+        r = pc.as_weewx(sys.executable, '-c', 'import sys; sys.path[:0] = %r; import %s' % ([os.path.dirname(pc.user)] + [p for p in sys.path if p], names))
+        if r.returncode:
+            raise Problem('The plugin does not load on this computer (%s). WeeWX was not restarted.' % (r.stderr.strip().splitlines() or ['no reason given'])[-1][:200])
+        exe = shutil.which('weectl') or os.path.join(os.path.dirname(sys.executable), 'weectl')
+        r = pc.as_weewx(exe, 'report', 'run', *REPORTS[:3], '--config=' + p)
+    t = os.path.join(pc.made, 'WEEWXtags.php')
+    if not os.path.exists(t) or time.time() - os.path.getmtime(t) > 900 or 'end of WEEWXtags.php' not in read(t)[-400:]:
+        raise Problem('The new reports did not make their files. ' + (r.stdout + r.stderr).strip()[-600:])
+    for f in ('clientrawextra.txt', 'clientrawdaily.txt', 'aurora-extra.json'):
+        if not os.path.exists(os.path.join(pc.made, f)):
+            raise Problem('%s was not made. %s' % (f, (r.stdout + r.stderr).strip()[-600:]))
+    n = len([f for f in os.listdir(os.path.join(pc.made, 'NOAA')) if re.match(r'NOAA-\d{4}-\d\d\.txt$', f)]) if os.path.isdir(os.path.join(pc.made, 'NOAA')) else 0
+    say('The numbers, the graphs and %d monthly reports are made.' % n)
+
+
+def first_headline(pc, a, say):
+    try:
+        from user import aurora_forecast as f
+        f.configure(a['latitude'], a['longitude'], a['town'], a['town'] + ', ' + a['state'], a['timezone'], '', os.path.join(pc.made, 'aurora'), pc.notes, a.get('claude_key', '') if a.get('claude') else '')
+        h = f.once()
+        say('Headline: ' + h if h else 'The forecast is not there yet. WeeWX tries again after its next reports.')
+    except Exception as e:
+        say('The headline could not be made yet (%s). WeeWX tries again after its next reports.' % str(e)[:100])
+    pc.folders()
+
+
+# ------------------------------------------------------------------ looking whether the website is right
+def check(a, version):
+    """[] when all is well, else what is wrong"""
+    bad, t, u = [], '?t=%d' % time.time(), a['address']
+    code, b = web(u + '/aurora/VERSION' + t)
+    if code != 200 or b.strip().decode('latin-1') != version:
+        bad.append('the website still says version %s' % (b.strip()[:12].decode('latin-1') if code == 200 else 'nothing (%s)' % code))
+    for p in ('index.php', 'cell.php'):
+        code, b = web(u + '/' + p + t)
+        if code != 200 or b'PAGE-RENDER-COMPLETE' not in b:
+            m = re.search(rb'<h1[^>]*>([^<]*)</h1><p>([^<]*)', b)
+            bad.append('%s does not come through whole (%s%s)' % (p, code or 'no answer', ', ' + b' '.join(m.groups()).decode('utf-8', 'replace')[:200] if m else ''))
+    for p in ('radar', 'forecast', 'graphs', 'records', 'station'):
+        code, b = web(u + '/aurora/%s.php' % p + t)
+        if code != 200 or not b.rstrip().endswith(b'</html>') or re.search(rb'(Fatal|Parse) error', b):
+            bad.append('the page %s does not come through whole (%s)' % (p, code or 'no answer'))
+    for p in ('', '?p=records', '?p=station'):
+        code, b = web(u + '/aurora/aurora-data.php' + (p + '&' if p else '?') + t[1:])
+        try:
+            d = json.loads(b)
+            if not d.get('ok'):
+                raise ValueError(str(d.get('files_failed') or d.get('why'))[:120])
+        except ValueError as e:
+            bad.append('the numbers of %s are not there (%s)' % (p or 'the main page', str(e)[:120]))
+    return bad
+
+
+def wait_for_site(pc, a, version, since, say, minutes=None):
+    """wait for the normal upload of WeeWX, then look at the website"""
+    minutes = minutes or float(os.environ.get('AURORA_WAIT', 40))
+    end, told, bad = time.time() + minutes * 60, 0, ['nothing was uploaded']
+    st = os.path.join(pc.made, '#onepush-AuroraPush.json')
+    while time.time() < end:
+        time.sleep(NAP)
+        if not pc.running() and time.time() - since > 60:
+            return ['WeeWX does not run any more']
+        up = os.path.exists(st) and os.path.getmtime(st) > since
+        if up:
+            code, b = web(a['address'] + '/aurora/VERSION?t=%d' % time.time())
+            if code == 200 and b.strip().decode('latin-1') == version:
+                for i in range(4):
+                    time.sleep(NAP)                              # the last files of the round, and the first visits of the timed pages
+                    bad = check(a, version)
+                    if not bad:
+                        return []
+                return bad
+        if time.time() - told > 45:
+            told = time.time()
+            say('Waiting for the next upload by WeeWX. It goes by itself after the reports. (%s)' % time.strftime('%-I:%M %p'), True)
+    return bad
+
+
+# ------------------------------------------------------------------ putting a release in
+def put_in(pc, a, say, first_time_ok=True):
+    """install, change of answers and update are all this. Goes back by itself when the website is not right afterwards"""
+    version = read(os.path.join(HERE, 'website/aurora/VERSION')).strip()
+    st = state(pc)
+    fresh = not st.get('version')
+    if not pc.running():
+        raise Problem('WeeWX is not running. Start it first, and see that it works. Nothing was changed.')
+    newest, rain = pc.newest_record()
+    if not newest:
+        raise Problem('WeeWX saved no reading in the last hour. Nothing was changed. See that WeeWX works first.')
+    if shutil.disk_usage(os.path.dirname(pc.base)).free < 500e6:
+        raise Problem('There is less than 500 MB free on this computer. Nothing was changed.')
+    pc.folders()
+    mine = [p for p, s in st.get('sums', {}).items() if os.path.exists(p) and hashlib.sha256(read(p, 'rb')).hexdigest() != s]
+    if mine and '--anyway' not in sys.argv:
+        raise Problem('Somebody changed these files of Aurora by hand: %s. An update would write over them. Nothing was changed. Put your own version of a website file in %s, that one always wins and '
+                      'no update touches it. To go on and lose the changes, add --anyway to the command.' % (', '.join(sorted(mine)[:5]), pc.own))
+    say('Saving a copy of everything that will change...')
+    B = keep(pc)
+    say('Making the settings...')
+    where = place(a['latitude'], a['longitude'])
+    if where:
+        a.update({k: where[k] for k in ('radar', 'airport', 'airport_name')})
+    conf = new_conf(pc, a)
+    text = conf_bytes(pc, conf)
+    plugin = plugin_files(pc, HERE)
+    changed = [t for t, s in plugin.items() if not same(s, t)]
+    restart = bool(changed) or text != read(pc.conf, 'rb')
+    if restart and rain and not a.get('rain_ok'):
+        shutil.rmtree(B)
+        raise Problem('It rained in the last hour. WeeWX has to restart once, and rain that falls in those seconds is not counted. Please wait until an hour after the rain. Nothing was changed.')
+    put_plugin(pc, plugin, changed)
+    try:
+        if fresh:
+            fill_history(pc, conf, say)
+        if restart:
+            say('Making the first files. With many years of history this takes some minutes...')
+            first_files(pc, conf, say)
+        put_site(pc, HERE, a)
+        if fresh:
+            first_headline(pc, a, say)
+    except BaseException:
+        say('Going back to how it was...')
+        undo_files(pc, B)                                        # WeeWX never knew about it
+        shutil.rmtree(B, ignore_errors=True)
+        raise
+    answers(pc, a)
+    since = time.time()
+    w = json.loads(read(os.path.join(B, 'what.json')))
+    w['conf_after'] = hashlib.sha256(text).hexdigest()
+    write(os.path.join(B, 'what.json'), json.dumps(w), 0o600)
+    state(pc, {'version': version, 'at': since, 'before': B, 'plugin': sorted(plugin), 'sums': sums(pc, plugin)})
+    if restart:
+        say('Restarting WeeWX once...')
+        pc.service('stop')
+        write(pc.conf, text, like=os.stat(pc.conf))
+        pc.service('start')
+    remember_program(pc)
+    say('Now WeeWX sends the website. The first time this takes 5 to 20 minutes.' if fresh else 'Now WeeWX sends what changed.')
+    bad = wait_for_site(pc, a, version, since, say)
+    if bad:
+        say('Not right: ' + '; '.join(bad))
+        say('Going back to how it was...')
+        try:
+            go_back(pc, say)
+            now = 'Everything is back as it was before.'
+        except Problem as e:
+            now = str(e)
+        raise Problem('It did not work: %s. %s' % ('; '.join(bad), now))
+    for d in sorted(os.listdir(os.path.join(pc.base, 'before')))[:-4]:           # the last four copies are kept
+        shutil.rmtree(os.path.join(pc.base, 'before', d), ignore_errors=True)
+    say('GOOD: version %s is on your website: %s' % (version, a['address']))
+    say('To update later:  sudo aurora update')
+    say('To go back to the version before:  sudo aurora undo')
+
+
+def sums(pc, plugin):
+    """what the shared files look like now, to notice later when somebody changed one by hand"""
+    return {p: hashlib.sha256(read(p, 'rb')).hexdigest() for p in list(plugin) + [q for n, q in tree(pc.site).items() if n != 'aurora-settings.php'] if os.path.exists(p)}
+
+
+def put_plugin(pc, plugin, changed):
+    like = os.stat(pc.user)
+    for t in changed:
+        d = os.path.dirname(t)
+        if not os.path.isdir(d):
+            os.makedirs(d)
+            os.chown(d, like.st_uid, like.st_gid)
+        write(t, read(plugin[t], 'rb'))
+        os.chown(t, like.st_uid, like.st_gid)
+    shutil.rmtree(os.path.join(pc.user, '__pycache__'), ignore_errors=True)
+
+
+def undo_files(pc, B):
+    w = json.loads(read(os.path.join(B, 'what.json')))
+    for p in w['all']:
+        q = w['plugin'].get(p)
+        if q:
+            if not same(os.path.join(B, 'plugin', q), p):
+                shutil.copy2(os.path.join(B, 'plugin', q), p)
+                s = os.stat(pc.user)
+                os.chown(p, s.st_uid, s.st_gid)
+        elif os.path.exists(p):
+            os.remove(p)
+            try:
+                os.removedirs(os.path.dirname(p)) if '/Aurora' in os.path.dirname(p) else None
+            except OSError:
+                pass
+    if os.path.isdir(os.path.join(B, 'site')):
+        old = tree(os.path.join(B, 'site'))
+        for n, p in old.items():
+            t = os.path.join(pc.site, n)
+            if not same(p, t):
+                write(t, read(p, 'rb'))                          # a new time on it, so the upload sends it
+        for n, p in tree(pc.site).items():
+            if n not in old:
+                os.remove(p)
+    shutil.rmtree(os.path.join(pc.user, '__pycache__'), ignore_errors=True)
+    return w
+
+
+def go_back(pc, say, wait=True):
+    st = state(pc)
+    B = st.get('before')
+    if not B or not os.path.exists(os.path.join(B, 'what.json')):
+        raise Problem('There is no version before this one to go back to. Nothing was changed.')
+    w = json.loads(read(os.path.join(B, 'what.json')))
+    now = read(pc.conf, 'rb')
+    untouched = hashlib.sha256(now).hexdigest() == w['conf_after']
+    if untouched:
+        text = read(os.path.join(B, 'weewx.conf'), 'rb')
+    elif w['version'] is None:
+        text = conf_bytes(pc, without(pc, pc.load()))            # you changed weewx.conf since: only our parts go out
+    else:
+        text = now
+    was = [os.path.exists(p) and hashlib.sha256(read(p, 'rb')).digest() for p in w['all']]
+    if text != now or any(not same(os.path.join(B, 'plugin', w['plugin'][p]), p) if p in w['plugin'] else x for p, x in zip(w['all'], was)):
+        say('Restarting WeeWX once...')
+        pc.service('stop')
+        undo_files(pc, B)
+        write(pc.conf, text, like=os.stat(pc.conf))
+        pc.service('start')
+    else:
+        undo_files(pc, B)
+    since = time.time()
+    older = [d for d in sorted(os.listdir(os.path.join(pc.base, 'before'))) if d < os.path.basename(B)]
+    if w['version'] is None:
+        state(pc, {})
+        say('GOOD: Aurora is out of WeeWX, and WeeWX works as before. Your history and your answers are still there.')
+        say('The pages stay on your web host until you delete them. Pages that were there before are in %s' % os.path.join(pc.base, 'was-on-the-website') if os.path.isdir(os.path.join(pc.base, 'was-on-the-website'))
+            else 'The pages stay on your web host until you delete them there.')
+        return
+    answers(pc, dict(w['answers']))
+    state(pc, {'version': w['version'], 'at': since, 'before': os.path.join(pc.base, 'before', older[-1]) if older else None, 'plugin': sorted(w['plugin']), 'sums': sums(pc, w['plugin'])})
+    if os.path.isdir(os.path.join(pc.base, 'releases', w['version'])):
+        point(pc, os.path.join(pc.base, 'releases', w['version']))
+    if wait:
+        bad = wait_for_site(pc, answers(pc), w['version'], since, say)
+        if bad:
+            raise Problem('The old version is back on this computer, but the website is not right yet: %s. Look again in 10 minutes with  sudo aurora status' % '; '.join(bad))
+    say('GOOD: version %s is back.' % w['version'])
+
+
+def point(pc, release):
+    link = os.path.join(pc.base, 'now')
+    os.path.lexists(link + '.new') and os.remove(link + '.new')
+    os.symlink(release, link + '.new')
+    os.replace(link + '.new', link)
+
+
+def remember_program(pc):
+    """keep this release on the computer, and make the short command  aurora"""
+    v = read(os.path.join(HERE, 'website/aurora/VERSION')).strip()
+    t = os.path.join(pc.base, 'releases', v)
+    if os.path.realpath(t) != HERE:
+        shutil.rmtree(t, ignore_errors=True)
+        shutil.copytree(HERE, t, ignore=shutil.ignore_patterns('__pycache__', '.git'))
+    point(pc, t)
+    cmd = os.environ.get('AURORA_COMMAND', '/usr/local/bin/aurora')
+    write(cmd, '#!/bin/sh\nexec python3 %s/now/aurora "$@"\n' % pc.base, 0o755)
+    used = {v} | {json.loads(read(os.path.join(pc.base, 'before', d, 'what.json'))).get('version') for d in os.listdir(os.path.join(pc.base, 'before'))}
+    for d in os.listdir(os.path.join(pc.base, 'releases')):
+        if d not in used:
+            shutil.rmtree(os.path.join(pc.base, 'releases', d), ignore_errors=True)
+
+
+# ------------------------------------------------------------------ update
+def newest(pc):
+    """(version, address of the zip) of the newest release on GitHub"""
+    if not PROJECT:
+        raise Problem('Aurora is not on GitHub yet. Download the new version and use:  sudo aurora update FILE.zip')
+    h = {'User-Agent': 'Aurora for WeeWX', 'Accept': 'application/vnd.github+json'}
+    key = os.path.join(pc.notes, 'github-key')
+    if os.path.exists(key):
+        h['Authorization'] = 'Bearer ' + read(key).strip()
+    try:
+        with urllib.request.urlopen(urllib.request.Request('https://api.github.com/repos/%s/releases/latest' % PROJECT, headers=h), timeout=30) as f:
+            d = json.load(f)
+        z = next(x for x in d['assets'] if x['name'].endswith('.zip'))
+        t = tempfile.NamedTemporaryFile(suffix='.zip', delete=False)
+        r = urllib.request.Request(z['url'], headers=dict(h, Accept='application/octet-stream'))
+        with urllib.request.urlopen(r, timeout=120) as f, t:
+            shutil.copyfileobj(f, t)
+        return d['tag_name'].lstrip('vV'), t.name
+    except (OSError, KeyError, StopIteration, ValueError) as e:
+        raise Problem('GitHub did not give the new release (%s). Nothing was changed. Try again later.' % str(e)[:120])
+
+
+def unpack(path, into):
+    """open a release and see that every file in it is whole"""
+    try:
+        with zipfile.ZipFile(path) as z:
+            for n in z.namelist():
+                if n.startswith('/') or '..' in n.split('/') or '\\' in n:
+                    raise Problem('This is not a release of Aurora. Nothing was changed.')
+            z.extractall(into)
+    except (OSError, zipfile.BadZipFile):
+        raise Problem('This file is damaged or is not a zip file. Download it again. Nothing was changed.')
+    root = next((d for d, _, F in os.walk(into) if 'FILES.sha256' in F and 'aurora' in F), None)
+    if not root:
+        raise Problem('This is not a release of Aurora. Nothing was changed.')
+    want = dict(reversed(l.split('  ', 1)) for l in read(os.path.join(root, 'FILES.sha256')).splitlines() if l)
+    have = tree(root)
+    have.pop('FILES.sha256')
+    bad = [n for n in set(want) | set(have) if n not in have or n not in want or hashlib.sha256(read(have[n], 'rb')).hexdigest() != want[n]]
+    if bad:
+        raise Problem('The release is damaged (%s). Download it again. Nothing was changed.' % ', '.join(sorted(bad)[:3]))
+    return root
+
+
+def update(pc, file, say):
+    st = state(pc)
+    if not st.get('version'):
+        raise Problem('Aurora is not set up yet. Start with:  sudo aurora setup')
+    if not file:
+        _, file = newest(pc)
+    T = tempfile.mkdtemp(prefix='aurora-')
+    try:
+        os.chmod(T, 0o755)
+        root = unpack(file, T)
+        v = read(os.path.join(root, 'website/aurora/VERSION')).strip()
+        if version_key(v) <= version_key(st['version']):
+            say('You have version %s. %s Nothing was changed.' % (st['version'], 'GOOD: that is the newest.' if v == st['version'] else 'The file holds %s, which is older. To go back, use:  sudo aurora undo' % v))
+            return 0
+        say('New version %s (you have %s).' % (v, st['version']))
+        # the new release puts itself in, so it can bring its own new steps
+        return subprocess.run([sys.executable, os.path.join(root, 'aurora'), 'put-in'] + [x for x in sys.argv if x == '--anyway'], env=dict(os.environ)).returncode
+    finally:
+        shutil.rmtree(T, ignore_errors=True)
+
+
+def show_status(pc):
+    st, a = state(pc), answers(pc)
+    if not st.get('version'):
+        print('Aurora is not set up on this computer. Start with:  sudo aurora setup')
+        return 1
+    row = lambda ok, n, v: print('%-5s %-22s %s' % ('ok' if ok else 'LOOK', n, v)) or ok
+    good = row(pc.running(), 'WeeWX', 'running' if pc.running() else 'NOT running')
+    p = os.path.join(pc.made, '#onepush-AuroraPush.json')
+    age = (time.time() - os.path.getmtime(p)) / 60 if os.path.exists(p) else 9e9
+    good &= row(age < 40, 'Last upload', '%d minutes ago' % age if age < 9e8 else 'none yet')
+    bad = check(a, st['version'])
+    good &= row(not bad, 'Website', a['address'] if not bad else '; '.join(bad))
+    row(True, 'Version', '%s, since %s' % (st['version'], time.strftime('%b %-d, %Y %-I:%M %p', time.localtime(st['at']))))
+    B = st.get('before')
+    v = json.loads(read(os.path.join(B, 'what.json')))['version'] if B and os.path.exists(os.path.join(B, 'what.json')) else False
+    row(True, 'Going back gives', {None: 'WeeWX without Aurora', False: 'nothing older is kept'}.get(v, 'version %s' % v))
+    try:
+        n = json.loads(read(os.path.join(pc.notes, 'newest-release.json'))).get('version')
+        if n:
+            row(True, 'Newest release', n + (' - to get it:  sudo aurora update' if version_key(n) > version_key(st['version']) else ', and you have it'))
+    except (OSError, ValueError):
+        pass
+    print('\n' + ('GOOD: all is well.' if good else 'Look at the lines marked LOOK.'))
+    return 0 if good else 1
+
+
+# ------------------------------------------------------------------ the questions in this window
+def ask_here(pc, only=None):
+    """only: just these questions (the new ones of an update), without the login test"""
+    a = suggest(pc)
+    print('\nPress Enter to keep what is between [ ]. Type - to make an answer blank. Ctrl+C stops, and nothing is changed.')
+    for title, words, L in STEPS:
+        L = [f for f in L if only is None or f[0] in only]
+        if not L:
+            continue
+        print('\n=== %s ===\n%s' % (title, words))
+        for f in L:
+            k, kind, q, tip = f[:4]
+            if len(f) > 6 and not a.get(f[6]):
+                continue
+            while True:
+                if kind == 'sensors':
+                    a['sensors'] = {n: v for n, v in ((n, input('  %s, now %s. Name for your website, or Enter to leave it out%s: ' % (n, r, ' [%s]' % a['sensors'][n] if n in a.get('sensors', {}) else '')).strip() or a.get('sensors', {}).get(n, '')) for n, r, _ in sensors_here(pc)) if v and v != '-'}
+                    break
+                had = a.get(k)
+                if tip == '@history':
+                    h = pc.history()
+                    tip = 'Found weather history from %s to today.' % time.strftime('%B %Y', time.localtime(h[0])) if h[0] else 'There is no history yet. It starts now.'
+                if tip:
+                    print('  (%s)' % tip)
+                if kind == 'note':
+                    break
+                if kind == 'choice':
+                    print('  ' + ', '.join('%s = %s' % tuple(x) for x in f[5]))
+                show = '****' if kind == 'password' and had else ('yes' if had else 'no') if kind == 'yes' else had
+                t = (getpass.getpass if kind == 'password' else input)('%s%s: ' % (q, ' [%s]' % show if show not in (None, '') else '')).strip()
+                if kind == 'yes':
+                    a[k] = bool(had) if not t else t.lower().startswith('y')
+                elif t:
+                    a[k] = '' if t == '-' else t
+                e = wrong(a).get(k)
+                if kind == 'choice' and a.get(k) not in [x[0] for x in f[5]]:
+                    e = 'Please type one of: ' + ', '.join(x[0] for x in f[5])
+                if not e:
+                    break
+                print('  >> ' + e)
+    if only is not None:
+        return a
+    print('\nTrying the login, once...')
+    R = try_login(pc, a)
+    for r in R:
+        print(('  ok    ' if r[0] else '  LOOK  ') + r[1])
+    if len(R[-1]) > 2 and input('\nOr shall Aurora replace the website that is there? A copy is kept on this computer. (yes/no): ').strip().lower() in ('y', 'yes'):
+        a['replace'] = '/' + a['ftp_path'].strip('/') + ('/' if a['ftp_path'].strip('/') else '')
+        R = R[:-1]
+    if not all(r[0] for r in R):
+        answers(pc, a)
+        raise Problem('Please put that right and run the setup again. Your answers are kept. WeeWX was not changed.')
+    if input('\nAll good. Install now? WeeWX restarts once. (yes/no): ').strip().lower() not in ('y', 'yes'):
+        answers(pc, a)
+        raise Problem('Nothing was installed. Your answers are kept.')
+    return a
+
+
+def say_here(text, small=False):
+    print(('  ' if small else '') + text, flush=True)
+
+
+def main():
+    what = sys.argv[1] if len(sys.argv) > 1 else ''
+    if what not in ('setup', 'update', 'undo', 'status', 'put-in'):
+        print(__doc__)
+        return 0 if what in ('', 'help', '--help', '-h') else 2
+    if os.getuid() != 0 and not os.environ.get('AURORA_BASE'):
+        raise Problem('Please run it with sudo:  sudo aurora ' + ' '.join(sys.argv[1:]))
+    weewx_python()
+    import weewx
+    if int(weewx.__version__.split('.')[0]) < 5:
+        raise Problem('Aurora needs WeeWX 5 or newer. This is WeeWX %s.' % weewx.__version__)
+    import logging
+    logging.disable(logging.CRITICAL)                            # WeeWX's own notes belong in its log, not in this window
+    sys.dont_write_bytecode = True
+    pc = Computer()
+    if what == 'status':
+        return show_status(pc)
+    os.makedirs(pc.base, exist_ok=True)
+    lock = open(os.path.join(pc.base, '.lock'), 'w')
+    if what != 'put-in':                                         # that one is started by update, which holds the lock
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Problem('Aurora is busy in another window. Wait until that is done.')
+    if what == 'update':
+        return update(pc, next((x for x in sys.argv[2:] if not x.startswith('-')), None), say_here)
+    if what == 'undo':
+        go_back(pc, say_here)
+        return 0
+    if what == 'put-in':
+        a = answers(pc)
+        new = [k for k, f in FIELDS.items() if k not in a and f[1] != 'note']
+        if new and sys.stdin.isatty():
+            print('This version has something new to ask you.')
+            a = ask_here(pc, new)
+        e = wrong(a)
+        if e:
+            raise Problem('This version has a question that is not answered yet (%s). Run the update in a terminal window, so it can ask you. Nothing was changed.' % ', '.join(FIELDS[k][2] for k in e))
+        put_in(pc, a, say_here)
+        return 0
+    if '--text' in sys.argv:
+        put_in(pc, ask_here(pc), say_here)
+        return 0
+    sys.path.insert(0, os.path.join(HERE, 'setup'))
+    import setup_page
+    return setup_page.serve(sys.modules[__name__], pc)
+
+
+if __name__ == '__main__':
+    try:
+        code = main()
+    except Problem as e:
+        code = 1
+        print('\nSTOPPED: %s' % e)
+    except KeyboardInterrupt:
+        code = 1
+        print('\nStopped by you.')
+    sys.stdout.flush()
+    sys.exit(code)

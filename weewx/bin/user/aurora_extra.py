@@ -1,0 +1,295 @@
+# aurora_extra.py - the few numbers the website needs that aurora_search.py does not have, in aurora-extra.json.
+# Copyright (c) 2026 John Bonzey
+# Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
+# Version 0.4.0   27-Dec-2026
+# Revision history
+#   0.4.0  27-Dec-2026  part of the plugin now (it was aurora.py). New: % received for each sensor, station type, driver version, the newest release of Aurora
+"""
+    storm      rain since the storm began. A storm ends after 24 dry hours (storm_dry_hours in weewx.conf)
+    sensors    the extra sensors the owner picked and named in weewx.conf, [WeewxAurora] [[Sensors]]. No others are ever sent
+    reception  how much of the radio signal gets through, for stations that report it
+    battery    the outdoor sensors' battery, for stations that report it
+    software   the WeeWX version
+    station    the kind of station, from weewx.conf (station_type), and the version of its driver when the driver tells it
+    aurora_latest   the newest release of Aurora for WeeWX, looked up once a day
+
+It only reads the weather database. It never writes to it. After the reports it also starts the headline maker, aurora_forecast.py.
+"""
+import json
+import logging
+import os
+import sys
+import threading
+import time
+import urllib.request
+
+import weewx
+import weewx.defaults
+import weewx.manager
+import weewx.reportengine
+import weewx.units
+from weeutil.weeutil import startOfDay, to_bool, to_float
+
+log = logging.getLogger(__name__)
+
+VERSION = '0.4.0'
+FILE_NAME = 'aurora-extra.json'
+FRESH = 1800                                  # a reading older than this many seconds is not sent
+LOOK_BACK = 90 * 86400                        # no storm is looked for further back than this
+
+# counted since midnight, because a single record only holds the last few minutes
+ADD_UP = {'lightning_strike_count', 'lightning_disturber_count', 'lightning_noise_count', 'hail'}
+# only there now and then: the newest one of today is sent
+LAST_TODAY = {'lightning_distance', 'lightning_energy'}
+BATTERIES = ('txBatteryStatus', 'outTempBatteryStatus', 'windBatteryStatus', 'rainBatteryStatus')
+
+# columns that are not extra sensors: the pages show them already, or they are about the station and not the weather
+NOT_EXTRA = {'dateTime', 'usUnits', 'interval', 'altimeter', 'appTemp', 'barometer', 'cloudbase', 'cooldeg', 'dewpoint', 'ET',
+             'growdeg', 'heatdeg', 'heatindex', 'humidex', 'inDewpoint', 'maxSolarRad', 'outHumidity', 'outTemp', 'pressure',
+             'pressureRate', 'radiation', 'rain', 'rainRate', 'hourRain', 'dayRain', 'rain24', 'totalRain', 'stormRain',
+             'stormStart', 'rxCheckPercent', 'signal1', 'signal2', 'signal3', 'signal4', 'signal5', 'signal6', 'signal7',
+             'signal8', 'UV', 'windBatteryStatus', 'windchill', 'windDir', 'windGust', 'windGustDir', 'windrun', 'windSpeed'}
+
+
+def is_extra(name):
+    """Is this database column an extra sensor? Batteries and voltages are not."""
+    low = name.lower()
+    return name not in NOT_EXTRA and 'battery' not in low and 'voltage' not in low and 'status' not in low
+
+
+def columns(db):
+    return set(db.connection.columnsOf(db.table_name))
+
+
+def in_us_units(value, name, us_units):
+    """The value in US units, how many decimals to show, and the unit's label. Raises KeyError for a name WeeWX has no unit for."""
+    unit, group = weewx.units.getStandardUnitType(us_units, name)
+    if unit is None:
+        return value, 1, ''
+    vt = weewx.units.StdUnitConverters[weewx.US].convert((value, unit, group))
+    form = weewx.defaults.defaults['Units']['StringFormats'].get(vt[1], '%.1f')
+    try:
+        digits = int(form.split('.')[1][0])
+    except (IndexError, ValueError):
+        digits = 0 if form.startswith('%d') else 1
+    label = weewx.defaults.defaults['Units']['Labels'].get(vt[1], '')
+    if isinstance(label, (list, tuple)):
+        label = label[-1]
+    return vt[0], digits, label
+
+
+def storm_rain(db, now, dry_hours=24.0):
+    """Inches of rain since the storm began. 0 = no storm now. None = this station has no rain readings at all."""
+    dry = dry_hours * 3600.0
+    total = 0.0
+    later = now
+    found = False
+    for ts, rain, us_units in db.genSql('SELECT dateTime, rain, usUnits FROM %s WHERE rain > 0 AND dateTime > ? AND dateTime <= ? '
+                                        'ORDER BY dateTime DESC' % db.table_name, (now - LOOK_BACK, now)):
+        if later - ts > dry:                  # a dry gap: everything before it was another storm
+            break
+        total += in_us_units(rain, 'rain', us_units)[0]
+        later = ts
+        found = True
+    if not found:
+        row = db.getSql('SELECT dateTime FROM %s WHERE rain IS NOT NULL AND dateTime > ? AND dateTime <= ? LIMIT 1'
+                        % db.table_name, (now - 86400, now))
+        return 0.0 if row else None
+    return round(total, 2)
+
+
+def newest(db, name, now, since):
+    """The newest reading of one column after `since`, and its unit system. (None, None) = there is none."""
+    row = db.getSql('SELECT %s, usUnits FROM %s WHERE %s IS NOT NULL AND dateTime > ? AND dateTime <= ? '
+                    'ORDER BY dateTime DESC LIMIT 1' % (name, db.table_name, name), (since, now))
+    return row if row else (None, None)
+
+
+def sensor(db, name, now, have):
+    """One extra sensor's reading, ready for the website. A value of None shows as "--"."""
+    if name not in have:
+        log.error("Aurora: there is no '%s' in the weather database. Check [WeewxAurora] [[Sensors]] in weewx.conf", name)
+        return {'value': None}
+    if name in ADD_UP:
+        total = None
+        for us_units, amount in db.genSql('SELECT usUnits, SUM(%s) FROM %s WHERE %s IS NOT NULL AND dateTime > ? AND dateTime <= ? '
+                                          'GROUP BY usUnits' % (name, db.table_name, name), (startOfDay(now), now)):
+            value, digits, label = in_us_units(amount, name, us_units)
+            total = (total or 0) + value
+        if total is None:
+            return {'value': None}
+    else:
+        total, us_units = newest(db, name, now, startOfDay(now) if name in LAST_TODAY else now - FRESH)
+        if total is None:
+            return {'value': None}
+        total, digits, label = in_us_units(total, name, us_units)
+    return {'value': round(total, digits), 'digits': digits, 'unit': label}
+
+
+def received(db, name, now):
+    # in how many percent of the records of the last 24 hours this sensor had a reading
+    row = db.getSql('SELECT COUNT(*), COUNT(%s) FROM %s WHERE dateTime > ? AND dateTime <= ?' % (name, db.table_name), (now - 86400, now))
+    return round(100.0 * row[1] / row[0], 1) if row and row[0] else None
+
+
+def collect(db, now, options):
+    """Everything that goes in the file."""
+    have = columns(db)
+    out = {'v': 1, 'time': int(now), 'addon': VERSION, 'software': weewx.__version__, 'storm': None, 'reception': None,
+           'battery': None, 'sensors': []}
+    if 'rain' in have:
+        out['storm'] = storm_rain(db, now, to_float(options.get('storm_dry_hours', 24)))
+    if 'rxCheckPercent' in have:
+        value = newest(db, 'rxCheckPercent', now, now - FRESH)[0]
+        out['reception'] = None if value is None else round(value, 1)
+    states = [newest(db, b, now, now - FRESH)[0] for b in BATTERIES if b in have]
+    states = [s for s in states if s is not None]
+    if states:
+        out['battery'] = 'Low' if any(states) else 'OK'
+    for name, title in options.get('Sensors', {}).items():
+        title = ', '.join(title) if isinstance(title, (list, tuple)) else str(title)      # a comma in the name makes a list of it
+        if not title.strip():
+            continue
+        try:
+            reading = sensor(db, name, now, have)
+            if name in have and name not in ADD_UP and name not in LAST_TODAY:
+                reading['received'] = received(db, name, now)
+        except Exception as e:                # one odd sensor must not take the others with it
+            log.error("Aurora: could not read sensor '%s': %s", name, e)
+            reading = {'value': None}
+        out['sensors'].append(dict(reading, id=name, name=title.strip()))
+    return out
+
+
+def about_station(config):
+    """The kind of station, from weewx.conf, and its driver's version when the driver tells it."""
+    kind = config.get('Station', {}).get('station_type')
+    if not kind:
+        return {}
+    out = {'station': str(kind)}
+    name = config.get(kind, {}).get('driver')
+    version = getattr(sys.modules.get(name), 'DRIVER_VERSION', None)
+    if version is None and name:
+        try:
+            __import__(name)
+            version = getattr(sys.modules[name], 'DRIVER_VERSION', None)
+        except Exception:                     # the station runs without this, so it is not worth a word
+            pass
+    if version:
+        out['driver'] = str(version)
+    return out
+
+
+_asking = threading.Lock()
+
+
+def newest_release(site):
+    """The newest release of Aurora, from a small file. When that is a day old, GitHub is asked again, on its own thread."""
+    project, notes = site.get('project', ''), site.get('notes', '')
+    if not project or not notes:
+        return None
+    path = os.path.join(notes, 'newest-release.json')
+    try:
+        with open(path) as f:
+            had = json.load(f)
+    except (OSError, ValueError):
+        had = {}
+
+    def ask():
+        try:
+            head = {'User-Agent': 'Aurora for WeeWX', 'Accept': 'application/vnd.github+json'}
+            if os.path.exists(os.path.join(notes, 'github-key')):          # only needed while the project is private
+                with open(os.path.join(notes, 'github-key')) as f:
+                    head['Authorization'] = 'Bearer ' + f.read().strip()
+            r = urllib.request.Request('https://api.github.com/repos/%s/releases/latest' % project, headers=head)
+            with urllib.request.urlopen(r, timeout=20) as f:
+                d = json.load(f)
+            had['version'] = d['tag_name'].lstrip('vV')
+            words = [w.strip(' *-#	') for w in (d.get('body') or '').splitlines()]
+            had['news'] = [w[:200] for w in words if w][:8]                 # what is new, as plain lines
+        except Exception as e:
+            log.info('aurora_extra: could not ask for the newest release: %s', e)
+        had['asked'] = time.time()                                          # asked once a day, also when there was no answer
+        try:
+            with open(path + '.tmp', 'w') as f:
+                json.dump(had, f)
+            os.replace(path + '.tmp', path)
+        except OSError as e:
+            log.info('aurora_extra: %s', e)
+        finally:
+            _asking.release()
+
+    if time.time() - had.get('asked', 0) > 86000 and _asking.acquire(False):
+        threading.Thread(target=ask, name='AuroraRelease', daemon=True).start()
+    return had
+
+
+class AuroraGenerator(weewx.reportengine.ReportGenerator):
+    """Writes aurora-extra.json every time WeeWX makes its reports."""
+
+    def run(self):
+        db = self.db_binder.get_manager(self.config_dict.get('StdReport', {}).get('data_binding', 'wx_binding'))
+        now = self.gen_ts or db.lastGoodStamp()
+        if not now:
+            log.info('Aurora: the weather database is empty, so there is nothing to send yet')
+            return
+        out = collect(db, now, self.config_dict.get('WeewxAurora', {}))
+        out.update(about_station(self.config_dict))
+        site = self.config_dict.get('WeewxAurora', {}).get('Website', {})
+        latest = newest_release(site)
+        if latest and latest.get('version'):
+            out['aurora_latest'], out['aurora_news'] = latest['version'], latest.get('news', [])
+        folder = os.path.join(self.config_dict['WEEWX_ROOT'], self.skin_dict['HTML_ROOT'])
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, FILE_NAME)
+        with open(path + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(out, f, ensure_ascii=False)
+        os.replace(path + '.tmp', path)       # in one step, so an upload never catches half a file
+        log.info('aurora_extra: wrote %s with %d extra sensors', FILE_NAME, len(out['sensors']))
+        headline = self.config_dict.get('WeewxAurora', {}).get('Headline', {})
+        if to_bool(headline.get('enable', False)):
+            try:
+                from user import aurora_forecast as f
+                f.configure(site['latitude'], site['longitude'], site['town'], site.get('place', ''), site['timezone'], site.get('address', ''),
+                            os.path.join(folder, 'aurora'), site['notes'], headline.get('claude_key', ''))
+                f.start()
+            except Exception as e:
+                log.error('aurora_extra: the headline maker did not start: %s', e)
+
+
+def found(db, now, days=7):
+    """The extra sensors with a reading in the last few days: [(name, newest reading, unit label)]."""
+    out = []
+    for name in sorted(columns(db)):
+        if not is_extra(name):
+            continue
+        value, us_units = newest(db, name, now, now - days * 86400)
+        if value is None:
+            continue
+        try:
+            value, digits, label = in_us_units(value, name, us_units)
+            out.append((name, '%.*f' % (digits, value), label))
+        except (KeyError, TypeError, ValueError):
+            continue                          # text, or something WeeWX has no unit for
+    return out
+
+
+def main():
+    import weecfg
+    if len(sys.argv) != 2 or sys.argv[1].startswith('-'):
+        sys.exit('Usage: python3 -m user.aurora_extra /path/to/weewx.conf')
+    _, config_dict = weecfg.read_config(sys.argv[1])
+    with weewx.manager.open_manager_with_config(config_dict, 'wx_binding') as db:
+        now = db.lastGoodStamp()
+        if not now:
+            sys.exit('The weather database is empty.')
+        rows = found(db, now)
+        print('Newest record: %s' % time.strftime('%b %d, %Y %H:%M', time.localtime(now)))
+        if not rows:
+            print('No extra sensors have reported in the last 7 days.')
+        for name, value, label in rows:
+            print('%-28s %s%s' % (name, value, label))
+
+
+if __name__ == '__main__':
+    main()

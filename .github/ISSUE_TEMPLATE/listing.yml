@@ -1,0 +1,21 @@
+name: List my weather website
+description: Ask for your site to be listed on auburnweatherlive.com
+title: "Please list "
+body:
+  - type: markdown
+    attributes:
+      value: Look it over, then press the green button. Only what you see here is sent. To be taken off the list later, open a new issue and say so.
+  - type: input
+    id: name
+    attributes: {label: Name of your weather website}
+    validations: {required: true}
+  - type: input
+    id: town
+    attributes: {label: Town}
+  - type: input
+    id: state
+    attributes: {label: State}
+  - type: input
+    id: address
+    attributes: {label: Address of your website}
+    validations: {required: true}

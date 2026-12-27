@@ -1,0 +1,858 @@
+<?php
+// aurora-data.php - hands the station's numbers to the pages as JSON.
+// Copyright (c) 2026 John Bonzey
+// Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
+// Version 0.4.0   27-Dec-2026
+// Revision history
+//   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
+//   0.3.0  27-Dec-2026  first version for any place
+// Plain address: the front page's tables.  ?p=records, ?p=station, ?p=buoys and ?p=almanac: the numbers for the other pages.
+// The numbers come from the safe cached copy of WEEWXtags.php (never the live file while it is being uploaded), which the
+// weewx-saratoga plugin makes, then from a few small saved files. Nothing here ever asks another website while a page is waiting, except the buoys.
+// A number that is missing shows as "--". A row that only some stations have (see $maybe in aw_groups) is left out instead.
+// Writes only aurora-almanac.json and aurora-buoys.json, beside itself.
+error_reporting(E_ALL);
+@ini_set('display_errors', '0');
+@ini_set('log_errors', '0');
+ob_start();                                   // anything a helper file prints is thrown away
+$AWroot = dirname(__DIR__);                   // /aurora -> the main website folder
+$AWsent = false;
+$AWfail = [];
+$AWnew  = [];
+$AWpage = in_array($_GET['p'] ?? '', ['records', 'station', 'buoys', 'almanac'], true) ? $_GET['p'] : '';
+register_shutdown_function('aw_send');        // still answers if a helper file stops the script
+chdir($AWroot);
+require_once __DIR__ . '/setup.php';
+$SITE = au_settings(true);                    // null: not set up yet, or a mistake in the settings
+if ($SITE === null) { $AWfail[] = 'aurora-settings.php is missing or has a mistake'; $AWpage = ''; aw_send(); exit; }
+
+// aurora-normals.php is optional: $dayNormals['mm-dd'] = [normal high, normal low]. Without it the plugin's own averages are used
+foreach ($AWpage === 'buoys' ? [] : ($AWpage === 'almanac' || $AWpage === 'station' ? ['@tags'] : ($SITE['snow'] ? ['@tags', 'aurora-normals.php', 'month-normals-inc.php', 'snow-vars-inc.php'] : ['@tags', 'aurora-normals.php'])) as $AWfile) {
+    if ($AWfile === '@tags') {
+        $AWfile = $AWroot . '/cache/wxtags-cache.php';
+        if (!is_file($AWfile) || filesize($AWfile) === 0) { $AWfile = $AWroot . '/WEEWXtags.php'; }
+    } else {
+        $AWfile = $AWroot . '/' . $AWfile;
+    }
+    if (str_starts_with(basename($AWfile), 'WEEWXtags') || basename($AWfile) === 'wxtags-cache.php') { chdir(__DIR__); }
+    $AWhad = array_keys(get_defined_vars());
+    try {
+        if (is_file($AWfile)) { include_once $AWfile; } elseif (basename($AWfile) !== 'aurora-normals.php') { $AWfail[] = basename($AWfile) . ' not found'; }
+    } catch (\Throwable $AWe) {
+        $AWfail[] = basename($AWfile) . ' failed';
+    }
+    chdir($AWroot);
+    $AWnew[basename($AWfile)] = array_values(array_diff(array_keys(get_defined_vars()), $AWhad, ['AWhad', 'AWe']));
+}
+aw_send();
+exit;
+
+// ---------------------------------------------------------------------------------------------------------------
+function aw_g(string $name) { return $GLOBALS[$name] ?? null; }
+
+// the number in a value such as "43.9&deg;F" or "+2.5"; null when there is none ("--", blank, missing)
+function aw_n(string $name): ?float
+{
+    $v = aw_g($name);
+    if (!is_scalar($v)) { return null; }
+    return preg_match('/^\s*([+-]?\d+(?:\.\d+)?|[+-]?\.\d+)/', (string)$v, $m) ? (float)$m[1] : null;
+}
+function aw_f(?float $v, int $dec, string $unit = '', bool $sign = false): ?string
+{
+    if ($v === null) { return null; }
+    $t = number_format($v, $dec, '.', '');
+    if ((float)$t == 0.0) { $t = number_format(0, $dec, '.', ''); }        // no "-0.00"
+    return (($sign && (float)$t > 0) ? '+' : '') . $t . $unit;
+}
+function aw_v(string $name, int $dec, string $unit = '', bool $sign = false): ?string { return aw_f(aw_n($name), $dec, $unit, $sign); }
+
+// plain text from a tag that may hold HTML
+function aw_t(string $name): ?string
+{
+    $v = aw_g($name);
+    if (!is_scalar($v)) { return null; }
+    $t = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(str_replace('<br', ' <br', (string)$v)), ENT_QUOTES, 'UTF-8')));
+    return ($t === '' || $t === '--' || $t === '---' || $t === 'None') ? null : $t;
+}
+// "00:56" or "12:58am" -> "12:56 am"
+function aw_time(string $name): ?string
+{
+    $t = aw_t($name);
+    if ($t === null || !preg_match('/^(\d{1,2}):(\d{2})\s*([ap]m)?/i', $t, $m)) { return null; }
+    $h = (int)$m[1];
+    if ($h > 23 || (int)$m[2] > 59) { return null; }
+    if (!empty($m[3])) { $h = $h % 12 + (strtolower($m[3]) === 'pm' ? 12 : 0); }
+    return ($h % 12 ?: 12) . ':' . $m[2] . ($h < 12 ? ' am' : ' pm');
+}
+function aw_join(?string $a, ?string $b, string $sep = ' '): ?string { return $a === null ? null : ($b === null ? $a : $a . $sep . $b); }
+
+// "22-Jul-2011" from the record...day / month / year tags (year left out when $year is false)
+function aw_date(string $base, bool $year = true): ?string
+{
+    $d = aw_n($base . 'day'); $m = aw_n($base . 'month'); $y = aw_n($base . 'year');
+    if (!$d || !$m || $m > 12 || ($year && !$y)) { return null; }
+    return sprintf('%02d-%s', $d, date('M', mktime(12, 0, 0, (int)$m, 1, 2024))) . ($year ? '-' . (int)$y : '');
+}
+function aw_rec(string $name, string $base, int $dec, string $unit): ?string { return aw_join(aw_v($name, $dec, $unit), aw_date($base)); }
+
+// the day with the highest or lowest average on record, from the monthly reports. The plugin has a number for this too, but it only
+// starts counting on the day the plugin was installed. Years of older weather would be missed, and today would be called a record.
+// Today does not count until it is over
+function aw_avgday(bool $hot): ?string
+{
+    $best = null;
+    foreach (aw_almanac()['months'] ?? [] as $ym => $days) {
+        foreach ($days as $d) { if ($d[2] !== null && $ym . '-' . $d[0] !== date('Y-m-j') && ($best === null || ($hot ? $d[2] > $best[0] : $d[2] < $best[0]))) { $best = [$d[2], $ym . '-' . sprintf('%02d', $d[0])]; } }
+    }
+    return $best === null ? null : aw_f((float)$best[0], 1, '°') . ' ' . date('d-M-Y', (int)strtotime($best[1]));
+}
+// "20:24 UTC 07 January 2027" -> "07-Jan 3:24 pm" in local time
+function aw_moon(string $name): ?string
+{
+    $t = aw_t($name);
+    if ($t === null || !preg_match('/^(\d{1,2}:\d{2})\s*(?:UTC|GMT)\s+(.+)$/', $t, $m)) { return null; }
+    $u = strtotime($m[2] . ' ' . $m[1] . ' UTC');
+    return $u ? date('d-M g:i a', $u) : null;
+}
+// normal high and low for a day from the table in day-normals-inc.php, whichever way the table is laid out
+function aw_normals(int $mon, int $day): array
+{
+    $t = aw_g('dayNormals');
+    if (!is_array($t)) { return [null, null]; }
+    $doy = (int)date('z', mktime(12, 0, 0, $mon, $day, 2024));
+    $keys = [sprintf('%02d-%02d', $mon, $day), "$mon-$day", sprintf('%02d/%02d', $mon, $day), "$mon/$day", sprintf('%02d%02d', $mon, $day), date('M-d', mktime(12, 0, 0, $mon, $day, 2024)), date('M j', mktime(12, 0, 0, $mon, $day, 2024))];
+    $row = null;
+    foreach ($keys as $k) { if (isset($t[$k])) { $row = $t[$k]; break; } }
+    if ($row === null) {
+        foreach ([$mon, sprintf('%02d', $mon)] as $m) {
+            foreach ([$day, sprintf('%02d', $day)] as $d) { if (isset($t[$m][$d]) && is_array($t[$m][$d])) { $row = $t[$m][$d]; break 2; } }
+        }
+    }
+    if ($row === null && count($t) === 366 && isset($t[$doy])) { $row = $t[$doy]; }
+    if (!is_array($row)) { return [null, null]; }
+    $v = array_values(array_filter($row, 'is_numeric'));
+    if (count($v) < 2) { return [null, null]; }
+    $hi = (float)max($v[0], $v[1]); $lo = (float)min($v[0], $v[1]);
+    return ($hi - $lo >= 2 && $hi - $lo <= 50 && $lo > -60 && $hi < 125) ? [$hi, $lo] : [null, null];   // must look like a high and a low
+}
+function aw_len(float $s): string { $s = (int)round($s); return sprintf('%dh %02dm %02ds', intdiv($s, 3600), intdiv($s % 3600, 60), $s % 60); }
+
+// the owner's extra sensors: soil, leaf wetness, lightning, more thermometers, any brand. The owner picks and names them on the WeeWX
+// computer, and our add-on sends only those (au_extra in setup.php). A sensor without a reading shows "--".
+function aw_extra(): array
+{
+    return $GLOBALS['SITE']['sensors_on_front'] ? array_map(fn(array $s): array => [$s[0], aw_f($s[1], $s[2], $s[3])], au_extra()['sensors']) : [];
+}
+function aw_groups(): array
+{
+    global $SITE;
+    $maybe = ['Normal high', 'Normal low', 'Air quality', 'Air density', 'Cloud level', 'Fire danger', 'UV', 'Wet bulb', 'Reception Quality', 'ISS Battery Status', 'Sensor battery', 'Elevation', 'Snow from'];
+    $mon = (int)(aw_n('date_month') ?? date('n')); $day = (int)(aw_n('date_day') ?? date('j')); $yr = (int)(aw_n('date_year') ?? date('Y'));
+    if ($mon < 1 || $mon > 12) { $mon = (int)date('n'); }
+    $M3 = date('M', mktime(12, 0, 0, $mon, 1, 2024)); $Mon = date('F', mktime(12, 0, 0, $mon, 1, 2024)); $m3 = strtolower($M3);
+    $today = $M3 . ' ' . $day;
+    $deg = '°';
+    [$nHi, $nLo] = aw_normals($mon, $day);
+    $nHi = aw_n('maxtempfordaytimeofyearfromyourdata') ?? $nHi; $nLo = aw_n('mintempfordaytimeofyearfromyourdata') ?? $nLo;
+
+    $rMon = aw_n('monthrn'); $rYr = aw_n('yearrn');
+    $rAvg = aw_n('avgmonthrain1') ?? aw_n('avrain' . $m3); $yAvg = aw_rain_by_now($mon, $day, $yr);
+    $dif = fn(?float $a, ?float $b): ?string => ($a === null || $b === null) ? null : aw_f($a - $b, 2, ' in', true);
+    $sMon = aw_n('snowmonthin'); $sAvg = aw_n('avsnow' . $m3);
+
+    $last = null;                                                          // date of the last rain
+    $t = aw_t('dateoflastrainalways');
+    if ($t !== null && preg_match('!^(\d+)/(\d+)/(\d+)!', $t, $m)) {
+        [$d1, $m1] = aw_g('datefmt') === 'd/m/y' ? [(int)$m[1], (int)$m[2]] : [(int)$m[2], (int)$m[1]];
+        if ($m1 >= 1 && $m1 <= 12) { $last = sprintf('%02d-%s', $d1, date('M', mktime(12, 0, 0, $m1, 1, 2024))); }
+    }
+    $dir = aw_t('dirlabel'); $spd = aw_n('avgspd');
+    $trend = aw_t('pressuretrendname3hour');
+
+    $aq = aw_aqi(); $aqi = null;                                 // names of the EPA's AQI ranges
+    if ($aq !== null) {
+        $w = $aq <= 50 ? 'Good' : ($aq <= 100 ? 'Moderate' : ($aq <= 150 ? 'Poor for some' : ($aq <= 200 ? 'Unhealthy' : ($aq <= 300 ? 'Very unhealthy' : 'Hazardous'))));
+        $aqi = aw_f($aq, 0) . ' ' . $w;
+    }
+    $cb = aw_n('chandler'); $cbi = null;                                   
+    if ($cb !== null) {
+        $cbi = ($cb < 50 ? 'Low' : ($cb < 75 ? 'Moderate' : ($cb < 90 ? 'High' : ($cb <= 97.5 ? 'Very high' : 'Extreme')))) . ', ' . aw_f(max(0.0, $cb), 0) . ' of 100';
+    }
+    $sun = [];                                                             // length of yesterday, today and tomorrow
+    foreach ([-1, 0, 1] as $i) {
+        $s = date_sun_info(mktime(12, 0, 0, $mon, $day + $i, $yr), $SITE['latitude'], $SITE['longitude']);
+        $sun[$i] = is_int($s['sunrise']) && is_int($s['sunset']) ? aw_len($s['sunset'] - $s['sunrise']) : null;
+    }
+    [$ph, $il, $age] = aw_phase(time());
+
+    $uv = [];
+    $uvs = aw_uv();
+    foreach ([0, 1, 2] as $i) {
+        $x = mktime(12, 0, 0, $mon, $day + $i, $yr);
+        $uv[] = ['UV ' . date('M j', $x), aw_f($uvs[date('Ymd', $x)] ?? null, 1)];
+    }
+    $us = []; $ue = aw_usa();                                              // picked and checked every hour by usa-extremes-refresh.php
+    foreach ([['Warmest', 'hi', 0, $deg], ['Coldest', 'lo', 0, $deg], ['Most rain', 'rain', 2, ' in']] as [$l, $k, $dec, $u]) {
+        $x = $ue[$k] ?? null;
+        $us[] = [$l, is_array($x) && is_numeric($x[0] ?? null) ? aw_f((float)$x[0], $dec, $u) : null];
+        if (is_array($x) && !empty($x[1])) { $us[] = ['', preg_replace('/\bInt L\b/', "Int'l", (string)$x[1]), 'place']; }
+    }
+    $x = au_extra(); $iss = $x['battery'] ?? aw_t('vpissstatus');
+
+    // third part of a row = the live reading that keeps it up to date between refreshes
+    $all = [
+        ['Temperature', [['Now', aw_v('temperature', 1, $deg . 'F'), 't'], ['Last hour', aw_v('tempchangehour', 1, $deg, true)],
+            ['High today', aw_join(aw_v('maxtemp', 1, $deg), aw_time('maxtempt'))], ['Low today', aw_join(aw_v('mintemp', 1, $deg), aw_time('mintempt'))],
+            ['Yesterday high', aw_join(aw_v('maxtempyest', 1, $deg), aw_time('maxtempyestt'))], ['Yesterday low', aw_join(aw_v('mintempyest', 1, $deg), aw_time('mintempyestt'))],
+            ['Normal high', aw_f($nHi, 1, $deg)], ['Normal low', aw_f($nLo, 1, $deg)],
+            [$today . ' record high', aw_join(aw_v('maxtemp4today', 1, $deg), aw_v('maxtemp4todayyr', 0))], [$today . ' record low', aw_join(aw_v('mintemp4today', 1, $deg), aw_v('mintemp4todayyr', 0))],
+            ['Year average', aw_v('yeartodateavtemp', 1, $deg)]]],
+        ['Humidity', [['Now', aw_v('humidity', 0, '%'), 'r'], ['Last hour', aw_v('humchangelasthour', 0, '%', true)],
+            ['High today', aw_join(aw_v('highhum', 0, '%'), aw_time('highhumt'))], ['Low today', aw_join(aw_v('lowhum', 0, '%'), aw_time('lowhumt'))],
+            ['Record high', aw_rec('recordhighhum', 'recordhighhum', 0, '%')], ['Record low', aw_rec('recordlowhum', 'recordlowhum', 0, '%')]]],
+        ['Dew point', [['Now', aw_v('dewpt', 1, $deg . 'F'), 'd'], ['Last hour', aw_v('dewchangelasthour', 1, $deg, true)],
+            ['High today', aw_join(aw_v('maxdew', 1, $deg), aw_time('maxdewt'))], ['Low today', aw_join(aw_v('mindew', 1, $deg), aw_time('mindewt'))],
+            ['Record high', aw_rec('recordhighdew', 'recordhighdew', 1, $deg)], ['Record low', aw_rec('recordlowdew', 'recordlowdew', 1, $deg)],
+            ['Wet bulb', aw_v('wetbulb', 1, $deg . 'F')]]],
+        ['Barometer', [['Now', aw_v('baro', 2, ' inHg'), 'p'], ['Last 3 hours', $trend],
+            ['High today', aw_join(aw_v('highbaro', 2), aw_time('highbarot'))], ['Low today', aw_join(aw_v('lowbaro', 2), aw_time('lowbarot'))],
+            ['Record high', aw_rec('recordhighbaro', 'recordhighbaro', 2, '')], ['Record low', aw_rec('recordlowbaro', 'recordlowbaro', 2, '')]]],
+        ['Wind', [['Now', $spd === null ? null : ($spd < 0.5 ? 'Calm' : trim(($dir ?? '') . ' ' . aw_f($spd, 0, ' mph'))), 'w'], ['Gust now', aw_v('gstspd', 0, ' mph'), 'g'],
+            ['1-hour average', aw_v('avwindlastimediate60', 0, ' mph')], ['Wind run today', aw_v('windruntoday', 1, ' miles')],
+            ['Top gust today', aw_join(aw_v('maxgst', 0, ' mph'), aw_time('maxgstt'))],
+            ['Gust this month', aw_join(aw_v('mrecordwindgust', 0, ' mph'), aw_n('mrecordhighgustday') ? sprintf('%02d-%s', aw_n('mrecordhighgustday'), $M3) : null)],
+            ['Gust this year', aw_join(aw_v('yrecordwindgust', 0, ' mph'), aw_date('yrecordhighgust', false))],
+            ['Record gust', aw_rec('recordwindgust', 'recordhighgust', 0, ' mph')]]],
+        ['Rain', [['Today', aw_v('dayrn', 2, ' in'), 'n'], ['Yesterday', aw_v('yesterdayrain', 2, ' in')], ['Last 7 days', aw_v('raincurrentweek', 2, ' in')],
+            ['Last rain', aw_join($last, aw_time('timeoflastrainalways'))], ['Days since rain', aw_v('dayswithnorain', 0)],
+            [$Mon, aw_f($rMon, 2, ' in')], [$Mon . ' average', aw_f($rAvg, 2, ' in')], ['Month vs average', $dif($rMon, $rAvg)],
+            ['Year so far', aw_f($rYr, 2, ' in')], ['Average by now', aw_f($yAvg, 2, ' in')], ['Year vs average', $dif($rYr, $yAvg)],
+            ['Rain days, ' . $M3, aw_v('dayswithrain', 0)], ['Rain days, ' . $yr, aw_v('dayswithrainyear', 0)]]],
+        ['Snow', [['Today', aw_v('snowtodayin', 1, ' in')], ['Yesterday', aw_v('snowyesterday', 1, ' in')], [$Mon, aw_f($sMon, 1, ' in')],
+            [$Mon . ' normal', aw_f($sAvg, 1, ' in')], ['Month vs normal', ($sMon === null || $sAvg === null) ? null : aw_f($sMon - $sAvg, 1, ' in', true)],
+            ['This season', aw_v('snowseasonin', 1, ' in')], ['Snow days, ' . $M3, aw_v('snowdaysthismonth', 0)], ['Snow days, season', aw_v('snowdaysthisyear', 0)]]],
+        ['Wind chill', [['Now', aw_v('windch', 1, $deg . 'F'), 'c'], ['Low today', aw_join(aw_v('minwindch', 1, $deg), aw_time('minwindcht'))],
+            ['Yesterday low', aw_v('minchillyest', 1, $deg)], ['Record low', aw_rec('recordlowchill', 'recordlowchill', 1, $deg)]]],
+        ['Heat index', [['Now', aw_v('heati', 1, $deg . 'F')], ['High today', aw_join(aw_v('maxheat', 1, $deg), aw_time('maxheatt'))],
+            ['Yesterday high', aw_v('maxheatyest', 1, $deg)], ['Record high', aw_rec('recordhighheatindex', 'recordhighheatindex', 1, $deg)]]],
+        ['Degree days', [['Heating today', aw_v('hddday', 1)], ['Heating, ' . $M3, aw_v('hddmonth', 1)], ['Heating, ' . $yr, aw_v('hddyear', 1)],
+            ['Cooling today', aw_v('cddday', 1)], ['Cooling, ' . $M3, aw_v('cddmonth', 1)], ['Cooling, ' . $yr, aw_v('cddyear', 1)]]],
+        ['Air', [['Air quality', $aqi], ['Air density', aw_v('airdensity', 3, ' kg/m³')], ['Cloud level', aw_f(aw_n('cloudheightmeters') === null ? null : round(aw_n('cloudheightmeters') * 0.328084) * 10, 0, ' ft ASL')], ['Fire danger', $cbi]]],
+        ['Sun', array_merge([['Sunrise', aw_time('sunrise')], ['Solar noon', aw_time('solarnoon')], ['Sunset', aw_time('sunset')],
+            ['Daylight today', $sun[0]], ['Yesterday', $sun[-1]], ['Tomorrow', $sun[1]]], $uv)],
+        ['Moon', [['Phase', $ph], ['Lit', aw_f($il, 0, '%')], ['Age', $age], ['Moonrise', aw_moonday('moonrise')], ['Moonset', aw_moonday('moonset')],
+            ['Full moon', aw_moon('fullmoon')], ['New moon', aw_moon('nextnewmoon')]]],
+        ['Extra sensors', aw_extra()],
+        ['Station records', [['Highest', aw_rec('recordhightemp', 'recordhightemp', 1, $deg)], ['Lowest', aw_rec('recordlowtemp', 'recordlowtemp', 1, $deg)],
+            ['Warmest day', aw_avgday(true)], ['Coldest day', aw_avgday(false)]]],
+        ['USA, past 24 hours', $us],
+        ['Station', [['Reception Quality', aw_f($x['reception'] ?? aw_n('currentRxCheck'), 1, '%')], [aw_t('vpissstatus') !== null ? 'ISS Battery Status' : 'Sensor battery', $iss === null ? null : strtoupper($iss)],
+            ['Elevation', is_numeric($SITE['elevation_ft']) ? number_format((float)$SITE['elevation_ft']) . ' ft' : null], ['Snow from', $SITE['snow'] ? $SITE['snow_from'] : null]]],
+    ];
+    // rows that only some stations have are left out when there is nothing to show, and so is a table with no rows left
+    $out = [];
+    foreach ($all as [$name, $rows]) {
+        if ($name === 'Snow' && !$SITE['snow']) { continue; }
+        if (str_starts_with($name, 'USA') && !$ue) { continue; }
+        $rows = array_values(array_filter($rows, fn(array $r): bool => $r[1] !== null || (!in_array(preg_replace('/^UV .*/', 'UV', $r[0]), $maybe, true) && !preg_match('/ average$| vs average$|^Average by now$/', $r[0]))));
+        if ($rows) { $out[] = [$name, $rows]; }
+    }
+    return $out;
+}
+
+// the station's average rain from January 1 to this day of the year: the average of every month that is over, plus this
+// month's average up to today from the same month in earlier years (NOAA/NOAA-YYYY-MM.txt). On the last day of a month it is that month's average
+function aw_rain_by_now(int $mon, int $day, int $yr): ?float
+{
+    global $AWroot;
+    $sum = 0.0;
+    for ($i = 1; $i < $mon; $i++) {
+        $a = aw_n('avrain' . strtolower(date('M', mktime(12, 0, 0, $i, 1, 2024))));
+        if ($a === null) { return null; }
+        $sum += $a;
+    }
+    $rain = 0.0; $n = 0;
+    foreach (glob($AWroot . '/NOAA/NOAA-[0-9][0-9][0-9][0-9]-' . sprintf('%02d', $mon) . '.txt') ?: [] as $f) {
+        if ((int)substr(basename($f), 5, 4) >= $yr) { continue; }
+        $any = false;
+        foreach (file($f) ?: [] as $l) {
+            $a = preg_split('/\s+/', trim($l));                             // day, mean, high, time, low, time, heating, cooling, rain
+            if (count($a) < 12 || !preg_match('/^\d\d$/', $a[0]) || !preg_match('/^\d\d:\d\d$/', $a[3]) || !is_numeric($a[8])) { continue; }
+            $any = true;
+            if ((int)$a[0] <= $day) { $rain += (float)$a[8]; }
+        }
+        if ($any) { $n++; }
+    }
+    return $n ? round($sum + $rain / $n, 2) : null;                         // no reports: "--", never a sum with a month missing
+}
+
+// the air quality number from the saved feed (EnviroFlash). aqi-uv-cache-refresh.php saves it about every 15 minutes; older than 6 hours is not "now"
+function aw_aqi(): ?float
+{
+    global $AWroot, $SITE;
+    if ($SITE['aqi_feed'] === '') { return null; }
+    $f = $AWroot . '/cache/aqi-realtime-cache.xml';
+    if (!is_file($f) || time() - (int)filemtime($f) > 21600) { return null; }
+    return preg_match('/-\s*(\d{1,3})\s+AQI\b/', (string)file_get_contents($f), $m) ? (float)$m[1] : null;
+}
+
+// the UV forecast by day, 20261225 => 1.3, from the saved page of temis.nl (KNMI/ESA)
+function aw_uv(): array
+{
+    global $AWroot;
+    $f = $AWroot . '/cache/uv-forecast.txt'; $o = [];
+    if (!is_file($f) || !preg_match('|<dl><dd>\s*<table(.*?)</table>|is', (string)file_get_contents($f), $m)) { return []; }
+    preg_match_all('|<tr>(.*?)</tr>|is', str_ireplace('&nbsp;', ' ', $m[1]), $rows);
+    foreach ($rows[1] as $r) {
+        if (preg_match_all('|<td[^>]*>(.*?)</td>|is', $r, $c) < 2 || !is_numeric(trim($c[1][1]))) { continue; }
+        $t = strtotime(trim(strip_tags($c[1][0])));
+        if ($t) { $o[date('Ymd', $t)] = (float)trim($c[1][1]); }
+    }
+    return $o;
+}
+
+// warmest, coldest and wettest place in the USA. NOAA's list comes out once a day, about 7 in the morning, for the day before
+function aw_usa(): array
+{
+    global $AWroot;
+    $f = $AWroot . '/cache/usa-extremes.json';
+    $w = is_file($f) ? json_decode((string)file_get_contents($f), true) : null;
+    return is_array($w) ? $w : [];
+}
+// "yesterday", or the day's name while the new list is not out yet (midnight to about 7 in the morning)
+function aw_usa_name(): ?string
+{
+    $t = (string)(aw_usa()['date'] ?? '');
+    $d = preg_match('/^\d{8}$/', $t) ? strtotime($t . ' 12:00') : false;
+    if (!$d) { return null; }
+    return $t === date('Ymd', mktime(12, 0, 0, (int)date('n'), (int)date('j') - 1)) ? 'yesterday' : date('l, F j', $d);
+}
+
+// The moon: name, percent lit and age. Times of new, half and full moon after Meeus, Astronomical Algorithms, chapter 49
+// (right to about a minute). A main phase counts for one 28th of the month, as on the old site.
+function aw_moontime(float $k): float          // k: whole = new moon, .25 first quarter, .5 full, .75 last quarter. Unix time
+{
+    $T = $k / 1236.85; $T2 = $T * $T; $T3 = $T2 * $T; $T4 = $T3 * $T; $q = (int)round(($k - floor($k)) * 4) % 4;
+    $J = 2451550.09766 + 29.530588861 * $k + 0.00015437 * $T2 - 0.00000015 * $T3 + 0.00000000073 * $T4;
+    $E = 1 - 0.002516 * $T - 0.0000074 * $T2;
+    $M = 2.5534 + 29.1053567 * $k - 0.0000014 * $T2 - 0.00000011 * $T3;
+    $N = 201.5643 + 385.81693528 * $k + 0.0107582 * $T2 + 0.00001238 * $T3 - 0.000000058 * $T4;
+    $F = 160.7108 + 390.67050284 * $k - 0.0016118 * $T2 - 0.00000227 * $T3 + 0.000000011 * $T4;
+    $O = 124.7746 - 1.56375588 * $k + 0.0020672 * $T2 + 0.00000215 * $T3;
+    // each line: amount, times M (sun), N (moon), F, O (node), power of E
+    $new = [[-.4072,0,1,0,0,0],[.17241,1,0,0,0,1],[.01608,0,2,0,0,0],[.01039,0,0,2,0,0],[.00739,-1,1,0,0,1],[-.00514,1,1,0,0,1],[.00208,2,0,0,0,2],[-.00111,0,1,-2,0,0],[-.00057,0,1,2,0,0],[.00056,1,2,0,0,1],[-.00042,0,3,0,0,0],[.00042,1,0,2,0,1],[.00038,1,0,-2,0,1],[-.00024,-1,2,0,0,1],[-.00017,0,0,0,1,0]];
+    $full = [[-.40614,0,1,0,0,0],[.17302,1,0,0,0,1],[.01614,0,2,0,0,0],[.01043,0,0,2,0,0],[.00734,-1,1,0,0,1],[-.00515,1,1,0,0,1],[.00209,2,0,0,0,2],[-.00111,0,1,-2,0,0],[-.00057,0,1,2,0,0],[.00056,1,2,0,0,1],[-.00042,0,3,0,0,0],[.00042,1,0,2,0,1],[.00038,1,0,-2,0,1],[-.00024,-1,2,0,0,1],[-.00017,0,0,0,1,0]];
+    $half = [[-.62801,0,1,0,0,0],[.17172,1,0,0,0,1],[-.01183,1,1,0,0,1],[.00862,0,2,0,0,0],[.00804,0,0,2,0,0],[.00454,-1,1,0,0,1],[.00204,2,0,0,0,2],[-.0018,0,1,-2,0,0],[-.0007,0,1,2,0,0],[-.0004,0,3,0,0,0],[-.00034,-1,2,0,0,1],[.00032,1,0,2,0,1],[.00032,1,0,-2,0,1],[-.00028,2,1,0,0,2],[.00027,1,2,0,0,1],[-.00017,0,0,0,1,0]];
+    foreach ($q === 0 ? $new : ($q === 2 ? $full : $half) as $c) { $J += $c[0] * $E ** $c[5] * sin(deg2rad($c[1] * $M + $c[2] * $N + $c[3] * $F + $c[4] * $O)); }
+    if ($q % 2) {
+        $W = .00306 - .00038 * $E * cos(deg2rad($M)) + .00026 * cos(deg2rad($N)) - .00002 * cos(deg2rad($N - $M)) + .00002 * cos(deg2rad($N + $M)) + .00002 * cos(deg2rad(2 * $F));
+        $J += $q === 1 ? $W : -$W;
+    }
+    foreach ([[299.77, .107408, 325], [251.88, .016321, 165], [251.83, 26.651886, 164], [349.42, 36.412478, 126], [84.66, 18.206239, 110], [141.74, 53.303771, 62], [207.14, 2.453732, 60], [154.84, 7.30686, 56], [34.52, 27.261239, 47], [207.19, .121824, 42], [291.34, 1.844379, 40], [161.72, 24.198154, 37], [239.56, 25.513099, 35], [331.55, 3.592518, 23]] as $i => $c) {
+        $J += $c[2] * 1e-6 * sin(deg2rad($c[0] + $c[1] * $k - ($i ? 0 : .009173 * $T2)));
+    }
+    return ($J - 2440587.5) * 86400 - 70;                                  // 70 seconds: the clocks and the sky are that far apart these years
+}
+function aw_phase(int $t): array
+{
+    $k = floor(($t / 86400 + 2440587.5 - 2451550.09766) / 29.530588861) + 1;
+    while (aw_moontime($k) > $t) { $k--; }                                 // the last new moon
+    $at = []; foreach ([0, .25, .5, .75, 1] as $i) { $at[] = aw_moontime($k + $i); }
+    $q = 0; while ($q < 3 && $t > $at[$q + 1]) { $q++; }                   // which quarter it is in
+    $lit = round(100 * (1 - cos(deg2rad(90 * ($q + ($t - $at[$q]) / ($at[$q + 1] - $at[$q]))))) / 2);
+    $w = ($at[$q + 1] - $at[$q]) / 14;
+    $name = $t <= $at[$q] + $w ? ['New Moon', 'First Quarter', 'Full Moon', 'Last Quarter'][$q]
+        : ($t < $at[$q + 1] - $w ? ['Waxing Crescent', 'Waxing Gibbous', 'Waning Gibbous', 'Waning Crescent'][$q] : ['First Quarter', 'Full Moon', 'Last Quarter', 'New Moon'][$q]);
+    $a = intdiv($t - (int)round($at[0]), 60);
+    return [$name, (float)$lit, intdiv($a, 1440) . 'd ' . intdiv($a % 1440, 60) . 'h ' . ($a % 60) . 'm'];
+}
+// one word for how it feels, from temperature, wind chill and heat index in F (the same steps as before, which are in C)
+function aw_feels(?float $t, ?float $chill, ?float $heat): string
+{
+    if ($t === null) { return 'Unknown'; }
+    $c = fn(float $f): float => round(($f - 32) / 1.8, 1);
+    [$t, $w, $h] = [$c($t), $c($chill ?? $t), $c($heat ?? $t)];
+    if ($t > 32 && $h > 29) { return $h > 54 ? 'Extreme Heat Danger' : ($h > 45 ? 'Heat Danger' : ($h > 39 ? 'Extremely Hot' : 'Hot')); }
+    if ($w < 16) { return $w < -18 ? 'Extreme Cold' : ($w < -9 ? 'Very Cold' : ($w < -1 ? 'Uncomfortably Cold' : ($w < 8 ? 'Cold' : 'Cool'))); }
+    return $t > 32 ? 'Unknown' : ($t <= 26 ? 'Comfortable' : 'Warm');
+}
+// the Beaufort number and its name, from the average wind in mph
+function aw_beaufort(): array
+{
+    $k = (aw_n('avgspd') ?? 0) * 0.8689762; $n = 0;
+    foreach ([1, 4, 7, 11, 17, 22, 28, 34, 41, 48, 56, 64] as $lim) { if ($k >= $lim) { $n++; } }
+    return [(string)$n, ['Calm', 'Light air', 'Light breeze', 'Gentle breeze', 'Moderate breeze', 'Fresh breeze', 'Strong breeze', 'Near gale', 'Gale', 'Strong gale', 'Storm', 'Violent storm', 'Hurricane'][$n]];
+}
+
+// a few more numbers that only the phone version shows, as cell.php does
+function aw_phone(): array
+{
+    $t = aw_n('temperature'); $y = aw_n('temp24hoursago');
+    return ['day' => $t === null || $y === null ? null : aw_f($t - $y, 1, '°', true), 'storm' => aw_f(au_extra()['storm'] ?? aw_n('vpstormrain'), 2, ' in'),
+        'feels' => aw_feels(aw_n('temperature'), aw_n('windch'), aw_n('heati')), 'bft' => aw_beaufort()[1], 'bftn' => aw_beaufort()[0], 'software' => au_extra()['software'] ?? aw_t('wxinstalled')];
+}
+
+// Snow for the front pages (main page and phone). null = no snow around, so they show rain. It only reads; the rain records never come through here.
+//   now    a spotter's report from one of the owner's towns is dated today (snow-pns-today.json, written by snow-pns-fetch.php)
+//   wait   yesterday's report, until the official count for yesterday is in
+//   total  the official count (snowdata.json). Goes away after one full day without new snow
+// today, yest and total are for the three places on the page. today or yest is null when nobody has reported it yet.
+// Spotters mostly report the whole storm so far, so today = the report minus the official days before it. A report of
+// half of those days or less can only be the new snow, and is added to them.
+// wet = rain on the days of this storm up to yesterday, from the station's own reports. The pages put the bigger of rain and snow first.
+function aw_storm(array $daily, ?array $rep, int $now, array $rain = []): ?array
+{
+    $day = fn(int $back): string => date('Y-m-d', mktime(12, 0, 0, (int)date('n', $now), (int)date('j', $now) - $back, (int)date('Y', $now)));
+    $has = fn(int $b): bool => isset($daily[$day($b)]) && is_numeric($daily[$day($b)]);
+    $snow = fn(int $b): float => $has($b) ? round((float)$daily[$day($b)], 1) : 0.0;
+    $run = function (int $b) use ($snow): array { $t = 0.0; $n = 0; while ($n < 14 && $snow($b + $n) >= 0.1) { $t += $snow($b + $n); $n++; } return [round($t, 1), $n]; };
+    $amt = $rep !== null && is_numeric($rep['amount'] ?? null) ? round((float)$rep['amount'], 1) : 0.0;
+    $rd = (string)($rep['date'] ?? '');
+    $split = function (int $b) use ($run, $amt): array {                    // [new snow, whole storm, first day]
+        [$old, $n] = $run($b + 1);
+        $all = $old > 0 && $amt <= $old / 2 ? $old + $amt : max($old, $amt);
+        return [round($all - $old, 1), round($all, 1), $b + $n];
+    };
+    $today = $yest = null; $phase = 'total'; $e = 1;
+    if ($amt >= 0.1 && $rd === $day(0) && !$has(0)) {
+        $phase = 'now'; [$today, $total, $first] = $split(0); $yest = $has(1) ? $snow(1) : null;
+    } elseif ($snow(0) >= 0.1) {
+        $e = 0; [$total, $n] = $run(0); $first = $n - 1; $today = $snow(0); $yest = $snow(1);
+    } elseif ($amt >= 0.1 && $rd === $day(1) && !$has(1)) {
+        $phase = 'wait'; [$yest, $total, $first] = $split(1); $today = $has(0) ? 0.0 : null;
+    } elseif ($snow(1) >= 0.1) {
+        [$total, $n] = $run(1); $first = $n; $today = $has(0) ? 0.0 : null; $yest = $snow(1);
+    } elseif (!$has(1) && (int)date('G', $now) < 6 && $snow(2) >= 0.1) {    // yesterday's count is not in yet
+        $e = 2; [$total, $n] = $run(2); $first = $n + 1;
+    } else { return null; }
+    $wet = 0.0; $r = fn(int $b): float => (float)($rain[$day($b)] ?? 0);
+    for ($b = 1; $b <= $first; $b++) { $wet += $r($b); }
+    for ($b = max(1, $first + 1); $b < $first + 15 && $r($b) >= 0.01; $b++) { $wet += $r($b); }
+    $f = fn(?float $v): ?string => $v === null ? null : number_format($v, 1, '.', '');
+    $out = ['phase' => $phase, 'inches' => $f($total), 'today' => $f($today), 'yest' => $f($yest), 'total' => $f($total), 'wet' => round($wet, 2)];
+    if ($phase === 'total') {
+        $d = fn(int $b): string => date('M j', strtotime($day($b) . ' 12:00'));
+        return $out + ['where' => $GLOBALS['SITE']['snow_from'], 'when' => $d($first) . ($first > $e ? ' to ' . $d($e) : '')];
+    }
+    $at = preg_match('/^(\d{1,2}?)(\d\d)\s*([AP]M)$/i', trim((string)($rep['time'] ?? '')), $m) ? strtotime("2000-01-01 $m[1]:$m[2] $m[3]") : false;
+    return $out + ['where' => trim((string)($rep['location'] ?? '')), 'when' => $at === false ? '' : date('g:i a', $at)];
+}
+function aw_rain_days(): array
+{
+    $o = [];
+    foreach (aw_almanac()['months'] ?? [] as $k => $days) { foreach ($days as $d) { if (is_numeric($d[4] ?? null)) { $o[$k . '-' . sprintf('%02d', $d[0])] = (float)$d[4]; } } }
+    return $o;
+}
+// the average winter of snow at the official place: every winter in snowdata.json (July to June) that is over. The same number as
+// "Usual season" on the Snowfall tab of Records. $now = the year this winter started
+function aw_snow_avg(int $now): ?float
+{
+    global $AWroot;
+    $f = $AWroot . '/snowdata.json'; $by = [];
+    $d = is_file($f) ? json_decode((string)file_get_contents($f), true) : null;
+    foreach (is_array($d['daily'] ?? null) ? $d['daily'] : [] as $k => $v) {
+        $y = (int)substr((string)$k, 0, 4) - ((int)substr((string)$k, 5, 2) >= 7 ? 0 : 1);
+        if ($y < $now) { $by[$y] = ($by[$y] ?? 0.0) + (is_numeric($v) ? (float)$v : 0.0); }
+    }
+    return $by ? round(array_sum($by) / count($by), 1) : null;
+}
+// the picture boxes beside the graphs. season: snow from October 15 to April 15, sun from April 16 to October 14. Without the snow part it is the sun all year
+function aw_boxes(): array
+{
+    global $SITE;
+    $d = (int)aw_n('date_month') * 100 + (int)aw_n('date_day'); $snow = $SITE['snow'] && ($d >= 1015 || $d <= 415); $norm = !$snow ? null : aw_snow_avg((int)aw_n('date_year') - (aw_n('date_month') >= 7 ? 0 : 1));
+    $uv = []; $all = aw_uv(); $noon = mktime(12, 0, 0, (int)aw_n('date_month'), (int)aw_n('date_day'), (int)aw_n('date_year'));
+    for ($i = 0; $i < 5; $i++) { $t = strtotime("+$i day", $noon); $uv[] = [$i ? date('D', $t) : 'Today', $all[date('Ymd', $t)] ?? null]; }
+    $cb = aw_n('chandler');                                                // same limits as "Fire danger" in the tables
+    return ['season' => $snow ? 'snow' : 'sun', 'snow' => $snow ? aw_n('snowseasonin') : null, 'normal' => $norm, 'uv' => $all ? $uv : null,
+        'fire' => $cb === null ? null : ($cb < 50 ? 0 : ($cb < 75 ? 1 : ($cb < 90 ? 2 : ($cb <= 97.5 ? 3 : 4)))), 'dry' => aw_n('dayswithnorain'), 'hum' => aw_n('humidity'), 'gust' => aw_n('gstspd')];
+}
+
+function aw_storm_now(): ?array
+{
+    global $AWroot, $SITE;
+    if (!$SITE['snow']) { return null; }
+    $read = function (string $f) use ($AWroot): ?array {
+        $d = is_file($AWroot . '/' . $f) ? json_decode((string)file_get_contents($AWroot . '/' . $f), true) : null;
+        return is_array($d) ? $d : null;
+    };
+    try {
+        $sd = $read('snowdata.json')['daily'] ?? []; $rp = $read('snow-pns-today.json'); $s = aw_storm($sd, $rp, time());
+        if ($s !== null) { $s = aw_storm($sd, $rp, time(), aw_rain_days()); }
+        return $s === null ? null : $s + ['month' => aw_v('snowmonthin', 1), 'season' => aw_v('snowseasonin', 1)];
+    } catch (\Throwable $e) { return null; }
+}
+
+function aw_send(): void
+{
+    global $AWsent, $AWfail, $AWnew, $AWpage;
+    if ($AWsent) { return; }
+    $AWsent = true;
+    while (ob_get_level() > 0) { ob_end_clean(); }
+    $out = ['ok' => false];
+    $have = aw_n('temperature') !== null && aw_n('date_year') !== null;
+    if ($AWpage !== '' && ($have || $AWpage !== 'records')) {
+        try { $out = aw_page($AWpage); } catch (\Throwable $e) { $out = ['ok' => false, 'why' => 'line ' . $e->getLine()]; }
+        $out['files_failed'] = $AWfail;
+    } elseif ($have && $AWpage === '') {
+        try {
+            $groups = aw_groups(); $missing = []; $n = 0;
+            foreach ($groups as &$g) {
+                foreach ($g[1] as &$r) {
+                    if ($r[1] === null) { $missing[] = $g[0] . ': ' . $r[0]; $r[1] = '--'; } else { $n++; }
+                }
+                unset($r);
+            }
+            unset($g);
+            $when = mktime((int)aw_n('time_hour'), (int)aw_n('time_minute'), 0, (int)aw_n('date_month'), (int)aw_n('date_day'), (int)aw_n('date_year'));
+            $out = ['ok' => true, 'time' => $when, 'count' => $n, 'groups' => $groups, 'missing' => $missing, 'files' => $AWfail, 'usaday' => aw_usa_name(), 'phone' => aw_phone(), 'storm' => aw_storm_now(), 'boxes' => aw_boxes()];
+            if (in_array('Temperature: Normal high', $missing, true)) {            // how the table looks, so this can be fixed
+                $t = aw_g('dayNormals');
+                $out['normals'] = is_array($t) ? ['rows' => count($t), 'first' => array_slice($t, 0, 1, true)] : gettype($t);
+            }
+        } catch (\Throwable $e) {
+            $out = ['ok' => false, 'files' => $AWfail, 'why' => 'line ' . $e->getLine()];
+        }
+    } else {
+        $out['files'] = $AWfail;
+    }
+    if (!headers_sent()) {
+        http_response_code(200);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+        header('X-Robots-Tag: noindex');
+    }
+    $txt = (string)json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($AWpage === 'almanac' && !headers_sent() && !ini_get('zlib.output_compression') && str_contains($_SERVER['HTTP_ACCEPT_ENCODING'] ?? '', 'gzip')) {
+        header('Content-Encoding: gzip'); header('Vary: Accept-Encoding');  // years of days: send it small
+        $txt = (string)gzencode($txt, 6);
+    }
+    echo $txt;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The other pages: aurora-data.php?p=records, ?p=station, ?p=buoys and ?p=almanac
+function aw_page(string $p): array
+{
+    return match ($p) { 'records' => aw_records(), 'station' => aw_station(), 'buoys' => aw_buoys(), 'almanac' => aw_today(aw_almanac()) };
+}
+function aw_cell(?string $v, ?string $when = null): ?array { return $v === null ? null : [$v, $when ?? '']; }
+
+function aw_records(): array
+{
+    global $SITE;
+    $d = '°'; $in = ' in'; $mph = ' mph';
+    $mon = (int)(aw_n('date_month') ?? date('n')); if ($mon < 1 || $mon > 12) { $mon = (int)date('n'); }
+    // one row: today, yesterday, this month, this year, all time.  $k = the name used in the mrecord / yrecord / record tags
+    $row = function (string $label, string $kind, string $k, int $dec, string $u, string $t, string $tt, string $y, string $yt, ?string $dk = null): array {
+        $dk ??= $k;
+        return [$label, $kind, aw_cell(aw_v($t, $dec, $u), aw_time($tt)), aw_cell(aw_v($y, $dec, $u), aw_time($yt)),
+            aw_cell(aw_v('mrecord' . $k, $dec, $u), aw_n('mrecord' . $dk . 'day') ? date('d-M', mktime(12, 0, 0, (int)(aw_n('date_month') ?? date('n')), (int)aw_n('mrecord' . $dk . 'day'), 2024)) : null),
+            aw_cell(aw_v('yrecord' . $k, $dec, $u), aw_date('yrecord' . $dk, false)), aw_cell(aw_v('record' . $k, $dec, $u), aw_date('record' . $dk))];
+    };
+    $one = fn(string $label, array $v): array => array_merge([$label, ''], array_map(fn($x) => is_array($x) ? $x : aw_cell($x), $v));
+    $rd = (int)aw_n('recordhighwindrunday'); $rm = (int)aw_n('recordhighwindrunmth'); $ry = (int)aw_n('recordhighwindrunyr');
+    $run = $rd && $ry && $rm >= 1 && $rm <= 12 ? date('d-M-Y', mktime(12, 0, 0, $rm, $rd, $ry)) : null;
+    $avw = aw_avgwind();
+    $gd = str_contains((string)aw_g('monthtodateavgust') . aw_g('yeartodategstwind'), '.') ? 1 : 0;   // a decimal only when the station really sends one
+    $groups = [
+        ['Temperature', [$row('Highest', 'hi', 'hightemp', 1, $d, 'maxtemp', 'maxtempt', 'maxtempyest', 'maxtempyestt'), $row('Lowest', 'lo', 'lowtemp', 1, $d, 'mintemp', 'mintempt', 'mintempyest', 'mintempyestt'),
+            $one('Average', [aw_v('avtempsincemidnight', 1, $d), aw_v('yesterdayavtemp', 1, $d), aw_v('monthtodateavtemp', 1, $d), aw_v('yeartodateavtemp', 1, $d), null]),
+            $row('Coldest wind chill', 'lo', 'lowchill', 1, $d, 'minwindch', 'minwindcht', 'minchillyest', 'minchillyestt'), $row('Hottest heat index', 'hi', 'highheatindex', 1, $d, 'maxheat', 'maxheatt', 'maxheatyest', 'maxheatyestt')]],
+        ['Rain', [$one('Total', [aw_v('dayrn', 2, $in), aw_v('yesterdayrain', 2, $in), aw_v('monthrn', 2, $in), aw_v('yearrn', 2, $in), null]),
+            $one('Most in one day', [null, null, aw_cell(aw_v('mrecorddailyrain', 2, $in), aw_n('mrecorddailyrainday') ? date('d-M', mktime(12, 0, 0, $mon, (int)aw_n('mrecorddailyrainday'), 2024)) : null), aw_cell(aw_v('yrecorddailyrain', 2, $in), aw_date('yrecorddailyrain', false)), aw_cell(aw_v('recorddailyrain', 2, $in), aw_date('recorddailyrain'))]),
+            $one('Days with rain', [null, null, aw_v('dayswithrain', 0), aw_v('dayswithrainyear', 0), null]),
+            $one('Longest run of rainy days', [null, null, aw_v('mrecorddayswithrain', 0), aw_v('yrecorddayswithrain', 0), aw_cell(aw_v('recorddayswithrain', 0), aw_date('recorddayswithrain'))]),
+            $one('Longest run of dry days', [null, null, aw_v('mrecorddaysnorain', 0), aw_v('yrecorddaysnorain', 0), aw_cell(aw_v('recorddaysnorain', 0), aw_date('recorddaysnorain'))])]],
+        ['Wind', [$row('Top gust', 'hi', 'windgust', 0, $mph, 'maxgst', 'maxgstt', 'maxgustyest', 'maxgustyestt', 'highgust'),
+            $one('Average wind', [null, null, $avw[0] === null ? aw_v('monthtodateavspeed', 0, $mph) : aw_f($avw[0], 1, $mph), $avw[1] === null ? aw_v('yeartodateavwind', 0, $mph) : aw_f($avw[1], 1, $mph), null]),
+            $one('Average gust', [null, null, aw_v('monthtodateavgust', $gd, $mph), aw_v('yeartodategstwind', $gd, $mph), null]),
+            $one('Strongest steady wind', [null, null, aw_cell(aw_v('mrecordwindspeed', 0, $mph), aw_n('mrecordhighavwindday') ? date('d-M', mktime(12, 0, 0, $mon, (int)aw_n('mrecordhighavwindday'), 2024)) : null), aw_cell(aw_v('yrecordwindspeed', 0, $mph), aw_date('yrecordhighavwind', false)), aw_cell(aw_v('recordwindspeed', 0, $mph), aw_date('recordhighavwind'))]),
+            $one('Wind run', [aw_v('windruntoday', 1, ' mi'), aw_v('windrunyesterday', 1, ' mi'), aw_v('windruntodatethismonth', 1, ' mi'), aw_v('windruntodatethisyear', 1, ' mi'), null]),
+            $one('Longest wind run in a day', [null, null, null, null, aw_cell(aw_v('recordhighwindrun', 1, ' mi'), $run)])]],
+        ['Humidity and dew point', [$row('Highest humidity', 'hi', 'highhum', 0, '%', 'highhum', 'highhumt', 'maxhumyest', 'maxhumyestt'), $row('Lowest humidity', 'lo', 'lowhum', 0, '%', 'lowhum', 'lowhumt', 'minhumyest', 'minhumyestt'),
+            $row('Highest dew point', 'hi', 'highdew', 1, $d, 'maxdew', 'maxdewt', 'maxdewyest', 'maxdewyestt'), $row('Lowest dew point', 'lo', 'lowdew', 1, $d, 'mindew', 'mindewt', 'mindewyest', 'mindewyestt')]],
+        ['Barometer', [$row('Highest', 'hi', 'highbaro', 2, '', 'highbaro', 'highbarot', 'maxbaroyest', 'maxbaroyestt'), $row('Lowest', 'lo', 'lowbaro', 2, '', 'lowbaro', 'lowbarot', 'minbaroyest', 'minbaroyestt')]],
+    ];
+    $months = [];
+    for ($i = 1; $i <= 12; $i++) {
+        $m = strtolower(date('M', mktime(12, 0, 0, $i, 1, 2024)));
+        $months[] = [aw_n('recordhightemp' . $m), aw_n('recordlowtemp' . $m), aw_n('avtemp' . $m), aw_n('avrain' . $m), aw_n('avsnow' . $m)];
+    }
+    $ago = [];
+    foreach ([0, 5, 10, 15, 20, 30, 45, 60, 75, 90, 105, 120] as $i) {
+        $s = $i . 'minuteago';
+        $ago[] = [$i, aw_n('temp' . $s), aw_n('hum' . $s), aw_n('dew' . $s), aw_n('wind' . $s), aw_n('gust' . $s), aw_t('dir' . $s), aw_n('baro' . $s), aw_n('rain' . $s)];
+    }
+    $sky = [];
+    foreach ([['First quarter', 'firstquarter'], ['Full moon', 'fullmoon'], ['Last quarter', 'lastquarter'], ['New moon', 'nextnewmoon'], ['Spring begins', 'marchequinox'], ['Summer begins', 'junesolstice'], ['Fall begins', 'sepequinox'], ['Winter begins', 'decsolstice']] as [$l, $n]) {
+        $t = aw_t($n);
+        $u = $t !== null && preg_match('/^(\d{1,2}:\d{2})\s*(?:UTC|GMT)\s+(.+)$/', $t, $m) ? strtotime($m[2] . ' ' . $m[1] . ' UTC') : false;
+        $s = ['marchequinox' => 0, 'junesolstice' => 1, 'sepequinox' => 2, 'decsolstice' => 3][$n] ?? null;
+        if ($s !== null && $u && $u < time()) { $u = aw_season((int)gmdate('Y', $u) + 1, $s); }   // already over: show the next one
+        $sky[] = [$l, $u ?: null];
+    }
+    $sky = array_merge(array_slice($sky, 0, 4), aw_order(array_slice($sky, 4)));   // seasons: the next one first
+    $now = [];                                                             // the Sun and Moon tables from the front page
+    foreach (aw_groups() as $g) { if ($g[0] === 'Sun' || $g[0] === 'Moon' || $g[0] === 'Degree days') { $now[] = $g; } }
+    return ['ok' => true, 'groups' => $groups, 'months' => $months, 'ago' => $ago, 'sky' => $sky, 'now' => $now, 'sofar' => aw_sofar(), 'time' => time()];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The Station page. Every row is only sent when this station has it. Something it has, but that is silent now, is sent as null and shows "--"
+function aw_station(): array
+{
+    global $AWroot, $SITE;
+    $row = fn(string $label, ?int $t, int $max): array => [$label, $t !== null && time() - $t <= $max,
+        $t === null ? null : sprintf('%d:%02d:%02d', intdiv(max(0, time() - $t), 3600), intdiv(max(0, time() - $t) % 3600, 60), max(0, time() - $t) % 60),
+        $t === null ? null : date('D, d-M-Y g:ia', $t)];
+    $file = function (string $label, string $file, int $max) use ($AWroot, $row): array {
+        clearstatcache();
+        return $row($label, is_file($AWroot . '/' . $file) ? (int)filemtime($AWroot . '/' . $file) : null, $max);
+    };
+    $data = aw_n('date_year') === null ? null : (int)mktime((int)aw_n('time_hour'), (int)aw_n('time_minute'), 0, (int)aw_n('date_month'), (int)aw_n('date_day'), (int)aw_n('date_year'));
+    $files = [$file('Aurora - ClientRaw', 'clientraw.txt', 120), $file('Aurora - ClientrawExtra', 'clientrawextra.txt', 615), $file('Aurora - ClientrawDaily', 'clientrawdaily.txt', 615),
+        $file('WeeWXtags - FTP', 'WEEWXtags.php', 900), $row('WeeWXtags - Data', $data, 900), $file('WeeWX - NOAA report', 'NOAA/NOAA-' . date('Y-m') . '.txt', 90000)];
+    if (date('j H') === '1 00') { $files[5][1] = true; }                   // a new month's report may not exist in the first hour
+    // the webcam: only when there is one, and only when its picture is on this website (the age of a picture elsewhere is not known here)
+    if ($SITE['webcam'] !== '' && !preg_match('#^(https?:)?//|\.\.#', $SITE['webcam'])) { $files[] = $file('Webcam - Sky Snapshot', ltrim(explode('?', $SITE['webcam'])[0], '/'), 315); }
+    $files[] = $file('Aurora - Headline', 'aurora/headline.json', 1800);
+    $mem = aw_n('freememory'); $dt = aw_n('disktotal'); $du = aw_n('diskused'); $df = aw_n('diskfree'); $x = au_extra();
+    $top = [['Station last rebooted', aw_t('boottime')], ['Station free memory', $mem === null ? null : sprintf('%.2f GB', $mem / 1048576)],
+        ['Station disk usage', $dt && $du !== null && $df !== null ? sprintf('%.1f GB used / %.1f GB free (%.0f%%)', $du / 1073741824, $df / 1073741824, $du / $dt * 100) : null],
+        ['Station type', strcasecmp((string)$x['station'], 'Rtldavis') === 0 || $x['station'] === null ? null : $x['station'] . ($x['driver'] !== null ? ', driver ' . $x['driver'] : '')],      // RTLDavis has its own line
+        ['WeeWX last started', aw_t('Startimedate')], ['WeeWX System up for', aw_t('windowsuptime')]];
+    $ver = array_filter([['WeeWX version', $x['software'] ?? aw_t('wxinstalled'), aw_t('wxlatest')], ['RTLDavis driver (Python)', aw_t('rtldinstalled') ?? (strcasecmp((string)$x['station'], 'Rtldavis') === 0 ? $x['driver'] : null), aw_t('rtldlatest')], ['Aurora website version', au_version(), $x['latest']]], fn(array $v): bool => $v[1] !== null);
+    $has = fn(array $v): bool => array_filter($v, fn($n): bool => $n !== null) !== [];
+    $n4 = fn(string $b): array => ['24hr' => aw_n($b . '24h'), '72hr' => aw_n($b . '72h'), 'Week' => aw_n($b . 'week'), 'Month' => aw_n($b . 'month')];
+    $low = ['24hr' => aw_n('rxCheckLow24'), '48hr' => aw_n('rxCheckLow48'), '72hr' => aw_n('rxCheckLow72'), 'Week' => aw_n('rxCheckLow168')];
+    $rx = $x['reception'] ?? aw_n('currentRxCheck');
+    $bat = ['24hr' => aw_n('isslow24h'), 'Week' => aw_n('isslowweek'), 'Month' => aw_n('isslowmonth'), '6 Months' => aw_n('isslow6m')];
+    $iss = $x['battery'] ?? aw_t('vpissstatus'); $davis = aw_t('vpissstatus') !== null || $has($bat);
+    return ['ok' => true, 'asof' => date('D, d-M-Y g:ia'), 'files' => $files, 'top' => array_values(array_filter($top, fn(array $r): bool => $r[1] !== null)),
+        'versions' => array_values(array_map(fn(array $v): array => [$v[0], $v[1], $v[2], $v[2] !== null && version_compare($v[2], $v[1], '>')], $ver)),
+        'iss' => $iss === null ? null : strtoupper($iss), 'isslabel' => $davis ? 'ISS Battery Status' : ($iss !== null ? 'Sensor battery' : null), 'rx' => $rx,
+        'low' => $has($low) || $rx !== null ? $low : null,
+        'events' => array_values(array_filter([['Lost Transmitter Events', $n4('stall')], ['Receiver Re-sync Events', $n4('resync')], ['ISS Battery Low Condition', $bat]], fn(array $e): bool => $has($e[1]))),
+        'qc' => array_values(array_filter([['Wind Spikes (QCJump)', $n4('windqc')], ['Temperature & Other Spikes (QCJump)', $n4('qcother')], ['Out of Limits (StdQC)', $n4('stdqc')]], fn(array $e): bool => $has($e[1]))),
+        'sensors' => aw_sensors(), 'news' => array_slice(au_extra()['news'], 0, 8)];
+}
+
+// the extra sensors for the Station page: [name, % received in the last 24 hours, the reading]. Else the plugin's four, with their names from the settings
+function aw_sensors(): array
+{
+    global $SITE;
+    $o = array_map(fn(array $s): array => [$s[0], $s[4], aw_f($s[1], $s[2], $s[3])], au_extra()['sensors']);
+    if ($o) { return $o; }                                                 // named in weewx.conf, [WeewxAurora] [[Sensors]]
+    for ($i = 1; $i <= 4; $i++) {
+        $p = aw_n('owpct' . $i); $v = aw_n('ownow' . $i);
+        if ($p === null && $v === null) { continue; }                      // not picked by the owner
+        $o[] = [(string)(array_values($SITE['sensor_names'])[$i - 1] ?? 'Sensor ' . $i), $p, aw_f($v, 1, '°F')];
+    }
+    return $o;
+}
+
+// newest buoy reports from the National Data Buoy Center, asked for at most every 10 minutes and kept in aurora-buoys.json
+function aw_buoys(): array
+{
+    global $SITE;
+    $list = array_filter($SITE['buoys'], fn($v, $k): bool => is_string($v) && preg_match('/^\w{5}$/', (string)$k) === 1, ARRAY_FILTER_USE_BOTH);
+    if (!$list) { return ['ok' => false]; }
+    $keep = __DIR__ . '/aurora-buoys.json';
+    $old = is_file($keep) ? json_decode((string)file_get_contents($keep), true) : null;
+    if (is_array($old) && ($old['list'] ?? '') === implode(' ', array_keys($list)) && isset($old['tried']) && time() - $old['tried'] < 600) { return $old; }
+    $rows = []; $at = [];
+    $c = curl_init(getenv('AW_BUOYS') ?: 'https://www.ndbc.noaa.gov/data/latest_obs/latest_obs.txt');
+    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 9, CURLOPT_FOLLOWLOCATION => true, CURLOPT_ENCODING => '', CURLOPT_USERAGENT => $SITE['agent']]);
+    $t = curl_exec($c);
+    if (is_string($t) && curl_getinfo($c, CURLINFO_RESPONSE_CODE) === 200 && str_starts_with($t, '#STN')) {
+        foreach (explode("\n", $t) as $l) {
+            $a = preg_split('/\s+/', trim($l));
+            if (count($a) < 22 || !isset($list[$a[0]])) { continue; }
+            $at[$a[0]] = [(float)$a[1], (float)$a[2]];
+            $rows[$a[0]] = aw_buoy([gmmktime((int)$a[6], (int)$a[7], 0, (int)$a[4], (int)$a[5], (int)$a[3]), $a[17], $a[18], $a[8], $a[9], $a[10], $a[11], $a[12], $a[15], $a[16]]);
+        }
+    }
+    if (!$rows) {
+        if (is_array($old) && !empty($old['buoys'])) { $old['tried'] = time(); @file_put_contents($keep, json_encode($old), LOCK_EX); return $old; }
+        return ['ok' => false];
+    }
+    $rows = aw_buoy_gaps($rows); $was = [];                                // where a buoy is, kept for when it sends nothing
+    foreach (is_array($old) ? $old['buoys'] ?? [] : [] as $q) { $was[$q[0]] = $q[3] ?? null; }
+    $out = [];
+    foreach ($list as $id => $name) { $out[] = [(string)$id, $name, $rows[$id] ?? null, $at[$id] ?? $was[$id] ?? null]; }
+    $out = ['ok' => true, 'tried' => time(), 'time' => time(), 'list' => implode(' ', array_keys($list)), 'buoys' => $out];
+    @file_put_contents($keep, json_encode($out), LOCK_EX);
+    return $out;
+}
+
+// What a buoy's newest report leaves out (waves, trend and so on), from its own list of the past two hours.
+// Those lists are long, newest line first, so only the first lines of each are read. Any trouble: the report stays as it was.
+function aw_buoy_gaps(array $rows): array
+{
+    if (!function_exists('curl_multi_init')) { return $rows; }
+    $base = getenv('AW_BUOY_LIST') ?: 'https://www.ndbc.noaa.gov/data/realtime2/';
+    $all = curl_multi_init(); $H = []; $T = [];
+    foreach ($rows as $id => $r) {
+        if (!in_array(null, array_slice($r, 1), true) || time() - $r[0] > 21600) { continue; }
+        $T[$id] = '';
+        $h = curl_init($base . $id . '.txt');
+        curl_setopt_array($h, [CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_TIMEOUT => 7, CURLOPT_FOLLOWLOCATION => true, CURLOPT_RANGE => '0-2600', CURLOPT_USERAGENT => $GLOBALS['SITE']['agent'],
+            CURLOPT_WRITEFUNCTION => function ($x, string $s) use (&$T, $id): int { $T[$id] .= $s; return strlen($T[$id]) > 2600 ? 0 : strlen($s); }]);
+        curl_multi_add_handle($all, $h); $H[$id] = $h;
+    }
+    $end = microtime(true) + 8;
+    do { $e = curl_multi_exec($all, $on); if ($on) { curl_multi_select($all, 0.3); } } while ($on && $e === CURLM_OK && microtime(true) < $end);
+    foreach ($H as $id => $h) {
+        curl_multi_remove_handle($all, $h);
+        if (!str_starts_with($T[$id], '#YY')) { continue; }
+        $L = explode("\n", $T[$id]); array_pop($L);                          // the last line may be cut off
+        $r = $rows[$id];
+        foreach ($L as $l) {
+            $a = preg_split('/\s+/', trim($l));
+            if (count($a) < 18 || !ctype_digit($a[0])) { continue; }
+            $t = gmmktime((int)$a[3], (int)$a[4], 0, (int)$a[1], (int)$a[2], (int)$a[0]);
+            if ($t > $r[0] + 7200 || $r[0] - $t > 7200) { continue; }
+            // wind from, wind, gust, waves, seconds, barometer, air, water, trend
+            $a = array_merge($a, ['MM']);
+            foreach (aw_buoy([$t, $a[13], $a[14], $a[5], $a[6], $a[7], $a[8], $a[9], $a[12], $a[17]]) as $i => $v) { if ($i && ($r[$i] ?? null) === null) { $r[$i] = $v; } }
+        }
+        $rows[$id] = $r;
+    }
+    curl_multi_close($all);
+    return $rows;
+}
+// one buoy report in our units: time, air, water, wind from, wind, gust, waves in feet, seconds between waves, barometer in inches, barometer change in 3 hours
+function aw_buoy(array $x): array
+{
+    $n = fn(int $i): ?float => is_numeric($x[$i]) ? (float)$x[$i] : null;
+    $c = fn(?float $v, float $k, int $d, float $add = 0): ?float => $v === null ? null : round($v * $k + $add, $d);
+    return [(int)$x[0], $c($n(1), 1.8, 1, 32), $c($n(2), 1.8, 1, 32), $n(3), $c($n(4), 2.236936, 0), $c($n(5), 2.236936, 0), $c($n(6), 3.28084, 1), $n(7), $c($n(8), 0.02953, 2), $c($n(9), 0.02953, 2)];
+}
+
+// start of a season: 0 March equinox, 1 June solstice, 2 September equinox, 3 December solstice. Jean Meeus, Astronomical Algorithms, chapter 27; good to about a minute
+function aw_season(int $year, int $k): int
+{
+    $P = [[2451623.80984, 365242.37404, 0.05169, -0.00411, -0.00057], [2451716.56767, 365241.62603, 0.00325, 0.00888, -0.00030],
+        [2451810.21715, 365242.01767, -0.11575, 0.00337, 0.00078], [2451900.05952, 365242.74049, -0.06223, -0.00823, 0.00032]][$k];
+    $y = ($year - 2000) / 1000;
+    $j = $P[0] + $y * ($P[1] + $y * ($P[2] + $y * ($P[3] + $y * $P[4])));
+    $t = ($j - 2451545.0) / 36525;
+    $w = deg2rad(35999.373 * $t - 2.47);
+    $s = 0.0;
+    foreach ([[485, 324.96, 1934.136], [203, 337.23, 32964.467], [199, 342.08, 20.186], [182, 27.85, 445267.112], [156, 73.14, 45036.886], [136, 171.52, 22518.443],
+        [77, 222.54, 65928.934], [74, 296.72, 3034.906], [70, 243.58, 9037.513], [58, 119.81, 33718.147], [52, 297.17, 150.678], [50, 21.02, 2281.226],
+        [45, 247.54, 29929.562], [44, 325.15, 31555.956], [29, 60.93, 4443.417], [18, 155.12, 67555.328], [17, 288.79, 4562.452], [16, 198.04, 62894.029],
+        [14, 199.76, 31436.921], [12, 95.39, 14577.848], [12, 287.11, 31931.756], [12, 320.81, 34777.259], [9, 227.73, 1222.114], [8, 15.45, 16859.074]] as [$a, $b, $c]) {
+        $s += $a * cos(deg2rad($b + $c * $t));
+    }
+    $j += 0.00001 * $s / (1 + 0.0334 * cos($w) + 0.0007 * cos(2 * $w));
+    return (int)round(($j - 2440587.5) * 86400 - 69);                      // 69 seconds between the astronomers' clock and ours
+}
+function aw_order(array $a): array
+{
+    usort($a, fn(array $x, array $y): int => ($x[1] ?? PHP_INT_MAX) <=> ($y[1] ?? PHP_INT_MAX));
+    return $a;
+}
+
+// every day in the station's monthly reports (NOAA/NOAA-YYYY-MM.txt), for the daily, monthly and seasonal reports.
+// Kept in aurora-almanac.json and read again only when one of the reports has changed.
+function aw_almanac(): array
+{
+    global $AWroot, $SITE;
+    $files = glob($AWroot . '/NOAA/NOAA-[0-9][0-9][0-9][0-9]-[0-9][0-9].txt') ?: [];
+    if (!$files) { return ['ok' => false]; }
+    clearstatcache();
+    $new = max(array_map(fn(string $f): int => (int)filemtime($f), $files));
+    $mark = 'v3 ' . $SITE['max_gust'] . ' ' . count($files) . ' ' . $new;
+    $keep = __DIR__ . '/aurora-almanac.json';
+    $old = is_file($keep) ? json_decode((string)file_get_contents($keep), true) : null;
+    if (is_array($old) && ($old['mark'] ?? '') === $mark) { return $old; }
+    $all = []; $rain = [];
+    $n = fn(?string $v): ?float => $v !== null && is_numeric($v) ? (float)$v : null;
+    foreach ($files as $f) {
+        if (!preg_match('/NOAA-(\d{4})-(\d\d)\.txt$/', $f, $k)) { continue; }
+        $days = [];
+        foreach (explode("\n", (string)file_get_contents($f)) as $l) {
+            $a = preg_split('/\s+/', trim($l));
+            // the last line, for the whole month: mean, high, day, low, day, heating, cooling, rain. Adding up rounded days can be a hundredth off
+            if (count($a) >= 11 && preg_match('/^-?\d+\.\d$/', $a[0]) && preg_match('/^\d\d$/', $a[2]) && preg_match('/^\d\d$/', $a[4]) && $n($a[7]) !== null) { $rain[$k[1] . '-' . $k[2]] = $n($a[7]); continue; }
+            // day, mean, high, time, low, time, heating, cooling, rain, wind, gust, time, direction
+            if (count($a) < 12 || !preg_match('/^\d\d$/', $a[0]) || !preg_match('/^\d\d:\d\d$/', $a[3]) || !preg_match('/^\d\d:\d\d$/', $a[5])) { continue; }
+            $g = $n($a[10]);
+            $days[] = [(int)$a[0], $n($a[2]), $n($a[1]), $n($a[4]), $n($a[8]), $n($a[9]), $g !== null && $g > $SITE['max_gust'] ? null : $g, $n($a[6]), $n($a[7])];
+        }
+        if ($days) { $all[$k[1] . '-' . $k[2]] = $days; }
+    }
+    if (!$all) { return ['ok' => false]; }
+    ksort($all);
+    $out = ['ok' => true, 'mark' => $mark, 'updated' => $new, 'fields' => 'day high mean low rain wind gust heating cooling', 'months' => $all, 'rain' => $rain];
+    @file_put_contents($keep, json_encode($out), LOCK_EX);
+    return $out;
+}
+
+// today so far, from the same tags as the front page. The station's report only gets a line for a day when that day is over.
+function aw_today(array $out): array
+{
+    global $SITE;
+    $hi = aw_n('maxtemp'); $lo = aw_n('mintemp'); $avg = aw_n('avtempsincemidnight');
+    if (empty($out['ok']) || $hi === null || $lo === null || aw_n('time_hour') === null) { return $out; }
+    if (sprintf('%d-%d-%d', aw_n('date_year'), aw_n('date_month'), aw_n('date_day')) !== date('Y-n-j')) { return $out; }
+    $k = date('Y-m'); $day = (int)date('j');
+    $hours = aw_n('time_hour') + (aw_n('time_minute') ?? 0) / 60;
+    $run = aw_n('windruntoday'); $g = aw_n('maxgst');
+    $row = [$day, $hi, $avg, $lo, aw_n('dayrn'), $run !== null && $hours >= 0.25 ? round($run / $hours, 1) : null, $g !== null && $g > $SITE['max_gust'] ? null : $g,
+        $avg === null ? null : round(max(0, 65 - $avg), 1), $avg === null ? null : round(max(0, $avg - 65), 1), $run];
+    $days = array_values(array_filter($out['months'][$k] ?? [], fn(array $d): bool => $d[0] !== $day));
+    $days[] = $row;
+    $out['months'][$k] = $days;
+    if (aw_n('monthrn') !== null) { $out['rain'][$k] = aw_n('monthrn'); }
+    if (aw_n('yearrn') !== null) { $out['yearrain'] = [(int)date('Y'), aw_n('yearrn')]; }
+    $out['updated'] = max((int)$out['updated'], (int)mktime((int)aw_n('time_hour'), (int)aw_n('time_minute'), 0));
+    return $out;
+}
+
+// average wind of this month and this year, from every day in the monthly reports plus today so far (the station's own two numbers are rounded to whole mph)
+function aw_avgwind(): array
+{
+    $a = aw_today(aw_almanac());
+    if (empty($a['ok'])) { return [null, null]; }
+    $s = [[0.0, 0.0], [0.0, 0.0]];
+    foreach ($a['months'] as $k => $days) {
+        if (!str_starts_with((string)$k, date('Y-'))) { continue; }
+        foreach ($days as $d) {
+            if (!isset($d[5])) { continue; }
+            $w = $k === date('Y-m') && $d[0] === (int)date('j') ? max(0.01, ((int)date('G') + (int)date('i') / 60) / 24) : 1.0;     // today counts for the hours it has had
+            $s[1][0] += $d[5] * $w; $s[1][1] += $w;
+            if ($k === date('Y-m')) { $s[0][0] += $d[5] * $w; $s[0][1] += $w; }
+        }
+    }
+    return array_map(fn(array $x): ?float => $x[1] >= 1 ? $x[0] / $x[1] : null, $s);
+}
+
+// today, this month and this year so far, for the pages made from the station's reports: those only hold days that are over.
+// Nothing while the tags still belong to yesterday (the first minutes after midnight)
+function aw_sofar(): ?array
+{
+    if (aw_n('maxtemp') === null || aw_n('monthrn') === null || aw_n('yearrn') === null) { return null; }
+    if (sprintf('%d-%d-%d', aw_n('date_year'), aw_n('date_month'), aw_n('date_day')) !== date('Y-n-j')) { return null; }
+    $t = fn(string $n): ?string => aw_time($n) === null ? null : date('H:i', (int)strtotime((string)aw_time($n)));
+    $hours = (aw_n('time_hour') ?? 0) + (aw_n('time_minute') ?? 0) / 60; $run = aw_n('windruntoday'); $g = aw_n('maxgst');
+    return ['y' => (int)date('Y'), 'm' => (int)date('n'), 'd' => (int)date('j'),
+        'hi' => aw_n('maxtemp'), 'hit' => $t('maxtempt'), 'lo' => aw_n('mintemp'), 'lot' => $t('mintempt'), 'avg' => aw_n('avtempsincemidnight'), 'rain' => aw_n('dayrn'),
+        'wind' => $run !== null && $hours >= 0.25 ? round($run / $hours, 1) : null, 'gust' => $g !== null && $g > $SITE['max_gust'] ? null : $g, 'gt' => $t('maxgstt'),
+        'month' => ['rain' => aw_n('monthrn'), 'wet' => aw_n('dayswithrain'), 'avg' => aw_n('monthtodateavtemp')],
+        'year' => ['rain' => aw_n('yearrn'), 'wet' => aw_n('dayswithrainyear'), 'avg' => aw_n('yeartodateavtemp')]];
+}
+
+// The next moonrise or moonset, with the day it is on. WeeWX sends the date beside the time (12/26/2026)
+function aw_moonday(string $name): ?string
+{
+    $time = aw_time($name); $d = aw_t($name . 'date');
+    if ($time === null || $d === null || !preg_match('!^(\d{1,2})/(\d{1,2})/(\d{4})$!', $d, $m)) { return $time; }
+    [$dy, $mo] = aw_g('datefmt') === 'd/m/y' ? [(int)$m[1], (int)$m[2]] : [(int)$m[2], (int)$m[1]];
+    if (!checkdate($mo, $dy, (int)$m[3])) { return $time; }
+    $x = mktime(12, 0, 0, $mo, $dy, (int)$m[3]);
+    return $time . match ((int)round(($x - mktime(12, 0, 0)) / 86400)) { 0 => ' today', 1 => ' tomorrow', default => date(' D', $x) };
+}

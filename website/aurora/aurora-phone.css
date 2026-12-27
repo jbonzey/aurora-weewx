@@ -1,0 +1,81 @@
+/* aurora/aurora-phone.css
+   Copyright (c) 2026 John Bonzey
+   Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
+   Version 0.4.0   27-Dec-2026
+   Revision history
+     0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
+     0.3.0  27-Dec-2026  first version for any place */
+/* Phone version of Aurora. V1.02 25-Dec-2026. Loaded after aurora-pages.css. */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:auto;scroll-padding-top:60px}
+body{overflow-x:hidden;font-family:'Exo 2','Segoe UI',sans-serif;color:#fff;background:#04122a}
+h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
+:root{--nav:calc(60px + env(safe-area-inset-bottom))}
+.app{max-width:560px;margin:0 auto;padding-bottom:var(--nav);font-size:17px;line-height:1.4}
+.app :focus-visible,.tabs :focus-visible{outline:3px solid #fff;outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.view[hidden]{display:none!important}
+.view{padding:0 12px 20px}
+/* the main screen fills the phone; the radar takes whatever room is left */
+#v-now{min-height:calc(100vh - var(--nav));min-height:calc(100dvh - var(--nav));display:flex;flex-direction:column;gap:6px;padding:0 12px 8px}
+.ban{margin:0 -12px;padding:calc(7px + env(safe-area-inset-top)) 14px 7px;display:flex;justify-content:space-between;align-items:center;gap:10px;color:#17163f;background:linear-gradient(100deg,#ff5a5f,#ff9f43 34%,#ffd23f 56%,#2fc48d 78%,#1c8fe0)}
+.ban b{display:block;font:800 clamp(23px,6.8vw,34px)/1 'Red Hat Display','Segoe UI',sans-serif;letter-spacing:-.04em;white-space:nowrap}
+.ban span{display:block;font:800 clamp(13px,3.6vw,16px)/1.25 'Red Hat Display','Segoe UI',sans-serif;white-space:nowrap}
+.ban img{display:block;width:clamp(70px,20vw,100px);height:auto;border:solid #fff;border-width:3px 3px 8px;transform:rotate(3deg);flex:none}
+.als{display:grid;gap:5px}.als:empty{display:none}
+.als a{color:#1a1400;border-radius:10px;padding:5px 12px;font-size:16px;line-height:1.25;min-height:30px}
+.als.pair{grid-template-columns:1fr 1fr}.als.pair a{padding:4px 10px;font-size:clamp(14px,3.9vw,16px)}.als.pair b{display:block}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(148px,43%);gap:3px 8px;align-items:center;border-radius:18px;padding:6px 7px 6px 13px;background:linear-gradient(150deg,#12406a,#33508f 62%,#5b4a96)}
+.big1.long{font-size:clamp(38px,14vw,66px)!important}@media (max-width:349px){.big1{font-size:46px!important}.big1.long{font-size:36px!important}}
+.big1{font-size:clamp(54px,17.5vw,84px);font-weight:600;line-height:.95;letter-spacing:-.045em;margin-left:-2px;border-radius:10px}
+.sub{font-size:clamp(14px,3.8vw,16px);line-height:1.3;color:#e3ecff}
+.rd a{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:26px;border-left:3px solid var(--c);padding:0 6px 0 7px;margin:2px 0;font-size:clamp(14px,3.9vw,16px);color:#e3ecff;background:#04122a40;border-radius:0 8px 8px 0;white-space:nowrap}
+.rd a.snowy{background:linear-gradient(90deg,#1f5a86,#3a719d);border-left-color:#fff;color:#fff}.rd b{color:#fff;font-weight:600}
+.lit{animation:li 2.6s ease-out}@keyframes li{0%,35%{background:#8a5cff}}
+.lv{grid-column:1/-1;display:flex;align-items:center;gap:7px;font-size:14px;color:#e3ecff;font-variant-numeric:tabular-nums}
+.lv i{width:9px;height:9px;border-radius:50%;background:#19f0a0;flex:none}.lv.late i{background:#ffd23f}.lv.late b{color:#ffd23f}
+.lv u{flex:1;height:4px;border-radius:2px;background:#ffffff2e;overflow:hidden;text-decoration:none}.lv u s{display:block;height:100%;background:#19f0a0;border-radius:2px;transition:width 1s linear}
+/* rain yesterday and storm total, a plain bar below the box */
+.rainbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;background:var(--panel);border-radius:12px;padding:6px 12px;font-size:clamp(13px,4.05vw,16px);line-height:1.3;color:#e3ecff;white-space:nowrap}.rainbar b{color:#fff;font-weight:600}.rainbar i,.rainbar em{font-style:normal}.rainbar em{flex-basis:100%;color:#bfe6ff}.rainbar em[hidden]{display:none}
+.hl{display:block;font-size:clamp(17px,4.8vw,21px);line-height:1.22;font-weight:700;padding:0 2px}
+.rad{position:relative;flex:1 0 auto;height:clamp(190px,50vw,280px);max-height:min(75vw,420px);border-radius:16px;overflow:hidden;background:#111418}
+.rad iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
+.rad a{position:absolute;inset:0;border-radius:16px}
+.five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.five a{background:var(--panel);border-radius:12px;padding:6px 1px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+.five b{font-size:clamp(12.5px,3.4vw,15px);line-height:1.1;font-weight:600;overflow-wrap:anywhere;min-height:2.2em;display:grid;place-items:center}
+.five strong{font-size:19px;font-weight:600;line-height:1.1}.five svg{display:block;margin:2px auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bt{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:6px 10px;border-radius:14px;background:var(--panel2);border:1px solid #2f4b86;font:600 17px/1.2 'Exo 2','Segoe UI',sans-serif;color:#fff}
+/* the bar at the top of the other screens, and the buttons at the bottom */
+.hd{position:sticky;top:0;z-index:5;margin:0 -12px 12px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#04122af5;border-bottom:1px solid var(--line)}
+.hd h1{font-size:23px;font-weight:600;line-height:1.2}.hd a{font-size:15px;color:var(--soft);white-space:nowrap;min-height:32px;display:flex;align-items:center;gap:7px}.hd a b{color:#fff;font-size:19px;font-weight:600}.hd i{width:9px;height:9px;border-radius:50%;background:#19f0a0}.hd .late i{background:#ffd23f}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:9;display:flex;justify-content:center;background:#0a1b3d;border-top:1px solid #2a4478;padding:0 4px env(safe-area-inset-bottom)}
+.tabs a{flex:1;max-width:112px;height:59px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;color:#c3d0ec}.tabs a[aria-current]{color:#19f0a0;font-weight:700}
+.tabs svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+/* chips in rows of three so nothing slides sideways */
+.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding-bottom:14px}
+.pick a,.pick button{min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;font:600 16px/1.15 'Exo 2','Segoe UI',sans-serif;color:#fff;background:var(--panel2);border:1px solid #2f4b86;border-radius:12px;padding:4px}
+.pick [aria-current],.pick [aria-pressed=true]{background:#19f0a0;border-color:#19f0a0;color:#04122a}
+.app .panel{border-radius:16px;padding:10px 14px;margin-bottom:12px}
+.app .panel h2{font-size:20px;font-weight:600;color:var(--mint);padding-bottom:2px}
+.app .kv{padding:7px 0;gap:14px}.app .kv>span{color:var(--soft)}
+.stn{display:block;width:100%;height:auto;filter:invert(1) hue-rotate(180deg) contrast(1.08);mix-blend-mode:screen}
+.pic{display:block;width:100%;height:auto;border-radius:14px;background:#0d0d0d}
+.capt{color:var(--soft);font-size:16px;padding:8px 2px 16px}.cred{padding-top:0;margin-top:-10px;font-size:14px}.cred a{color:inherit}
+#bigmap{display:block;width:100%;height:calc(100vh - var(--nav) - 210px);height:calc(100dvh - var(--nav) - 210px);min-height:360px;border:0;border-radius:16px;background:#181b20}
+.menu a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;border-top:1px solid var(--line);font-size:18px;font-weight:600}.menu a:first-of-type{border-top:0}.menu a::after{content:"\203A";color:var(--mint);font-size:25px;line-height:1}
+.menu small{font-weight:400;color:var(--sub);font-size:15px;margin-left:auto;text-align:right}
+.full{display:flex;flex-direction:column;align-items:center;border-radius:16px;background:#19f0a0;color:#04122a;padding:11px 14px;margin-bottom:12px;font-size:20px;font-weight:700;line-height:1.25}.full small{font-size:15px;font-weight:400}
+.coffee{background:#ffdd00;color:#1a1400;border-color:#ffdd00;margin-bottom:14px}
+.foot{color:var(--sub);font-size:15px;padding:4px 4px 10px}.foot a{color:var(--mint);text-decoration:underline}
+/* station status: every row wraps, nothing slides sideways */
+.ev{padding:8px 0;border-top:1px solid var(--line)}.ev:first-of-type{border-top:0}.ev h3{font-size:17px;font-weight:600;color:#fff;padding:0 0 2px}.ev p{display:flex;flex-wrap:wrap;gap:1px 16px;color:var(--soft)}.ev p span{white-space:nowrap}
+.co{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:8px 0;border-top:1px solid var(--line)}.co:first-of-type{border-top:0}.co small{grid-column:1/-1;color:var(--sub);font-size:15px;display:flex;justify-content:space-between;gap:10px}
+/* forecast, on a phone */
+.app .sec{padding-bottom:22px}.app .sec>h2{font-size:23px}.app .top{display:block;padding:0 0 10px}.app .top p{font-size:18px;padding:0}
+.app .day{grid-template-columns:minmax(0,1fr) 52px 62px;padding:12px 14px;gap:4px 12px}.app .day .tr{grid-column:1/-1;order:3}.app .day>div:last-child{grid-column:1/-1;order:4}
+.app .gs{grid-template-columns:minmax(0,1fr);gap:12px}.app details summary{font-size:17px}.app .sel{width:100%;min-height:46px}
+@media (prefers-reduced-motion:reduce){.lit{animation:none}.lv u s{transition:none}}
+/* the alerts of the small radar, below it */
+#rleg{display:flex;flex-wrap:wrap;gap:2px 12px;padding:0 4px;font:13px/1.45 Arial,Helvetica,sans-serif}#rleg[hidden]{display:none}#rleg span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}#rleg i{box-sizing:border-box;width:18px;height:12px}#rleg b{color:#ffcc00}

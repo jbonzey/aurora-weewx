@@ -1,0 +1,57 @@
+<?php
+// Settings for Aurora for WeeWX. Copy this file to the name aurora-settings.php and fill it in.
+// (A later version will ask you these questions and write the file for you.)
+// Keep the quotes and the commas. Leave something blank ('') and it is not shown on the website at all.
+// This file never shows anything to visitors. No passwords belong in it.
+// Updates never change this file.
+return [
+    // ---- the station ----
+    'name'         => '',                    // the big name at the top, for example 'Maple Hill Weather'
+    'place'        => '',                    // the line under it. Blank = town and state
+    'motto'        => '',                    // a third, small line. Blank = none
+    'address'      => '',                    // the website's address, for example 'https://www.example.com'
+    'banner_photo' => '',                    // a picture for the top right, for example 'my-photo.jpg'. Blank = plain banner
+    'banner_photo_words' => '',              // what the picture shows, for people who can't see it
+
+    // ---- where it is ----
+    'town'         => '',                    // for example 'Springfield'
+    'state'        => '',                    // two letters, for example 'IL'
+    'latitude'     => 0,                     // for example 39.80. Visitors only ever get a rounded location, within about a mile
+    'longitude'    => 0,                     // for example -89.64. West is a minus number
+    'elevation_ft' => null,                  // feet above sea level. null = not shown
+    'timezone'     => 'America/Chicago',     // America/New_York, America/Chicago, America/Denver, America/Phoenix, America/Los_Angeles, America/Anchorage, Pacific/Honolulu
+
+    // ---- what is nearby ----
+    'airport'      => '',                    // nearest airport that reports weather, four letters, for example 'KSPI'. Gives the words for the sky
+    'radar'        => '',                    // nearest National Weather Service radar, four letters, for example 'KILX'. The backup when the moving map is down
+    'radar_name'   => '',                    // its name, for example 'Lincoln, Illinois'
+    'satellite'    => '',                    // satellite picture: ne, se, cgl (Great Lakes), umv (Upper Mississippi), smv (Lower Mississippi), sp (Southern Plains),
+                                             // nr (Northern Rockies), sr (Southern Rockies), pnw (Northwest), psw (Southwest), ak (Alaska). Blank = whole country only
+    'aqi_feed'     => '',                    // the number of your city's EnviroFlash air quality feed. Blank = no air quality
+    'other_places' => [],                    // more towns for the Forecast page, US only, for example ['Chicago, IL' => '41.88,-87.63']. None = no menu
+
+    // ---- webcam ----
+    'webcam'       => '',                    // the newest picture, for example 'webcam/latest.jpg' or a full https address. Blank = no webcam anywhere on the site
+    'webcam_video' => '',                    // a time lapse video (.mp4). Blank = none
+    'webcam_words' => '',                    // a line under the picture, for example 'Looking west over the lake'
+
+    // ---- snow ----
+    'snow'         => false,                 // true only if you keep a snowfall record (snowdata.json) on the website. false = the word snow is only in the forecast
+    'snow_from'    => '',                    // where it is measured, for example 'Springfield Airport'
+
+    // ---- the Station page. Whatever is blank has no button there ----
+    'airports'     => [],                    // airports for the METAR table, for example ['KSPI' => 'Springfield, IL', 'KPIA' => 'Peoria, IL']. None = the nearest one above
+    'buoys'        => [],                    // ocean and Great Lakes buoys, for example ['45007' => 'South Lake Michigan']
+    'madis_id'     => '',                    // your CWOP or MADIS number, for example 'C1234'. Gives a button to your data quality results
+    'about'        => '',                    // a few words about your station. A blank line starts a new paragraph
+    'thanks'       => '',                    // people you want to thank
+    'contact_form' => '',                    // a contact form page of your own on this website. Blank = no Contact button there
+
+    // ---- extras ----
+    'max_gust'     => 120,                   // gusts over this many mph are treated as a mistake
+    'tip_link'     => '',                    // a tip jar page. Blank = not shown
+    'contact_link' => '',                    // a contact page or 'mailto:...'. Blank = not shown
+    'radio_link'   => '',                    // the sound address of a NOAA Weather Radio stream. Blank = not shown
+    'radio_words'  => '',                    // a line about that radio. Blank = none
+    'radio_name'   => '',                    // for example 'NOAA Weather Radio, Springfield'
+];
