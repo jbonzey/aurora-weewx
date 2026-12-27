@@ -3,7 +3,7 @@
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
 # Version 0.4.1   27-Dec-2026
 # Revision history
-#   0.4.1  27-Dec-2026  the form for the list comes ready made
+#   0.4.1  27-Dec-2026  the page for the list
 #   0.4.0  27-Dec-2026  first version
 """
 The page is only there while the setup runs. It can be opened from this computer. When this computer has no screen it can also be opened
@@ -157,7 +157,7 @@ def handler(S, names):
                 if self.path == '/questions':
                     return self.out(200, S.questions())
                 if self.path == '/progress':
-                    return self.out(200, {'state': S.state, 'lines': S.lines, 'address': S.a.get('address', ''), 'form': S.m.list_form(S.a) if S.state == 'done' else ''})
+                    return self.out(200, {'state': S.state, 'lines': S.lines, 'address': S.a.get('address', '')})
                 if S.state == 'busy':
                     return self.out(409, {'error': 'It is busy installing.'})
                 if self.path == '/answers':

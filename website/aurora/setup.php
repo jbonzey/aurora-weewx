@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.0   27-Dec-2026
+// Version 0.4.1   27-Dec-2026
 // Revision history
+//   0.4.1  27-Dec-2026  the owner's own pages can have a button in the menu
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
 //   0.3.0  27-Dec-2026  first version for any place
 // The settings themselves are in aurora-settings.php, one folder up. Nothing about a place belongs in this file.
@@ -20,7 +21,7 @@ const AU_DEFAULTS = [
     'webcam' => '', 'webcam_video' => '', 'webcam_words' => '',
     'airports' => [], 'buoys' => [], 'buoy_map' => [], 'madis_id' => '', 'sensor_names' => [], 'sensor_title' => 'Extra sensors', 'sensors_on_front' => true,
     'about' => '', 'thanks' => '', 'contact_form' => '', 'radio_words' => '',
-    'tip_link' => '', 'contact_link' => '', 'radio_link' => '', 'radio_name' => '', 'base' => '',
+    'tip_link' => '', 'contact_link' => '', 'radio_link' => '', 'radio_name' => '', 'own_pages' => [], 'base' => '',
 ];
 
 function au_h(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
@@ -82,7 +83,7 @@ function au_settings(bool $quiet = false): ?array
     $s['point'] = sprintf('%.2f,%.2f', $s['latitude'], $s['longitude']);
     $s['agent'] = 'Aurora for WeeWX/' . au_version() . ($s['address'] !== '' ? ' (' . $s['address'] . ')' : '');
     if ($s['base'] === '') { $s['base'] = au_base(); }
-    foreach (['airports', 'buoys', 'buoy_map', 'sensor_names', 'other_places'] as $k) { if (!is_array($s[$k])) { $s[$k] = []; } }
+    foreach (['own_pages', 'airports', 'buoys', 'buoy_map', 'sensor_names', 'other_places'] as $k) { if (!is_array($s[$k])) { $s[$k] = []; } }
     if (!$s['airports'] && $s['airport'] !== '') { $s['airports'] = [$s['airport'] => $s['town'] . ', ' . $s['state']]; }
     if ($s['contact_form'] !== '' && $s['contact_link'] === '') { $s['contact_link'] = $s['base'] . 'aurora/station.php#t-contact'; }
     return $S = $s;
@@ -186,6 +187,7 @@ function au_top(array $s, string $page, string $extra = ''): string
         if ($k === 'webcam' && $s['webcam'] === '') { continue; }          // no webcam: no button
         $o .= '<a href="' . $b . $h . '"' . ($k === $page ? ' aria-current="page"' : '') . '>' . $t . '</a>';
     }
+    foreach ($s['own_pages'] as $t => $h) { if (is_string($h) && $h !== '') { $o .= '<a href="' . au_h(au_src($s, $h)) . '"' . ($h === $page ? ' aria-current="page"' : '') . '>' . au_h((string)$t) . '</a>'; } }
     return $o . '</nav></div></header>';
 }
 

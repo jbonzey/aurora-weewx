@@ -1,8 +1,9 @@
 # aurora_extra.py - the few numbers the website needs that aurora_search.py does not have, in aurora-extra.json.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.4.0   27-Dec-2026
+# Version 0.4.1   27-Dec-2026
 # Revision history
+#   0.4.1  27-Dec-2026  tries the station list again when it did not answer during the setup
 #   0.4.0  27-Dec-2026  part of the plugin now (it was aurora.py). New: % received for each sensor, station type, driver version, the newest release of Aurora
 """
     storm      rain since the storm began. A storm ends after 24 dry hours (storm_dry_hours in weewx.conf)
@@ -21,6 +22,7 @@ import os
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 
 import weewx
@@ -32,7 +34,7 @@ from weeutil.weeutil import startOfDay, to_bool, to_float
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.4.0'
+VERSION = '0.4.1'
 FILE_NAME = 'aurora-extra.json'
 FRESH = 1800                                  # a reading older than this many seconds is not sent
 LOOK_BACK = 90 * 86400                        # no storm is looked for further back than this
@@ -183,6 +185,22 @@ def about_station(config):
 _asking = threading.Lock()
 
 
+def _tell_list(notes):
+    """the owner said yes to being listed (or changed it to no), and the list did not answer then"""
+    p = os.path.join(notes, 'list-waiting.json')
+    try:
+        with open(p) as f:
+            w = json.load(f)
+        r = urllib.request.Request(w['to'], data=urllib.parse.urlencode({'address': w['address']}).encode(), headers={'User-Agent': 'Aurora for WeeWX'})
+        with urllib.request.urlopen(r, timeout=60) as f:
+            if json.load(f).get('state') == w['state']:
+                os.remove(p)
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        log.info('aurora_extra: the station list: %s', e)
+
+
 def newest_release(site):
     """The newest release of Aurora, from a small file. When that is a day old, GitHub is asked again, on its own thread."""
     project, notes = site.get('project', ''), site.get('notes', '')
@@ -209,6 +227,7 @@ def newest_release(site):
             had['news'] = [w[:200] for w in words if w][:8]                 # what is new, as plain lines
         except Exception as e:
             log.info('aurora_extra: could not ask for the newest release: %s', e)
+        _tell_list(notes)
         had['asked'] = time.time()                                          # asked once a day, also when there was no answer
         try:
             with open(path + '.tmp', 'w') as f:

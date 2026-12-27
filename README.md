@@ -31,6 +31,7 @@ WeeWX keeps running while everything is made ready, then restarts once. If the w
 - **Answers and passwords:** stay on your computer, in `/var/lib/aurora-weewx` and in `weewx.conf`.
 - **Your own files:** put them in `/var/lib/aurora-weewx/own`. They go to your website too, win over ours, and no update touches them. `aurora-own-settings.php` there holds settings the questions leave out, see `website/aurora-settings.sample.php`.
 - **Your web host:** one login for each round of reports, never more. After a refused password, an hour of rest.
+- **The list of stations:** only if you say yes. Your site's name, town, state and web address are then shown on auburnweatherlive.com. Change your answer with `sudo aurora setup`, and you are off it.
 - **Updates:** never by themselves. The Station page tells when there is a new release. GitHub is asked once a day, by your computer.
 
 ## What is in here

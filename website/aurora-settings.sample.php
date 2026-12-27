@@ -48,6 +48,7 @@ return [
     'contact_form' => '',                    // a contact form page of your own on this website. Blank = no Contact button there
 
     // ---- extras ----
+    'own_pages'    => [],                    // pages of your own that get a button in the menu, for example ['Garden' => 'garden/']
     'max_gust'     => 120,                   // gusts over this many mph are treated as a mistake
     'tip_link'     => '',                    // a tip jar page. Blank = not shown
     'contact_link' => '',                    // a contact page or 'mailto:...'. Blank = not shown

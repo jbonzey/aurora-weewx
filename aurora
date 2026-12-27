@@ -4,7 +4,7 @@
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
 # Version 0.4.1   27-Dec-2026
 # Revision history
-#   0.4.1  27-Dec-2026  the listing question has its own last page; its form is offered in the terminal window too
+#   0.4.1  27-Dec-2026  the listing question has its own last page, and a yes puts the station on the list by itself
 #   0.4.0  27-Dec-2026  first version
 """
   sudo aurora setup           asks the questions on a page in your web browser, then installs. Run it again to change an answer
@@ -38,6 +38,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 PROJECT = 'jbonzey/aurora-weewx'   # the GitHub project
+LIST = 'https://www.auburnweatherlive.com/stations/'      # the list of stations, only for owners who say yes. A test list: put its address in notes/list-address
 NAP = float(os.environ.get('AURORA_NAP', 10))
 WHO = os.environ.get('SUDO_USER') or getpass.getuser()
 HOME = os.path.expanduser('~' + WHO)
@@ -252,9 +253,8 @@ STEPS = [
         ('about', 'area', 'A few words about your station', '', 0)]),
     ('One last thing: may we show off your station?', "Aurora is free, and I build it in my spare time. Seeing other people's stations running it is what makes the work worthwhile.\n"
      "If you like, I'll add your website to the list on auburnweatherlive.com. It's a way for other weather fans to find your site, and it may bring you some extra visitors.\n"
-     "Only your site's name, town, state and web address are shown. You see everything before it is sent, and you can be taken off the list at any time.\n"
      "- John Bonzey, Auburn, Massachusetts", [
-        ('show_off', 'ask', 'Would you like your site listed on auburnweatherlive.com to show others your site?', '', 1, ['Yes, list my site', 'No thanks'])])]
+        ('show_off', 'ask', 'Would you like your site listed on auburnweatherlive.com to show others your site?', 'You can be taken off the list at any time. This is exactly what will be shown:', 1, ['Yes, list my site', 'No thanks'])])]
 FIELDS = {f[0]: f for _, _, L in STEPS for f in L}
 SECRET = [k for k, f in FIELDS.items() if f[1] == 'password']
 
@@ -664,8 +664,11 @@ def put_site(pc, release, a):
     t = os.path.join(pc.site, 'aurora-settings.php')
     if not os.path.exists(t) or read(t) != s:
         write(t, s)
+    t = os.path.join(pc.site, 'aurora', 'list-me.json')
+    if not os.path.exists(t) or read(t) != list_file(a):
+        write(t, list_file(a))
     for n, p in tree(pc.site).items():
-        if n not in new and n != 'aurora-settings.php':
+        if n not in new and n not in ('aurora-settings.php', 'aurora/list-me.json'):
             os.remove(p)
     if a.get('old_reports'):                                     # older NOAA reports, never over a newer one of WeeWX
         for f in sorted(os.listdir(a['old_reports'])):
@@ -901,6 +904,7 @@ def put_in(pc, a, say, first_time_ok=True):
         raise Problem('It did not work: %s. %s' % ('; '.join(bad), now))
     for d in sorted(os.listdir(os.path.join(pc.base, 'before')))[:-4]:           # the last four copies are kept
         shutil.rmtree(os.path.join(pc.base, 'before', d), ignore_errors=True)
+    tell_list(pc, a, say)
     say('GOOD: version %s is on your website: %s' % (version, a['address']))
     say('To update later:  sudo aurora update')
     say('To go back to the version before:  sudo aurora undo')
@@ -1130,6 +1134,7 @@ def ask_here(pc, only=None):
                     h = pc.history()
                     tip = 'Found weather history from %s to today.' % time.strftime('%B %Y', time.localtime(h[0])) if h[0] else 'There is no history yet. It starts now.'
                 if kind == 'ask':
+                    print('\n%s\n    %s' % (tip, list_line(a)))
                     t = input('%s (yes/no)%s: ' % (q, '' if had is None else ' [%s]' % ('yes' if had else 'no'))).strip().lower()
                     if t[:1] in ('y', 'n'):
                         a[k] = t[0] == 'y'
@@ -1173,19 +1178,42 @@ def ask_here(pc, only=None):
     return a
 
 
-def list_form(a):
-    """the address of the form for the list, filled in. Nothing is sent before the owner presses the button there"""
-    if not a.get('show_off') or not PROJECT:
-        return ''
-    from urllib.parse import urlencode
-    return 'https://github.com/%s/issues/new?%s' % (PROJECT, urlencode({'template': 'listing.yml', 'title': 'Please list ' + (a.get('name') or a.get('address', '')),
-                                                                        **{k: a.get(k) or '' for k in ('name', 'town', 'state', 'address')}}))
+def list_line(a):
+    """what the list shows of this station, and nothing else"""
+    return ', '.join(x for x in (a.get('name'), a.get('town'), a.get('state'), re.sub(r'^https?://', '', a.get('address') or '')) if x)
 
 
-def say_list(a):
-    u = list_form(a)
-    if u:
-        print('\nThank you for showing your station! Open this form to be put on the list. Nothing is sent until you press the button there:\n' + u)
+def list_file(a):
+    """aurora/list-me.json on the owner's own website. The list reads it there, so nobody else can add, change or remove this station"""
+    return json.dumps(dict(list=True, **{k: a.get(k) or '' for k in ('name', 'town', 'state', 'address')}) if a.get('show_off') else {'list': False}, ensure_ascii=False)
+
+
+def tell_list(pc, a, say):
+    """after a yes, or a no that was a yes before: the list only gets the address, and then looks at the website itself"""
+    done, wait = os.path.join(pc.notes, 'list-told.json'), os.path.join(pc.notes, 'list-waiting.json')
+    want = list_file(a)
+    if (read(done) if os.path.exists(done) else '{"list": false}') == want and not os.path.exists(wait):
+        return
+    u = os.path.join(pc.notes, 'list-address')
+    u = (read(u).strip() if os.path.exists(u) else LIST).rstrip('/') + '/join.php'
+    say('Telling the list on auburnweatherlive.com...' if a.get('show_off') else 'Taking your station off the list...')
+    d = {}
+    for i in range(2):
+        try:
+            r = urllib.request.Request(u, data=urllib.parse.urlencode({'address': a['address']}).encode(), headers={'User-Agent': 'Aurora for WeeWX setup'})
+            with urllib.request.urlopen(r, timeout=60) as f:
+                d = json.load(f)
+            break
+        except (OSError, ValueError):
+            time.sleep(NAP)
+    ok = d.get('state') == ('listed' if a.get('show_off') else 'removed')
+    if ok:
+        write(done, want)
+        os.path.exists(wait) and os.remove(wait)
+        say('Thank you! Your station is on the list: %s' % d.get('page') if a.get('show_off') else 'Your station is off the list.')
+    else:                                                        # the add-on in WeeWX tries again, once a day
+        write(wait, json.dumps({'to': u, 'address': a['address'], 'state': 'listed' if a.get('show_off') else 'removed'}))
+        say('%s It is tried again by itself, once a day. Your website is fine.' % (d.get('words') or 'The list did not answer.'))
 
 
 def say_here(text, small=False):
@@ -1231,13 +1259,10 @@ def main():
         if e:
             raise Problem('This version has a question that is not answered yet (%s). Run the update in a terminal window, so it can ask you. Nothing was changed.' % ', '.join(FIELDS[k][2] for k in e))
         put_in(pc, a, say_here)
-        if 'show_off' in new:
-            say_list(a)
         return 0
     if '--text' in sys.argv:
         a = ask_here(pc)
         put_in(pc, a, say_here)
-        say_list(a)
         return 0
     sys.path.insert(0, os.path.join(HERE, 'setup'))
     import setup_page
