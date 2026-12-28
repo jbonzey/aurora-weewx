@@ -1,8 +1,9 @@
 # aurora_extra.py - the few numbers the website needs that aurora_search.py does not have, in aurora-extra.json.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.5.0   28-Dec-2026
+# Version 0.6.0   28-Dec-2026
 # Revision history
+#   0.6.0  28-Dec-2026  snowfall (aurora_snow.py); the main readings that have been silent for 7 days, so the website can leave them out
 #   0.5.0  28-Dec-2026  NOAA's normals (aurora_normals.py), and whether today's high, low, gust and rain can be believed, for the record alerts; the newest version of WeeWX and of the RTLDavis driver, and another try an hour after a look without an answer
 #   0.4.5  28-Dec-2026  every weather radio station that is playing goes along, for the pull-down and the map
 #   0.4.4  28-Dec-2026  the closest official air quality readings, from aurora_air.py
@@ -21,6 +22,7 @@
     newest          the newest release of WeeWX itself, and of the RTLDavis driver when this station uses it, looked up at the same time
     air        the closest official air quality readings, from AirNow, looked up every half hour
     sure       today's high, low, top gust and rain, each only when other readings of today agree with it. The record alerts need that
+    silent     main readings (barometer, humidity, wind, gust, rain) without a value for 7 days. The website leaves those out until one comes in
     radio      the closest NOAA Weather Radio station playing on wxradio.org, looked up once a week. All the others go in aurora/radio-stations.json
 
 It only reads the weather database. It never writes to it. After the reports it also starts the headline maker, aurora_forecast.py.
@@ -44,7 +46,7 @@ from weeutil.weeutil import archiveDaySpan, startOfDay, to_bool, to_float
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.5.0'
+VERSION = '0.6.0'
 FILE_NAME = 'aurora-extra.json'
 FRESH = 1800                                  # a reading older than this many seconds is not sent
 LOOK_BACK = 90 * 86400                        # no storm is looked for further back than this
@@ -53,6 +55,9 @@ LOOK_BACK = 90 * 86400                        # no storm is looked for further b
 ADD_UP = {'lightning_strike_count', 'lightning_disturber_count', 'lightning_noise_count', 'hail'}
 # only there now and then: the newest one of today is sent
 LAST_TODAY = {'lightning_distance', 'lightning_energy'}
+# the main readings that a station may not have. The temperature always shows
+MAIN = {'baro': 'barometer', 'hum': 'outHumidity', 'wind': 'windSpeed', 'gust': 'windGust', 'rain': 'rain'}
+QUIET = 7 * 1440                               # minutes
 BATTERIES = ('txBatteryStatus', 'outTempBatteryStatus', 'windBatteryStatus', 'rainBatteryStatus')
 
 # columns that are not extra sensors: the pages show them already, or they are about the station and not the weather
@@ -145,6 +150,22 @@ def believable(db, now, have):
         R = [v for _, v in each('rain') if v > 0]
         if len(R) >= 3 and max(R) <= sum(R) * 2 / 3:
             out['rain'] = round(sum(R), 2)
+    return out
+
+
+def silent(db, now, have, begun):
+    """['baro']: the main readings without any value for 7 days. Only time in which WeeWX saved records counts, so nothing goes away because the
+    computer was off, and it never counts from before Aurora was put in (begun). One new value, and the reading is back"""
+    out = []
+    since = now - 60 * 86400                  # far enough back, and still quick
+    for key, name in MAIN.items():
+        last = since
+        if name in have:
+            row = db.getSql('SELECT MAX(dateTime) FROM %s WHERE %s IS NOT NULL AND dateTime > ? AND dateTime <= ?' % (db.table_name, name), (since, now))
+            last = row[0] if row and row[0] else since
+        row = db.getSql('SELECT SUM(`interval`) FROM %s WHERE dateTime > ? AND dateTime <= ?' % db.table_name, (max(last, begun), now))
+        if row and row[0] and row[0] >= QUIET:
+            out.append(key)
     return out
 
 
@@ -345,6 +366,19 @@ class AuroraGenerator(weewx.reportengine.ReportGenerator):
             out['sure'] = believable(db, now, columns(db))
         except Exception as e:                # then there are no record alerts, and the numbers go out without it
             log.error('aurora_extra: the check for the record alerts: %s', e)
+        try:
+            with open(os.path.join(site['notes'], 'begun')) as f:              # when Aurora was first put in, written by the setup
+                begun = float(f.read())
+            out['silent'] = silent(db, now, columns(db), begun)
+        except (OSError, KeyError, ValueError):                                # not known: nothing is left out
+            pass
+        except Exception as e:
+            log.error('aurora_extra: the silent sensors: %s', e)
+        try:
+            from user import aurora_snow
+            aurora_snow.keep(site, aurora_snow.options(self.config_dict), os.path.join(folder, 'aurora'))
+        except Exception as e:                # the numbers go out without it
+            log.error('aurora_extra: the snowfall: %s', e)
         try:
             from user import aurora_normals
             aurora_normals.keep(site, os.path.join(folder, 'aurora'))

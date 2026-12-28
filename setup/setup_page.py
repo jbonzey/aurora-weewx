@@ -1,8 +1,9 @@
 # setup_page.py - shows the setup questions on a page in the web browser, and starts the installation from there.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.5.0   28-Dec-2026
+# Version 0.6.0   28-Dec-2026
 # Revision history
+#   0.6.0  28-Dec-2026  snowfall: the official stations and the towns near the owner
 #   0.5.0  28-Dec-2026  checks the older monthly reports
 #   0.4.1  27-Dec-2026  the page for the list
 #   0.4.0  27-Dec-2026  first version
@@ -42,7 +43,7 @@ class Setup(object):
 
     def take(self, new):
         for k, v in new.items():
-            if k in self.m.FIELDS and isinstance(v, (str, bool, dict)) and not (k in self.m.SECRET and not v):      # a blank password = keep the one we have
+            if k in self.m.FIELDS and isinstance(v, (str, bool, dict, list)) and not (k in self.m.SECRET and not v):      # a blank password = keep the one we have
                 self.a[k] = v
         return self.m.wrong(self.a)
 
@@ -167,6 +168,10 @@ def handler(S, names):
                     return self.out(200, {'place': S.m.place(d.get('latitude'), d.get('longitude'))})
                 if self.path == '/normals':                                  # the closest official stations, to pick one
                     return self.out(200, {'result': S.m.normals_near(S.a)})
+                if self.path == '/stations':                                 # official snow stations that are up to date. None = no answer now
+                    return self.out(200, {'result': S.m.snow_stations(S.a)})
+                if self.path == '/towns':
+                    return self.out(200, {'result': S.m.towns_near(S.a)})
                 if self.path == '/past':                                     # how many years there are, and whether the older reports can be read
                     e = S.take(d).get('old_reports')
                     return self.out(200, {'result': [[False, e]] if e else S.m.past(S.pc, S.a.get('old_reports'))})

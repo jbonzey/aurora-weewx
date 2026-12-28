@@ -1,8 +1,9 @@
 /* aurora/aurora-pages.css
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.4.0   27-Dec-2026
+   Version 0.6.0   28-Dec-2026
    Revision history
+     0.6.0  28-Dec-2026  the Snowfall line
      0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
      0.3.0  27-Dec-2026  first version for any place */
 /* Shared look of the Aurora inner pages: Radar, Forecast, Graphs, Records, Station. V1.00 24-Dec-2026 */
@@ -153,3 +154,5 @@ audio{width:100%;margin-top:8px}
 dialog.hw{color:#eaf2ff;background:#0d2350;border:1px solid #3a578f;border-radius:20px;padding:22px 26px;width:min(680px,calc(100vw - 24px));max-height:calc(100vh - 24px);box-sizing:border-box;overflow:auto;font:18px/1.5 'Exo 2','Segoe UI',sans-serif}
 dialog.hw::backdrop{background:#020a18cc}dialog.hw .who{display:inline-block;background:#19f0a0;color:#04122a;font-weight:700;border-radius:99px;padding:3px 14px;margin:0 0 8px}dialog.hw h2{font-size:28px;line-height:1.2;margin:0 0 6px}dialog.hw h3{font-size:19px;margin:16px 0 2px}dialog.hw p{margin:4px 0}
 dialog.hw ol,dialog.hw ul{margin:8px 0;padding-left:26px}dialog.hw li{padding:4px 0}dialog.hw .cmd{display:flex;align-items:center;gap:12px;background:#04122a;border-radius:12px;padding:8px 8px 8px 16px;margin:6px 0}dialog.hw .cmd code{flex:1;font-size:20px;color:#6ff5c0;overflow-wrap:anywhere}dialog.hw code{font-family:ui-monospace,Consolas,monospace}dialog.hw .end{text-align:right;padding-top:10px}
+/* the Snowfall line of Station Status */
+.snl{display:inline-flex;align-items:baseline;gap:8px;text-align:right}.snl i{flex:none;width:12px;height:12px;border-radius:50%;background:#19f0a0;transform:translateY(1px)}.snl i.wait{background:#ffd23f}.snl i.bad{background:#ff3b52}

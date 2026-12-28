@@ -2,8 +2,9 @@
 // usa-extremes-refresh.php - the warmest, coldest and wettest place in the USA, for the front page.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.0   27-Dec-2026
+// Version 0.6.0   28-Dec-2026
 // Revision history
+//   0.6.0  28-Dec-2026  the old numbers stay up, with their own day, until the new ones have passed their checks
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
 //   0.3.0  27-Dec-2026  first version for any place
 // A timed job opens this address once an hour. The pages only read what it leaves in the cache folder, so a slow NOAA
@@ -99,7 +100,8 @@ function curl_get_contents($url) {
 #                      to add up to about as much. Then the place's hourly reports for NOAA's own day
 #                      (about 1 am to 1 am Eastern) have to add up to close to the same
 # Saved in cache/usa-extremes.json for aurora-data.php. What was looked up is remembered there ("seen"),
-# so the later runs of the day hardly ask anything. Nothing passed = "--" on the website.
+# so the later runs of the day hardly ask anything. When the new list comes out, each old number stays until the new one
+# has passed. Each has its own day, the 4th thing in it, and the website leaves one out that is more than 2 days old.
 function usa_pick(string $data, string $file): void {
     try {
         $stop = microtime(true) + 25;                                       // no more questions to the Weather Service after this
@@ -148,7 +150,10 @@ function usa_pick(string $data, string $file): void {
             }
         }
         $old = is_file($file) ? json_decode((string)file_get_contents($file), true) : null;
-        if (!is_array($old) || ($old['date'] ?? '') !== $date || ($old['v'] ?? 0) !== 3) { $old = []; }   // v 3 = made with these rules
+        if (!is_array($old) || ($old['v'] ?? 0) !== 3) { $old = []; }       // v 3 = made with these rules
+        if (($old['date'] ?? '') > $date) { echo "USA CHECK: this list is older than what is on the website, nothing changed\n"; return; }
+        foreach (['hi', 'lo', 'rain'] as $k) { if (isset($old[$k])) { $old[$k][3] ??= $old['date']; } }      // before 0.6.0 there was one date for all
+        if (($old['date'] ?? '') !== $date) { unset($old['seen']); }
         $seen = is_array($old['seen'] ?? null) ? $old['seen'] : [];
         $out = ['date' => $date, 'v' => 3];
         foreach (['hi' => ['warmest', 0, ' F'], 'lo' => ['coldest', 0, ' F'], 'rain' => ['most rain', 2, ' in']] as $k => [$word, $dec, $u]) {
@@ -172,7 +177,8 @@ function usa_pick(string $data, string $file): void {
                 if ($seen[$key] === true) { $pick = [round($t[$k], $dec) + 0, $t['where'], $k === 'rain' ? 'checked, daily record and hourly reports' : 'checked, readings and reports']; break; }
                 echo "USA CHECK: skipped $word $say, {$seen[$key]}\n";
             }
-            if ($cut && isset($old[$k])) { $pick = $old[$k]; echo 'USA CHECK: kept from before, '; } else { echo 'USA CHECK: '; }
+            if ($pick !== null) { $pick[3] = $date; }
+            if (($cut || $pick === null) && isset($old[$k])) { $pick = $old[$k]; echo 'USA CHECK: kept from before (' . $old[$k][3] . '), '; } else { echo 'USA CHECK: '; }
             if ($pick === null) { echo "$word: nothing passed" . ($cut ? ' yet, the next run goes on' : '') . ", the website shows --\n"; continue; }
             $out[$k] = $pick;
             echo "$word " . number_format((float)$pick[0], $dec) . "$u at $pick[1] ($pick[2])\n";

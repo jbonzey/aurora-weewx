@@ -21,6 +21,7 @@ You answer a few questions in your web browser. Aurora does the rest.
 - **Graphs.** The last day, month, year and two hours. Slide along any graph to read it.
 - **Record alerts.** "New station high", "New station record: wettest December day". On your front page the moment it happens, until midnight. For stations with 10 years of readings.
 - **History.** Every day since your station began, highs and lows, this date in other years, monthly reports, sun and moon.
+- **Snowfall, without a snow gauge.** Today, this winter and the last 20 winters, from an official snow station near you, with what spotters report while it is snowing. Or measure it yourself, or leave snow out.
 - **A real phone version.** Not a shrunken page: big numbers, big buttons, and it opens by itself on a phone.
 - **A More menu.** NOAA Weather Radio, airport weather, earthquakes, sun and moon, and ocean buoys if you want them.
 - **A Station page.** Shows at a glance whether everything is working, from the battery to the last upload.
@@ -94,6 +95,7 @@ Type your password if it asks. Nothing shows while you type, and that is normal.
 | Your station | Name, town, place on the map, time zone | Check the town. It can show a bigger town nearby. Visitors only ever get a rounded place, within about a mile |
 | Website FTP login | Your web address and the login from your web host | Click **Test this login**. The folder is often `/public_html`. If your login opens right in the folder of the website, it is just `/` |
 | Weather history | A folder with older monthly reports, if you used another weather program before WeeWX | The WeeWX history is found by itself. See [Older reports](#older-reports) |
+| Snowfall | Where the snow numbers come from: automatic, measured by you, or no snow at all | See [Snowfall](#snowfall) |
 | Webcam | Do you have one? | No is fine. The rest fills the space |
 | Extra sensors | Which ones to show, and a name for each | For example Greenhouse or Garage |
 | Extras | CWOP number, contact, a few words about your station | Everything can stay blank |
@@ -124,6 +126,20 @@ A line looks like this:
 
 [Here is a whole file](setup/sample-report/NOAA-2015-03.txt) to compare with. The setup checks every file and tells you which ones it cannot use, and why. Your files are only read. For a month that WeeWX has itself, WeeWX's own report is used. You can add reports later too: run `sudo aurora setup` again.
 
+## Snowfall
+
+A weather station can't measure snow. Aurora can still show it, and you choose how:
+
+- **Automatic.** You pick an official snow station from a list. Your computer loads its last 20 winters once, and then its number for each new day. The last 30 days are looked at again every day, because numbers are sometimes corrected. While it is snowing, your website can show what spotters of the National Weather Service report: the closest report, or the towns you pick, in your order. Those are only for today.
+- **I'll measure it myself.** For when no snow station is close enough to be right. You type it in on a private page of your website, `/snow-input.php`, with a snow password you make up.
+- **No snow on my website.** Then nothing about snow is shown or looked up.
+
+With automatic numbers you can still change a day on that private page. Your number stays until you take it out. The page locks for 15 minutes after 5 wrong passwords.
+
+**Rural stations:** snow can be very different a few miles away, so pick the station most like your own place. Many are volunteers who measure once a day, in the morning. Your website says so.
+
+A winter is July to June. Snow is kept apart: it never touches your weather history or your monthly reports.
+
 ## Later
 
 | To do this | Type this |
@@ -145,6 +161,8 @@ Your Station page tells you when there is a new version. Aurora never updates by
 - **Updates:** never by themselves. The Station page tells when there is a new release. GitHub is asked once a day, by your computer.
 - **Normals:** found by themselves. Once, your computer gets NOAA's 1991-2020 normal high, low and rain of the closest official station, up to 50 miles away. Your Station page names it under About. They are never mixed with your own readings.
 - **Air quality:** found by itself. Every half hour your computer reads the EPA's AirNow list and uses the closest place with official readings, up to 50 miles away. Nothing that close? Then the sunburn forecast is shown in its place.
+- **Snowfall:** only if you chose it in the setup. A few short looks a day for the official number, and once an hour from October to May for spotter reports. What you type in yourself is in a file of its own on your web host. No update touches it, and your computer keeps a copy.
+- **A sensor that is silent:** shows as `--`, and after 7 days without any value it is left out. It comes back by itself with the first new value.
 - **NOAA Weather Radio:** found by itself. Once a week, and after an update, your computer looks which stations are playing on wxradio.org, and the closest one that is meant for your county starts by itself on the radio page, up to 75 miles away. When none is that close, nothing plays until a visitor picks one. Visitors can pick any other station from a list or a map. Want another one to open first, or none? See `radio_link` and `radio_auto` in `website/aurora-settings.sample.php`.
 
 ## Questions and problems

@@ -13,7 +13,9 @@ Every website made with Aurora shows these names too: on the Station page under 
 - **Ken True** and **Chappelleweather.com**: the idea of a page with every weather radio station, from their [radio player](https://github.com/ktrue/Weather-radio-player). The code here is new.
 - **US Census Bureau** and Mike Bostock's [us-atlas](https://github.com/topojson/us-atlas) (ISC license): the outline of the states on the radio map.
 - **National Weather Service** and **NOAA**: forecasts, alerts, the shapes of the counties and forecast zones, the backup radar loop, satellite pictures and the daily extremes for the USA. The daily records it checks those against come from the Regional Climate Centers (ACIS).
-- **Regional Climate Centers** (ACIS, https://www.rcc-acis.org/): NOAA's 1991-2020 normals. Each website names its own official station.
+- **Regional Climate Centers** (ACIS, https://www.rcc-acis.org/): NOAA's 1991-2020 normals, and the snowfall of the official stations. Each website names its own stations.
+- **Spotters of the National Weather Service**, **CoCoRaHS** and the volunteers of the Cooperative Observer Program: the snow of today. The storm reports come through the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) of Iowa State University.
+- **[GeoNames](https://www.geonames.org/)** ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): the list of towns in the setup, `setup/us-towns.txt`, cut down to names and places in the USA. **U.S. Geological Survey**: how high they are.
 - **EPA AirNow** and the state and local agencies that measure: the air quality. Each website names its own agency. AirNow asks for credit, for the readings to be shown unchanged, and for them to be called preliminary ([guidelines](https://docs.airnowapi.org/docs/DataUseGuidelines.pdf)).
 - **[TEMIS](https://www.temis.nl/uvradiation/)**, the Netherlands: the UV forecast. Its rules for use on many websites are still to be checked.
 - **U.S. Geological Survey**: the earthquakes. **National Data Buoy Center**: the buoys.

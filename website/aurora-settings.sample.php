@@ -35,7 +35,7 @@ return [
     'webcam_words' => '',                    // a line under the picture, for example 'Looking west over the lake'
 
     // ---- snow ----
-    'snow'         => false,                 // true only if you keep a snowfall record (snowdata.json) on the website. false = the word snow is only in the forecast
+    'snow'         => false,                 // made by the setup: 'auto' = the official station, 'hand' = you type it in on snow-input.php, false = no snow, only in the forecast
     'snow_from'    => '',                    // where it is measured, for example 'Springfield Airport'
 
     // ---- the Station page. Whatever is blank has no button there ----

@@ -20,7 +20,7 @@ Their names, copyright lines and notes are still at the top of every file. All o
 | `skins/AuroraClientraw/` | `skins/Clientraw/` |
 | `website/post_clientraw.php` | the same name |
 
-The other files in `bin/user/` (`aurora_air.py`, `aurora_extra.py`, `aurora_forecast.py`, `aurora_push.py`, `aurora_radio.py`) and the skins `AuroraExtra` and `AuroraPush` are Aurora's own.
+The other files in `bin/user/` (`aurora_air.py`, `aurora_extra.py`, `aurora_forecast.py`, `aurora_normals.py`, `aurora_push.py`, `aurora_radio.py`, `aurora_snow.py`) and the skins `AuroraExtra` and `AuroraPush` are Aurora's own.
 
 ## What was changed, December 2026
 

@@ -1,8 +1,9 @@
 # aurora_normals.py - finds the closest official station with NOAA's 1991-2020 normals, so nobody has to look one up.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.5.0   28-Dec-2026
+# Version 0.6.0   28-Dec-2026
 # Revision history
+#   0.6.0  28-Dec-2026  ask() is used by the snowfall too
 #   0.5.0  28-Dec-2026  first version
 """
 The normal high, low and rain for every day of the year (366 rows), and the normal rain of each month. They come from the database of the Regional
@@ -47,7 +48,7 @@ def about(far):
     return max(5, int(5 * round(far / 5.0)))
 
 
-def ask(what, params):
+def ask(what, params, key='data'):
     """one question to the service. Raises ValueError with its own words when it does not like the question"""
     data = urllib.parse.urlencode({'params': json.dumps(params, separators=(',', ':'))}).encode()
     r = urllib.request.Request(SERVICE + what, data=data, headers={'User-Agent': 'Aurora for WeeWX', 'Accept': 'application/json'})
@@ -59,7 +60,7 @@ def ask(what, params):
             raise
         raise ValueError(e.read(300).decode('utf-8', 'replace').strip() or 'the question was refused')
     d = json.loads(t)
-    if not isinstance(d, dict) or d.get('error') or 'data' not in d:
+    if not isinstance(d, dict) or d.get('error') or key not in d:
         raise ValueError(str(d.get('error') if isinstance(d, dict) else d)[:200])
     return d
 

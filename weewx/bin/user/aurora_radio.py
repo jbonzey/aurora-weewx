@@ -36,7 +36,7 @@ SOUND = 'https://wxradio.org/'
 FARTHEST = 75                                 # miles
 EVERY = 7 * 86400                             # seconds, a week
 AGAIN = 86400                                 # after a look that failed
-VERSION = '0.5.0'                             # another one than last time: look again
+VERSION = '0.6.0'                             # another one than last time: look again
 LIST = 'radio-stations.json'
 CALL = re.compile(r'(?<![A-Z0-9])([KW][A-Z]{1,2}\d{2,4})(?![0-9])')
 LINE = re.compile(r'\b(ST|COUNTY|SAME|SITENAME|SITESTATE|FREQ|CALLSIGN|LAT|LON|STATUS)\[(\d+)\]\s*=\s*(?:"([^"\n]*)"|\'([^\'\n]*)\'|([-\d.]+))')

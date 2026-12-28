@@ -2,8 +2,9 @@
 # aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.5.0   28-Dec-2026
+# Version 0.6.0   28-Dec-2026
 # Revision history
+#   0.6.0  28-Dec-2026  the snowfall questions, and the past winters are loaded here; remembers when Aurora was first put in
 #   0.5.0  28-Dec-2026  older monthly reports: says how the files must look, checks them, and shows how many years there are. Looks up NOAA's normals. After rain an update asks whether WeeWX may restart, and that yes counts only once
 #   0.4.5  28-Dec-2026  same as 0.4.4, the number goes along with the release
 #   0.4.4  28-Dec-2026  same as 0.4.3, the number goes along with the release
@@ -29,6 +30,7 @@ import json
 import os
 import pwd
 import re
+import secrets
 import shutil
 import sqlite3
 import subprocess
@@ -238,6 +240,7 @@ CWOP = ('CWOP is the Citizen Weather Observer Program. It is free, and it passes
         '\nIf you take part, type your station number, for example CW1234. (C1234 is the same station, the way MADIS writes it. Both work.) It is in the email you got when you signed up. '
         'Your Station page then gets a button that shows what MADIS thinks of your readings.\n'
         '\nNot in CWOP? Leave this blank. You can sign up at madis.ncep.noaa.gov/cwop_signup.shtml and add your number later.')
+SNOW_ON = 'snow_mode=auto|hand'
 STEPS = [
     ('Your station', 'What people see at the top of your website.', [
         ('name', 'text', 'Name of your weather website', 'For example Maple Hill Weather. It is the big name at the top.', 1),
@@ -259,6 +262,22 @@ STEPS = [
         ('history', 'note', 'Your history', '@history', 0),
         ('old_reports', 'text', 'Did you use another weather program before WeeWX?', OLDER, 0),
         ('normals_from', 'normals', 'Official station for NOAA\'s normal highs and lows', 'We picked the closest one. In hilly country one at about your own height can fit better. Not sure? Leave it as it is.', 0)]),
+    ('Snowfall', 'Your weather station can\'t measure snow, but your website can still show it: today, this winter, and past winters.', [
+        ('snow_mode', 'pick', 'Where should your snow numbers come from?', 'You can change this at any time by running the setup again.', 1, [
+            ['auto', 'Automatic', 'Your website gets the official number every day from a snow station near you, and the last 20 winters to start with. Nothing for you to do. You can still change any day yourself.'],
+            ['hand', 'I\'ll measure it myself', 'Best when no snow station is close enough to be right for you. You get a private page to type it in from your phone. Your snow history starts when you do.'],
+            ['none', 'No snow on my website', 'Snow is left out completely, and nothing about it is ever looked up. It is still in the forecast.']]),
+        ('snow_station', 'stations', 'Which official snow station?', 'Snow can be very different a few miles away. Pick the station most like your own place, not just the closest one. Only stations that are up to date are shown.', 1, None, 'snow_mode=auto'),
+        ('snow_today', 'pick', 'What should your website show while it\'s snowing?', 'The official number for today doesn\'t come until tomorrow. Until then, your website can show what people near you have measured.\n'
+            '\nThese people are called spotters. Many are trained volunteers who measure the snow and report it to the National Weather Service.\n'
+            '\nGood to know:\n\u2022 In a small storm there may be no reports at all.\n\u2022 These numbers are only for today. Tomorrow the official number takes over.\n\u2022 The number can go down if a closer town reports less.', 1, [
+            ['closest', 'Use the closest report', 'Best for most people. Your website shows the report nearest to you, with the town and the time. For example: 3.5 in so far today, Oxford, 1:15 pm'],
+            ['towns', 'Let me pick the towns', 'You choose the towns and put them in order, best one first. Good if you live in the hills, where the nearest town may get much more or less snow than you.'],
+            ['nothing', 'Don\'t show anything until tomorrow', 'Your website leaves out today\'s snow and shows only official numbers.']], 'snow_mode=auto'),
+        ('snow_towns', 'towns', 'Put your towns in order, best one first', 'We use the first town on your list with a report from the last 4 hours. If it has none, we try the next one. The order is yours: distance does not count here.', 1, None, 'snow_today=towns'),
+        ('snow_otherwise', 'pick', 'If none of your towns has reported today', '', 1, [['nothing', 'Show nothing', ''], ['closest', 'Use the closest other report', 'At most 15 miles away. The name of the town is always shown.']], 'snow_today=towns'),
+        ('snow_password', 'password', 'Make up a snow password', 'For your private page to type in snow, at your website\'s address with /snow-input.php behind it. At least 8 characters. '
+            'If you picked Automatic, you never have to use that page. It is only there in case you want to change a day. You can leave this blank then, and there is no such page.', 0, None, SNOW_ON)]),
     ('Webcam', 'No is fine. Then it is left out of the website, and the rest fills the space.', [
         ('has_webcam', 'yes', 'Do you have a webcam?', '', 1),
         ('webcam', 'text', 'Where is the newest picture?', 'On your website, for example webcam/latest.jpg, or a full https address', 1, None, 'has_webcam'),
@@ -276,6 +295,14 @@ STEPS = [
         ('show_off', 'ask', 'Would you like your site listed on auburnweatherlive.com to show others your site?', 'You can be taken off the list at any time. This is exactly what will be shown:', 1, ['Yes, list my site', 'No thanks'])])]
 FIELDS = {f[0]: f for _, _, L in STEPS for f in L}
 SECRET = [k for k, f in FIELDS.items() if f[1] == 'password']
+
+
+def shown(a, f):
+    """is this question asked, after the answers so far? f[6] is 'has_webcam' (a yes) or 'snow_mode=auto|hand', and that question has to be asked itself"""
+    if len(f) < 7 or not f[6]:
+        return True
+    k, eq, v = f[6].partition('=')
+    return shown(a, FIELDS[k]) and (a.get(k) in v.split('|') if eq else bool(a.get(k)))
 
 
 def suggest(pc):
@@ -435,6 +462,48 @@ def normals_near(a):
         return []
 
 
+def module(name):
+    """a part of the plugin in this release, to ask something before it is put in"""
+    p = os.path.join(HERE, 'weewx/bin/user')
+    if p not in sys.path:
+        sys.path.append(p)
+    import importlib
+    return importlib.import_module(name)
+
+
+def snow_stations(a):
+    """[(station number, words)] to pick from, the best one first. [] = none near that is up to date. None = no answer now"""
+    try:
+        return module('aurora_snow').choices(float(a['latitude']), float(a['longitude']))
+    except Exception:
+        return None
+
+
+def towns_near(a, far=15):
+    """[(town, words)] within 15 miles, the closest first, with how high they are when the U.S. Geological Survey answers"""
+    from concurrent.futures import ThreadPoolExecutor
+    n = module('aurora_normals')
+    lat, lon, L = float(a['latitude']), float(a['longitude']), []
+    for l in read(os.path.join(HERE, 'setup/us-towns.txt')).splitlines()[1:]:
+        s, town, y, x = l.split('|')
+        if abs(float(y) - lat) < 0.3 and abs(float(x) - lon) < 0.7:
+            d = n.miles(lat, lon, float(y), float(x))
+            if d <= far:
+                L.append((d, town, y, x))
+    L = sorted({t: (d, t, y, x) for d, t, y, x in sorted(L, reverse=True)}.values())[:40]
+
+    def feet(p):
+        code, b = web(os.environ.get('AURORA_HEIGHT', 'https://epqs.nationalmap.gov/v1/json') + '?x=%s&y=%s&units=Feet&wkid=4326' % (p[3], p[2]), 8, 5000)
+        try:
+            v = float(json.loads(b)['value'])
+            return ', %s feet up' % format(round(v), ',') if code == 200 and -300 < v < 15000 else ''
+        except (ValueError, KeyError, TypeError):
+            return ''
+    with ThreadPoolExecutor(8) as pool:
+        H = list(pool.map(feet, L))
+    return [(p[1], '%s, %d mile%s%s' % (p[1], max(1, round(p[0])), '' if round(p[0]) <= 1 else 's', h)) for p, h in zip(L, H)]
+
+
 def sensors_here(pc):
     """[(WeeWX name, reading, name from weewx.conf)] of the extra sensors with a reading in the last 7 days"""
     import importlib.util
@@ -454,15 +523,28 @@ def wrong(a):
     """{question: what is wrong with the answer}"""
     e = {}
     for k, f in FIELDS.items():
-        shown = len(f) < 7 or a.get(f[6])
+        here = shown(a, f)
         v = a.get(k)
         if f[1] in ('text', 'password', 'area'):
             v = '' if v is None else str(v).strip()
             a[k] = v
-            if f[4] and shown and not v:
+            if f[4] and here and not v:
                 e[k] = 'Please fill this in.'
             elif re.search(r'[\x00-\x08\x0b-\x1f]' if f[1] == 'area' else r'[\x00-\x1f]', v):
                 e[k] = 'There is a character in here that does not belong.'
+        elif f[1] == 'pick' and here and v not in [x[0] for x in f[5]]:
+            e[k] = 'Please choose one of these.'
+        elif f[1] == 'stations' and here and not re.match(r'[\w ]{4,24}$', str(v or '')):
+            e[k] = 'Please choose a station. When there is none near you, choose "I\'ll measure it myself".'
+        elif f[1] == 'towns':
+            a[k] = v = [x for x in dict.fromkeys(re.sub(r'[^\w .\'-]', '', str(x)).strip()[:40] for x in (v if isinstance(v, list) else [])) if x][:8]
+            if here and not v:
+                e[k] = 'Please add at least one town.'
+    if shown(a, FIELDS['snow_password']) and 'snow_password' not in e:
+        if a.get('snow_password') and len(a['snow_password']) < 8:
+            e['snow_password'] = 'At least 8 characters, please.'
+        elif a.get('snow_mode') == 'hand' and not a.get('snow_password'):
+            e['snow_password'] = 'You need one to type in your snow.'
     for k, f in FIELDS.items():
         if f[1] == 'ask' and not isinstance(a.get(k), bool):       # no answer is chosen for them
             e[k] = 'Please choose one of the two.'
@@ -684,7 +766,7 @@ def new_conf(pc, a):
     D['database_type'] = 'SQLite'
     D.setdefault('database_name', 'aurora.sdb')
     A = c.setdefault('WeewxAurora', {})
-    for k in ('Sensors', 'Website', 'Headline'):
+    for k in ('Sensors', 'Website', 'Headline', 'Snow'):
         A.pop(k, None)
     for k, v in (('data_binding', 'aurora_binding'), ('sunshine_threshold', '120'), ('storm_dry_hours', '24')):
         A.setdefault(k, v)
@@ -694,6 +776,11 @@ def new_conf(pc, a):
               'Website': {'latitude': a['latitude'], 'longitude': a['longitude'], 'town': a['town'], 'place': a['town'] + ', ' + a['state'], 'timezone': a['timezone'], 'address': a['address'],
                           'project': PROJECT, 'notes': pc.notes, 'normals': a.get('normals_from') or ''},
               'Headline': {'enable': 'false' if own_headline(pc) else 'true'}})
+    if a.get('snow_mode') == 'auto':
+        towns = a.get('snow_today') == 'towns'
+        A['Snow'] = {'mode': 'auto', 'station': a['snow_station'], 'today': a['snow_today'], 'towns': a['snow_towns'] if towns else [], 'otherwise': a['snow_otherwise'] if towns else 'nothing'}
+    elif a.get('snow_mode') == 'hand':
+        A['Snow'] = {'mode': 'hand'}
     Q = c.setdefault('Engine', {}).setdefault('Services', {})
     for k, s in SERVICES:
         L = listed(Q.get(k, []))
@@ -754,6 +841,11 @@ def settings_php(a):
          'satellite': next((k for k, v in SAT.items() if a['state'] in v.split()), ''), 'webcam': a['webcam'] if a.get('has_webcam') else '',
          'webcam_video': a['webcam_video'] if a.get('has_webcam') else ''}
     s.update({k: a[k] for k in ('madis_id', 'contact_link', 'tip_link', 'about')})
+    if a.get('snow_mode') in ('auto', 'hand'):
+        s['snow'] = a['snow_mode']
+        if a.get('snow_password'):                               # only a scrambled form of it goes to the web host
+            s['snow_salt'] = a['snow_salt']
+            s['snow_key'] = hashlib.pbkdf2_hmac('sha256', a['snow_password'].encode(), a['snow_salt'].encode(), 100000).hex()
     s.update({k: a[k] for k in ('radio_link', 'radio_name') if a.get('radio_link') and a.get(k)})      # one that was typed in before 0.4.3 stays
     if a.get('banner_photo'):
         s.update(banner_photo=a['banner_photo'], banner_photo_words=a.get('banner_photo_words', ''))
@@ -931,6 +1023,25 @@ def first_normals(pc, a, say):
     pc.folders()
 
 
+def first_snow(pc, a, say):
+    """the past winters, once. Without an answer WeeWX tries again later"""
+    from user import aurora_snow as s
+    S = s.options({'WeewxAurora': {'Snow': dict(new_conf(pc, a)['WeewxAurora'].get('Snow', {}))}})
+    folder = os.path.join(pc.made, 'aurora')
+    if not S:
+        s.keep({}, None, folder)
+        return
+    new = S['mode'] == 'auto' and not os.path.exists(s.history_file(pc.notes, S['station']))
+    if new:
+        say('Loading the snowfall of the last %d winters...' % s.WINTERS)
+    d = s.keep({'notes': pc.notes, 'latitude': a['latitude'], 'longitude': a['longitude'], 'address': a['address']}, S, folder, True)
+    if S['mode'] == 'auto' and not d:
+        say('The snow numbers are not there yet. WeeWX tries again by itself.')
+    elif new:
+        say('Snow: %s, since %s.' % (d['name'], spell(d['from'][:7])))
+    pc.folders()
+
+
 def first_headline(pc, a, say):
     if own_headline(pc):
         return
@@ -1020,6 +1131,13 @@ def put_in(pc, a, say, first_time_ok=True):
     say('Saving a copy of everything that will change...')
     B = keep(pc)
     say('Making the settings...')
+    if a.get('snow_password') and not a.get('snow_salt'):
+        a['snow_salt'] = secrets.token_hex(8)
+    p = os.path.join(pc.notes, 'begun')                          # a reading without a sensor stays on the website for 7 days from here
+    if not os.path.exists(p):
+        older = [] if fresh else sorted(os.listdir(os.path.join(pc.base, 'before')))
+        write(p, '%d' % min([time.time()] + [time.mktime(time.strptime(d, '%Y%m%d-%H%M%S')) for d in older if re.match(r'\d{8}-\d{6}$', d)]))
+        os.chown(p, pc.uid, pc.gid)
     where = place(a['latitude'], a['longitude'])
     if where:
         a.update({k: where[k] for k in ('radar', 'airport', 'airport_name')})
@@ -1055,6 +1173,10 @@ def put_in(pc, a, say, first_time_ok=True):
             first_normals(pc, a, say)
         except Exception as e:                                   # the website is fine without them
             say('NOAA\'s normals could not be looked up now (%s).' % str(e)[:100])
+        try:
+            first_snow(pc, a, say)
+        except Exception as e:                                   # the same for the snow
+            say('The snow numbers could not be looked up now (%s). WeeWX tries again by itself.' % str(e)[:100])
         for good, t in past(pc, later=True):
             good and say(t)
         if fresh:
@@ -1312,9 +1434,48 @@ def ask_here(pc, only=None):
         print('\n=== %s ===\n%s' % (title, words))
         for f in L:
             k, kind, q, tip = f[:4]
-            if len(f) > 6 and not a.get(f[6]):
+            if not shown(a, f):
                 continue
             while True:
+                if kind in ('pick', 'stations'):
+                    if kind == 'pick':
+                        O = f[5]
+                    else:
+                        print('\nLooking for snow stations near you...')
+                        O = snow_stations(a)
+                        if not O and a.get(k):                    # no answer now: the one that was chosen before stays
+                            break
+                        if not O:
+                            print('  >> ' + ('There is no official snow station near you that is up to date. You can measure it yourself.' if O == [] else 'The list of snow stations does not answer now.'))
+                            f0 = FIELDS['snow_mode'][5]
+                            a['snow_mode'] = {'y': 'hand', 'n': 'none'}.get(input('Do you want to measure it yourself? No = no snow on your website for now. (yes/no): ').strip().lower()[:1], 'none')
+                            print('  ' + next(x[1] for x in f0 if x[0] == a['snow_mode']))
+                            break
+                        O = [(x[0], x[1] + (' (suggested)' if not i else ''), '') for i, x in enumerate(O)]
+                    at = next((i for i, x in enumerate(O) if x[0] == a.get(k)), 0 if kind == 'stations' or k in ('snow_today', 'snow_otherwise') else None)
+                    print('\n' + q + ('\n  ' + tip.replace('\n', '\n  ') if tip else ''))
+                    for i, x in enumerate(O):
+                        print('  %d = %s%s' % (i + 1, x[1], '. ' + x[2] if x[2] else ''))
+                    t = input('Number%s: ' % ('' if at is None else ' [%d]' % (at + 1))).strip()
+                    if t.isdigit() and 1 <= int(t) <= len(O) or not t and at is not None:
+                        a[k] = O[int(t) - 1 if t else at][0]
+                        break
+                    print('  >> Please type a number from 1 to %d.' % len(O))
+                    continue
+                if kind == 'towns':
+                    print('\n%s\n  %s\n\nTowns near you:' % (q, tip))
+                    for x in towns_near(a):
+                        print('  ' + x[1])
+                    had = [x for x in a.get(k) or []]
+                    t = input('Your towns, best one first, with commas between them%s: ' % (' [%s]' % ', '.join(had) if had else '')).strip()
+                    if t:
+                        a[k] = [x.strip() for x in t.split(',') if x.strip()]
+                    e = wrong(a).get(k)
+                    if not e:
+                        print('  ' + ', '.join('%d. %s' % (i + 1, x) for i, x in enumerate(a[k])))
+                        break
+                    print('  >> ' + e)
+                    continue
                 if kind == 'normals':
                     N = normals_near(a)
                     a[k] = a.get(k) if a.get(k) in [x[0] for x in N[1:]] or not N else ''
@@ -1463,6 +1624,8 @@ def main():
         if a.get('old_reports') and not os.path.isdir(a['old_reports']) and os.path.isdir(os.path.join(pc.own, 'NOAA')):
             a['old_reports'] = ''                                # that folder is gone, but its reports are kept here
         new = [k for k, f in FIELDS.items() if k not in a and f[1] != 'note']
+        if new and not any(shown(a, FIELDS[k]) for k in new):
+            new = []
         if new and sys.stdin.isatty():
             print('This version has something new to ask you.')
             a = ask_here(pc, new)

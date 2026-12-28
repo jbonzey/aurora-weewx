@@ -1,8 +1,9 @@
 /* The phone version. Uses the shared parts of aurora-pages.js (window.AW). Reads only.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.5.0   28-Dec-2026
+   Version 0.6.0   28-Dec-2026
    Revision history
+     0.6.0  28-Dec-2026  snowfall for every station; readings that have been silent for 7 days are left out; an older USA extreme says so
      0.5.0  28-Dec-2026  "New station record"
      0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
      0.3.0  27-Dec-2026  first version for any place */
@@ -36,8 +37,8 @@ if(P(at)===c.md)o=[y,s===null?null:s+(t===null?0:Math.max(0,c.n-t))];else if(P(a
 /* rain or snow: when there is snow from the spotters or the airport, the bigger of the two for this storm takes the three places, and the other gets a small line. A little snow melting in the rain gauge is not shown. Same rules as the tile on the main page */
 function rainRow(){var c=S.c;if(!c)return;var s=storm,r=rain2(),R=Math.max(r[2]||0,(s&&s.wet||0)+c.n),big=!!s&&+s.total>R,a=$('nn').parentNode,x='',i=function(v){return v===null?NO:v+' in';};
 a.firstChild.textContent=big?'Snow today ':'Rain today ';a.setAttribute('href',big?'#snow':'#rain');a.classList.toggle('snowy',big);$('rainbar').setAttribute('href',big?'#snow':'#rain');$('rnl').textContent=big?'Snow yesterday ':'Rain yesterday ';
-put('nn',big?(s.today===null?'none':i(s.today)):num(c.n,2,' in'));put('rnyest',big?i(s.yest):r[0]);put('rnstorm',big?i(s.total):r[1]);
-if(big&&R-s.total/10>=.25)x='Rain gauge this storm '+R.toFixed(2)+' in';
+put('nn',big?(s.today===null?(s.quiet?NO:'none'):i(s.today)):num(c.n,2,' in'));put('rnyest',big?i(s.yest):r[0]);put('rnstorm',big?i(s.total):r[1]);
+if(big)x=s.say+(R-s.total/10>=.25?' Rain gauge this storm '+R.toFixed(2)+' in.':'');
 if(s&&!big)x='\u2744\uFE0E Also snow '+(+s.today>0?'today '+s.today:+s.yest>0?'yesterday '+s.yest:'this storm '+s.total)+' in';
 $('rnx').textContent=x;$('rnx').hidden=!x;}
 /* today's station records, worked out by aurora-data.php. Gone at midnight, also when nothing new comes in */
@@ -80,10 +81,10 @@ function stamp(p){var i=el('img',{cls:'stn',src:A.bust(ROOT+p[0]),alt:p[1]});i.o
 function nums(){return A.get(A.bust(BASE+'aurora-data.php'),'json',25000).then(function(d){if(!d||!d.ok)return;G=d;storm=d.storm||null;rainRow();recs();var b=d.groups.filter(function(g){return g[0]==='Barometer';})[0],t=b&&b[1][1]&&b[1][1][1]||'';arrow=/ris/i.test(t)?' \u2191':/fall/i.test(t)?' \u2193':'';if(S.c)$('np').textContent=num(S.c.p,2)+(S.c.p?arrow:'');if(d.phone&&d.phone.software)$('sw').textContent='WeeWX ('+d.phone.software+')';if(!$('v-numbers').hidden)table();});}
 function table(){var x=$('nums');document.querySelectorAll('#v-numbers .pick a').forEach(function(a){if(a.hash==='#'+set)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});
 if(!G){x.replaceChildren(el('p',{cls:'panel q',text:nums.done?'These numbers are not coming through right now. Trying again.':'Loading...'}));return;}
-var X=G.phone||{},out=[];SETS[set].forEach(function(n){var g=G.groups.filter(function(q){return q[0]===n;})[0];if(!g)return;var p=el('section',{cls:'panel'},el('h2',{text:/^USA/.test(n)?(G.usaday?'USA, '+G.usaday:'USA'):n})),R=g[1].map(function(r){return r[0]===''?null:[r[0],r[1],r[2]&&r[2]!=='place'?r[2]:''];});
-g[1].forEach(function(r,i){if(r[2]==='place'&&R[i-1])R[i-1][1]+=', '+r[1];});R=R.filter(Boolean);
+var X=G.phone||{},out=[];SETS[set].forEach(function(n){var g=G.groups.filter(function(q){return q[0]===n;})[0];if(!g)return;var p=el('section',{cls:'panel'},el('h2',{text:/^USA/.test(n)?(G.usaday?'USA, '+G.usaday:'USA'):n})),R=g[1].map(function(r){return r[0]===''?null:[r[0],r[1],r[2]&&r[2]!=='place'&&r[2]!=='when'?r[2]:''];});
+var up=null;g[1].forEach(function(r,i){if(r[0]!=='')up=R[i];else if(up)up[1]+=r[2]==='when'?' \u2013 '+r[1]:', '+r[1];});R=R.filter(Boolean);
 if(n==='Temperature'){R.splice(2,0,['Since this time yesterday',X.day]);if(X.feels&&X.feels!=='--')R.splice(1,0,['It feels',X.feels]);}
-if(n==='Snow'&&storm)R.unshift([storm.phase==='total'?'Storm total':'Snow so far',storm.inches+' in'],[storm.phase==='total'?'Official, '+storm.where:'Reported in '+storm.where,storm.when]);
+if(n==='Snow'&&storm)R.unshift(['This storm',storm.inches+' in']);
 if(n==='Rain')R.splice(2,0,['Storm rain',X.storm]);
 if(n==='Wind'&&X.bft)R.splice(2,0,['Beaufort',(X.bftn!=null?X.bftn+', ':'')+X.bft,'b']);
 R.forEach(function(r){p.append(kv(r[0],r[1],r[2]));});out.push(p);});
@@ -108,7 +109,7 @@ setInterval(cam,12e4);
 function status(){if($('v-status').hidden||document.hidden)return;A.get(A.bust(BASE+'aurora-data.php?p=station'),'json',25000).then(function(d){var x=$('stat');if(!d||!d.ok||!d.top){if(!x.querySelector('.kv'))A.sorry('stat','The station status is not coming through right now.');return;}
 var g=function(ok,t){return el('span',{cls:ok?'good':'badv',text:t});},rx=function(v){return v==null?NO:g(v>80,num(v,1,'%'));},ct=function(v){return v==null?NO:g(!(v>0),String(v));},line=function(l,v){return el('div',{cls:'kv'},el('span',{text:l}),el('b',{},v==null?NO:v));},P=['24hr','48hr','72hr','Week','Month','6 Months'];
 var ev=function(l,v,f){return el('div',{cls:'ev'},el('h3',{text:l}),el('p',{},P.filter(function(p){return p in v;}).map(function(p){return el('span',{},p+': ',f(v[p]));})));};
-x.replaceChildren(el('section',{cls:'panel'},d.top.map(function(r){return line(r[0],r[1]);}),A.versions(d,line,true),d.isslabel?line(d.isslabel,d.iss==null?null:g(d.iss==='OK',d.iss)):''),
+x.replaceChildren(el('section',{cls:'panel'},d.top.map(function(r){return line(r[0],r[1]);}),A.versions(d,line,true),d.snow?line('Snowfall',A.SN(d.snow)):'',d.isslabel?line(d.isslabel,d.iss==null?null:g(d.iss==='OK',d.iss)):''),
 el('section',{cls:'panel'},el('h2',{text:'Component'}),d.files.map(function(f){return el('div',{cls:'co'},el('b',{text:f[0]}),g(f[1],f[1]?'Current':'NOT Current'),el('small',{},el('span',{text:'Age '+(f[2]==null?NO:f[2])}),el('span',{text:f[3]==null?NO:f[3]})));}),el('p',{cls:'q',style:'font-size:15px;padding-top:6px',text:'Latest update time as of '+d.asof})),
 d.low||d.events.length?el('section',{cls:'panel'},d.low?el('h2',{},'Reception Quality: ',rx(d.rx)):'',d.low?el('img',{cls:'stn',src:A.bust(ROOT+'rxcheck72h.png'),alt:'72-hour reception quality'}):'',d.low?ev('Lowest Reception Quality',d.low,rx):'',d.events.map(function(e){return ev(e[0],e[1],ct);})):'',
 d.sensors.length?el('section',{cls:'panel'},el('h2',{text:A.C.sensors}),d.sensors.some(function(s){return s[1]!=null;})?el('p',{cls:'q',style:'font-size:15px',text:'(readings received, last 24 hrs) and now'}):'',d.sensors.map(function(s){return el('div',{cls:'kv'},el('span',{text:s[0]}),el('b',{},s[1]==null?'':g(s[1]>=99,+s[1].toFixed(2)+'%'),s[1]==null?'':'\u2003',s[2]==null?g(false,NO):s[2]));})):'',
@@ -121,7 +122,7 @@ var copy=function(){x.replaceChildren.apply(x,Array.prototype.filter.call(a.chil
 new MutationObserver(copy).observe(a,{childList:true,subtree:true});copy();}catch(e){}};
 
 /* ---- which screen is showing ---- */
-var started={},T={now:'now',radar:'radar',fronts:'radar',forecast:'forecast',more:'more',status:'status'};if($('v-webcam'))T.webcam='webcam';if($('v-radio'))T.radio='radio';if(!A.C.snow)delete SETS.snow;if(!A.C.extra)delete SETS.extra;Object.keys(SETS).forEach(function(k){T[k]='numbers';});
+var started={},T={now:'now',radar:'radar',fronts:'radar',forecast:'forecast',more:'more',status:'status'};if($('v-webcam'))T.webcam='webcam';if($('v-radio'))T.radio='radio';if(!A.C.snow)delete SETS.snow;[['rain','rain'],['wind','wind'],['baro','baro']].forEach(function(k){if((A.C.off||[]).indexOf(k[0])>=0)delete SETS[k[1]];});if(!A.C.extra)delete SETS.extra;Object.keys(SETS).forEach(function(k){T[k]='numbers';});
 function go(){var h=location.hash.slice(1);if(!T[h])h='now';var v=T[h];document.querySelectorAll('.view').forEach(function(x){x.hidden=x.id!=='v-'+v;});
 var tab=/^(now|radar|forecast|webcam)$/.test(v)?v:'more';document.querySelectorAll('.tabs a').forEach(function(a){if(a.hash==='#'+tab)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
 scrollTo(0,0);if(v==='numbers'){set=h;table();}if(v==='radar'){map=h==='fronts'?'fronts':map==='fronts'?'radar':map;maps();}if(v==='webcam')cam();if(v==='status')status();if(v!=='webcam'&&$('lapse'))$('lapse').pause();

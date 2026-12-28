@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.5.0   28-Dec-2026
+// Version 0.6.0   28-Dec-2026
 // Revision history
+//   0.6.0  28-Dec-2026  snowfall for every station (aurora-snow.php); readings that have been silent for 7 days are left out
 //   0.5.0  28-Dec-2026  the "More" menu; the check that today's highs and lows can be believed, for the record alerts; NOAA's normals in the credits; Aurora's own maker is named
 //   0.4.5  28-Dec-2026  NOAA Weather Radio with every station that is playing (radio-part.php)
 //   0.4.4  28-Dec-2026  the closest official air quality is filled in by itself; everybody whose work or numbers are used is named, on every website
@@ -14,6 +15,8 @@
 // The settings themselves are in aurora-settings.php, one folder up. Nothing about a place belongs in this file.
 declare(strict_types=1);
 
+require_once __DIR__ . '/aurora-snow.php';
+
 if (PHP_VERSION_ID < 80300) { au_stop('This website needs PHP 8.3 or newer', 'The web host is using PHP ' . PHP_VERSION . '. Please choose PHP 8.3 or newer in the host\'s control panel.'); }
 
 // every setting and what it is when the owner leaves it out. Blank or false = not shown at all.
@@ -21,7 +24,7 @@ const AU_DEFAULTS = [
     'name' => '', 'place' => '', 'motto' => '', 'address' => '', 'banner_photo' => '', 'banner_photo_words' => '',
     'town' => '', 'state' => '', 'latitude' => null, 'longitude' => null, 'elevation_ft' => null, 'timezone' => '',
     'airport' => '', 'radar' => '', 'radar_name' => '', 'satellite' => '', 'other_places' => [],
-    'max_gust' => 120, 'snow' => false, 'snow_from' => '',
+    'max_gust' => 120, 'snow' => false, 'snow_from' => '', 'snow_key' => '', 'snow_salt' => '',
     'webcam' => '', 'webcam_video' => '', 'webcam_words' => '',
     'airports' => [], 'buoys' => [], 'buoy_map' => [], 'madis_id' => '', 'sensor_names' => [], 'sensor_title' => 'Extra sensors', 'sensors_on_front' => true,
     'about' => '', 'about_more' => [], 'thanks' => '', 'contact_form' => '', 'radio_words' => '',
@@ -86,6 +89,8 @@ function au_settings(bool $quiet = false): ?array
     $s['point'] = sprintf('%.2f,%.2f', $s['latitude'], $s['longitude']);
     $s['agent'] = 'Aurora for WeeWX/' . au_version() . ($s['address'] !== '' ? ' (' . $s['address'] . ')' : '');
     if ($s['base'] === '') { $s['base'] = au_base(); }
+    if (!in_array($s['snow'], ['auto', 'hand'], true)) { $s['snow'] = false; }
+    if ($s['snow'] && $s['snow_from'] === '') { $s['snow_from'] = $s['snow'] === 'hand' ? 'this station' : (string)(as_file('snow.json')['name'] ?? ''); }
     foreach (['own_pages', 'about_more', 'airports', 'buoys', 'buoy_map', 'sensor_names', 'other_places'] as $k) { if (!is_array($s[$k])) { $s[$k] = []; } }
     if (!$s['airports'] && $s['airport'] !== '') { $s['airports'] = [$s['airport'] => $s['town'] . ', ' . $s['state']]; }
     if ($s['contact_form'] !== '' && $s['contact_link'] === '') { $s['contact_link'] = $s['base'] . 'aurora/station.php#t-contact'; }
@@ -118,6 +123,7 @@ function au_extra(): array
         'newest' => array_filter(is_array($j['newest'] ?? null) ? $j['newest'] : [], fn(mixed $v): bool => is_string($v) && preg_match('/^\d+(\.\d+){1,3}$/', $v) === 1),              // the same for WeeWX and the driver
         'news' => array_values(array_filter(is_array($j['aurora_news'] ?? null) ? $j['aurora_news'] : [], 'is_string')),               // what is new in it, plain lines
         'station' => is_string($j['station'] ?? null) ? $j['station'] : null, 'driver' => is_string($j['driver'] ?? null) ? $j['driver'] : null,
+        'silent' => array_values(array_intersect(['baro', 'hum', 'wind', 'gust', 'rain'], is_array($j['silent'] ?? null) ? $j['silent'] : [])),        // no value for 7 days: left out everywhere until one comes in
         'radio' => null, 'air' => null, 'sure' => null, 'sensors' => []];
     $q = $j['sure'] ?? null;                                                // today's highs and lows that other readings agree with
     if ($on && is_array($q) && is_string($q['day'] ?? null)) { $x['sure'] = ['day' => $q['day']] + array_map($n, array_intersect_key($q, ['hi' => 0, 'lo' => 0, 'gust' => 0, 'rain' => 0])); }
@@ -177,7 +183,7 @@ function au_js(array $s): string
         'airport' => $s['airport'], 'places' => $places, 'radar' => strtoupper($s['radar']), 'radarName' => $s['radar_name'], 'sat' => strtolower($s['satellite']), 'maxGust' => (float)$s['max_gust'],
         'webcam' => $s['webcam'] === '' ? '' : au_src($s, $s['webcam']), 'video' => $s['webcam_video'] === '' ? '' : au_src($s, $s['webcam_video']), 'airports' => array_map(fn(string $k, string $v): array => [$k, $v], array_map('strval', array_keys($s['airports'])), array_values($s['airports'])),
         'buoyMap' => $s['buoys'] && $s['buoy_map'] ? array_merge($s['buoy_map'], ['picture' => au_src($s, (string)($s['buoy_map']['picture'] ?? ''))]) : null, 'sensors' => $s['sensor_title'], 'form' => $s['contact_form'] === '' ? '' : au_src($s, $s['contact_form']),
-        'extra' => $s['sensors_on_front'] && au_extra()['sensors'], 'snow' => $s['snow'] ? ($s['snow_from'] ?: $s['town']) : ''];
+        'extra' => $s['sensors_on_front'] && au_extra()['sensors'], 'snow' => $s['snow'] ? ($s['snow_from'] ?: $s['town']) : '', 'off' => au_extra()['silent']];
     return '<script>window.AURORA=' . json_encode($c, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) . ';</script>';
 }
 
@@ -222,7 +228,7 @@ function au_top(array $s, string $page, string $extra = ''): string
     foreach (['now' => ['Now', ''], 'radar' => ['Radar', 'aurora/radar.php'], 'forecast' => ['Forecast', 'aurora/forecast.php'], 'webcam' => ['Webcam', 'aurora/webcam.php'],
         'graphs' => ['Graphs', 'aurora/graphs.php'], 'records' => ['Records', 'aurora/records.php'], 'station' => ['Station', 'aurora/station.php']] as $k => [$t, $h]) {
         if ($k === 'webcam' && $s['webcam'] === '') { continue; }          // no webcam: no button
-        $o .= '<a href="' . $b . $h . '"' . ($k === $page ? ' aria-current="page"' : '') . '>' . $t . '</a>';
+        $o .= '<a href="' . $b . $h . '"' . ($k === $page ? ' aria-current="page"' : '') . '>' . $t . ($k === 'station' ? as_dot($s) : '') . '</a>';
     }
     $m = ''; $on = $page === 'more';                                        // the pull-down: the parts of the More page, then the owner's own pages
     foreach (au_more($s) as $k => $t) { $m .= '<a href="' . $b . 'aurora/more.php#t-' . $k . '">' . ($k === 'radio' ? '<img src="' . $b . 'aurora/radio-icon.svg?v=' . au_version() . '" alt="">' : '') . $t . '</a>'; }
@@ -256,6 +262,8 @@ function au_credits(array $s): string
     if (is_file(dirname(__DIR__) . '/cache/uv-forecast.txt')) { $o[] = '<b>UV forecast:</b> ' . $l('https://www.temis.nl/uvradiation/', 'TEMIS') . ', the Netherlands.'; }
     $w = is_file(__DIR__ . '/normals.json') ? json_decode((string)file_get_contents(__DIR__ . '/normals.json'), true) : null;
     if (is_string($w['name'] ?? null)) { $o[] = '<b>Normals:</b> NOAA, 1991 to 2020, for ' . au_h($w['name']) . ', about ' . (int)($w['miles'] ?? 0) . ' miles away, from the ' . $l('https://www.rcc-acis.org/', 'Regional Climate Centers') . '. Records are always this station\'s own.'; }
+    $w = $s['snow'] === 'auto' ? as_all($s) : null;
+    if ($w) { $o[] = '<b>Snowfall:</b> ' . au_h($w['name']) . ', a station of the National Weather Service, from the ' . $l('https://www.rcc-acis.org/', 'Regional Climate Centers') . '.' . ($w['today'] !== 'nothing' ? ' Today\'s snow: spotters of the National Weather Service, partly through the ' . $l('https://mesonet.agron.iastate.edu/', 'Iowa Environmental Mesonet') . '.' : ''); }
     $o[] = '<b>Forecasts and alerts:</b> National Weather Service. <b>Radar and USA extremes:</b> NOAA.' . ($s['buoys'] ? ' <b>Buoys:</b> National Data Buoy Center.' : '') . ' <b>Earthquakes:</b> U.S. Geological Survey.';
     $o[] = '<b>Map:</b> &copy; ' . $l('https://www.openstreetmap.org/copyright', 'OpenStreetMap') . ' contributors, OpenMapTiles and OpenFreeMap, drawn with MapLibre.';
     if (str_starts_with($s['radio_link'], 'https://wxradio.org/') || ($s['radio_link'] === '' && au_has_radio($s))) { $o[] = '<b>NOAA Weather Radio sound:</b> the volunteers of ' . $l('https://wxradio.org/', 'wxradio.org') . '.'; }

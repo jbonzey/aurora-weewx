@@ -1,8 +1,9 @@
 /* aurora/aurora-phone.css
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.4.0   27-Dec-2026
+   Version 0.6.0   28-Dec-2026
    Revision history
+     0.6.0  28-Dec-2026  the red dot; readings that are left out
      0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
      0.3.0  27-Dec-2026  first version for any place */
 /* Phone version of Aurora. V1.02 25-Dec-2026. Loaded after aurora-pages.css. */
@@ -87,3 +88,4 @@ h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
 #rleg{display:flex;flex-wrap:wrap;gap:2px 12px;padding:0 4px;font:13px/1.45 Arial,Helvetica,sans-serif}#rleg[hidden]{display:none}#rleg span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}#rleg i{box-sizing:border-box;width:18px;height:12px}#rleg b{color:#ffcc00}
 /* credits and sources, on the More screen */
 .cr summary{font-weight:600;min-height:30px;cursor:pointer}.cr p{padding-top:9px;font-size:16px;color:var(--soft)}.cr a{color:var(--mint);text-decoration:underline}
+.sdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff3b52;border:2px solid #fff;box-sizing:content-box;margin-left:5px;vertical-align:0}.rd a[hidden],.rainbar[hidden]{display:none}
