@@ -230,11 +230,11 @@ STEPS = [
         ('ftp_host', 'text', 'FTP server name', 'From your web host, for example ftp.example.com', 1),
         ('ftp_user', 'text', 'User name', '', 1),
         ('ftp_password', 'password', 'Password', '', 1),
-        ('ftp_path', 'text', 'Folder on the web host', 'The folder your website is in, often /public_html. For a website in its own folder, for example /public_html/weather', 1),
+        ('ftp_path', 'text', 'Folder on the web host', 'Often /public_html, or /public_html/weather for a website in its own folder. If your login opens right in the folder of the website, it is just /', 1),
         ('ftp_method', 'choice', 'How to connect', 'Leave this alone unless your web host says otherwise.', 1, [['ftps', 'FTP with encryption (normal)'], ['sftp', 'SFTP'], ['ftp', 'FTP without encryption (not safe)']])]),
     ('Weather history', 'Aurora uses the history WeeWX already has. It is only read. Nothing in it is changed or deleted.', [
         ('history', 'note', 'Your history', '@history', 0),
-        ('old_reports', 'text', 'Folder with older NOAA reports', 'Only if you have monthly reports (NOAA-2015-03.txt and so on) from before this history began. Leave blank for none.', 0)]),
+        ('old_reports', 'text', 'Folder with older NOAA reports', 'Most people leave this blank. It is only for monthly reports (NOAA-2015-03.txt and so on) from another program or an older computer, from before this history began.', 0)]),
     ('Webcam', 'No is fine. Then it is left out of the website, and the rest fills the space.', [
         ('has_webcam', 'yes', 'Do you have a webcam?', '', 1),
         ('webcam', 'text', 'Where is the newest picture?', 'On your website, for example webcam/latest.jpg, or a full https address', 1, None, 'has_webcam'),
@@ -242,7 +242,9 @@ STEPS = [
     ('Extra sensors', 'These gave a reading in the last 7 days. Tick the ones people may see, and give each a name.', [
         ('sensors', 'sensors', 'Your extra sensors', '', 0)]),
     ('Headline', 'The words at the top of your main page.', [
-        ('claude', 'yes', 'Shall Claude write the headline?', 'No = it is made from the National Weather Service forecast. Yes needs your own Claude API key, and Anthropic charges you a little for each headline.', 1),
+        ('claude', 'yes', 'Want a livelier headline?', "Claude can write it from your own station's readings and the forecast, a few times a day. For example: The 4 inch soaker is over, now it turns colder\n"
+         'It needs your own Claude API key. It costs about a penny each time, usually 2 or 3 dollars a month, and some Claude plans include monthly credits that cover it. Without it, the headline is made from the National Weather Service forecast.',
+         1, ['Yes, make it lively', 'No, keep it simple']),
         ('claude_key', 'password', 'Your Claude API key', 'It stays on this computer.', 1, None, 'claude')]),
     ('Extras', 'All of these can stay blank. A blank one is not shown.', [
         ('madis_id', 'text', 'CWOP or MADIS number', 'For example C1234. Gives a button to your data quality results.', 0),

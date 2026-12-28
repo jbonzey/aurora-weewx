@@ -8,7 +8,7 @@ main{max-width:1000px;margin:0 auto;padding:22px 18px 60px;display:grid;grid-tem
 ol{list-style:none;margin:0;padding:0;counter-reset:s}ol button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;color:#aebfe0;font:inherit;padding:8px 6px;border-radius:10px;cursor:pointer}ol button:hover{background:#0d2350}
 ol i{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid #3a578f;display:grid;place-items:center;font-size:15px;font-weight:700;line-height:1;font-style:normal}ol .now{color:#fff;font-weight:700}ol .now i{border-color:#19f0a0}ol .ok i{background:#19f0a0;border-color:#19f0a0;color:#04122a}ol .bad i{background:#cf2338;border-color:#cf2338;color:#fff}
 .p{background:#0d2350;border-radius:20px;padding:22px 24px}h2{margin:0 0 4px;font-size:28px;line-height:1.2}.w{color:#c3d1ec;margin:0 0 14px}
-label,.q{display:block;font-weight:600;margin-top:16px}.t{color:#aebfe0;font-size:16px;margin:0 0 5px;font-weight:400}
+label,.q{display:block;font-weight:600;margin-top:16px}.t{white-space:pre-line;color:#aebfe0;font-size:16px;margin:0 0 5px;font-weight:400}
 input,select,textarea{width:100%;font:inherit;color:#fff;background:#081a3a;border:1px solid #3a578f;border-radius:12px;padding:10px 13px}textarea{min-height:110px}
 .e{color:#ff9aa5;font-weight:600;font-size:16px;margin:4px 0 0}.bad>input,.bad>select,.bad>textarea{border-color:#ff5a6e}
 .by{font-style:italic}.yn{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}.yn button{min-width:90px}
@@ -35,7 +35,7 @@ function leave(to){post('/answers',A).then(function(d){if(d.error){alert(d.error
 if(to===at+1&&here){step(at);var x=document.querySelector('.bad input,.bad textarea');if(x)x.focus();return;}
 if(at===0&&!here&&to>0)post('/place',A).then(function(){});step(to);});}
 function field(f){var k=f[0],id='f-'+k,b=el('div',{class:been[at]&&W[k]?'bad':''}),v=A[k];if(!shown(f))return '';
-if(f[1]==='yes'){b.append(el('div',{class:'q',text:f[2],id:id}),f[3]?el('p',{class:'t',text:f[3]}):'');var y=function(t,val){return el('button',{type:'button',class:'b','aria-pressed':String((A[k]===true)===val),text:t,on:{click:function(){A[k]=val;step(at);}}});};b.append(el('div',{class:'yn',role:'group','aria-labelledby':id},y('Yes',true),y('No',false)));if(A[k]==null)A[k]=false;}
+if(f[1]==='yes'){b.append(el('div',{class:'q',text:f[2],id:id}),f[3]?el('p',{class:'t',text:f[3]}):'');var y=function(t,val){return el('button',{type:'button',class:'b','aria-pressed':String((A[k]===true)===val),text:t,on:{click:function(){A[k]=val;step(at);}}});};b.append(el('div',{class:'yn',role:'group','aria-labelledby':id},y((f[5]||['Yes','No'])[0],true),y((f[5]||['Yes','No'])[1],false)));if(A[k]==null)A[k]=false;}
 else if(f[1]==='ask')b.append(el('div',{class:'q',text:f[2],id:id}),el('p',{class:'t',style:'margin-top:8px',text:f[3]}),el('p',{class:'box',style:'margin:8px 0 14px;font-weight:600;overflow-wrap:anywhere',text:[A.name,A.town,(A.state||'').toUpperCase(),(A.address||'').replace(/^https?:\/\//,'')].filter(Boolean).join(', ')}),el('div',{class:'yn',role:'group','aria-labelledby':id},f[5].map(function(t,n){return el('button',{type:'button',class:'b','aria-pressed':String(A[k]===!n),text:t,on:{click:function(){A[k]=!n;delete W[k];step(at);}}});})));
 else if(f[1]==='note')b.append(el('p',{class:'box',text:f[3]}));
 else if(f[1]==='sensors'){if(!Q.sensors.length)b.append(el('p',{class:'box',text:'No extra sensors gave a reading in the last 7 days. There is nothing to do here.'}));
