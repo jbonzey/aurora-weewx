@@ -43,6 +43,7 @@ return [
     'buoys'        => [],                    // ocean and Great Lakes buoys, for example ['45007' => 'South Lake Michigan']
     'madis_id'     => '',                    // your CWOP or MADIS number, for example 'C1234'. Gives a button to your data quality results
     'about'        => '',                    // a few words about your station. A blank line starts a new paragraph
+    'about_more'   => [],                    // more boxes on the About page, for example ['The town' => 'A few words about it']
     'thanks'       => '',                    // people you want to thank
     'contact_form' => '',                    // a contact form page of your own on this website. Blank = no Contact button there
 

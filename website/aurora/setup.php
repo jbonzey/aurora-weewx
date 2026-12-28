@@ -22,7 +22,7 @@ const AU_DEFAULTS = [
     'max_gust' => 120, 'snow' => false, 'snow_from' => '',
     'webcam' => '', 'webcam_video' => '', 'webcam_words' => '',
     'airports' => [], 'buoys' => [], 'buoy_map' => [], 'madis_id' => '', 'sensor_names' => [], 'sensor_title' => 'Extra sensors', 'sensors_on_front' => true,
-    'about' => '', 'thanks' => '', 'contact_form' => '', 'radio_words' => '',
+    'about' => '', 'about_more' => [], 'thanks' => '', 'contact_form' => '', 'radio_words' => '',
     'tip_link' => '', 'contact_link' => '', 'radio_link' => '', 'radio_name' => '', 'radio_auto' => true, 'own_pages' => [], 'base' => '',
 ];
 
@@ -84,7 +84,7 @@ function au_settings(bool $quiet = false): ?array
     $s['point'] = sprintf('%.2f,%.2f', $s['latitude'], $s['longitude']);
     $s['agent'] = 'Aurora for WeeWX/' . au_version() . ($s['address'] !== '' ? ' (' . $s['address'] . ')' : '');
     if ($s['base'] === '') { $s['base'] = au_base(); }
-    foreach (['own_pages', 'airports', 'buoys', 'buoy_map', 'sensor_names', 'other_places'] as $k) { if (!is_array($s[$k])) { $s[$k] = []; } }
+    foreach (['own_pages', 'about_more', 'airports', 'buoys', 'buoy_map', 'sensor_names', 'other_places'] as $k) { if (!is_array($s[$k])) { $s[$k] = []; } }
     if (!$s['airports'] && $s['airport'] !== '') { $s['airports'] = [$s['airport'] => $s['town'] . ', ' . $s['state']]; }
     if ($s['contact_form'] !== '' && $s['contact_link'] === '') { $s['contact_link'] = $s['base'] . 'aurora/station.php#t-contact'; }
     if ($s['radio_link'] === '' && $s['radio_auto'] && ($r = au_extra()['radio'])) {      // the owner's own radio always wins
