@@ -31,7 +31,7 @@ You answer a few questions in your web browser. Aurora does the rest.
 ![The records page, a table with the high and low of every day in color](docs/records.jpg)
 
 ### On a phone
-<img src="docs/phone.jpg" width="390" alt="The phone version, with the temperature in big numbers">
+<img src="docs/phone.jpg" width="390" alt="The first page of the phone version: alerts, the temperature in big numbers, the headline, radar, the next five days and the buttons">
 
 *Most of these pictures show a sample station, so the weather in them is made up.*
 
