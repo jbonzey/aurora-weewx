@@ -470,6 +470,8 @@ def try_login(pc, a):
             out.append((v >= (8, 3), 'Your web host runs PHP %d.%d%s' % (v + ('' if v >= (8, 3) else '. Aurora needs PHP 8.3 or newer. You can usually choose it in the control panel of your web host.',))))
         elif b.startswith(b'<?php'):
             out.append((False, 'Your web host does not run PHP. Aurora needs PHP 8.3 or newer.'))
+        elif not code:
+            out.append((False, 'No website answers at %s. Check the spelling of that address, and try it in your web browser.' % a['address']))
         else:
             out.append((False, 'The folder %s and the address %s do not belong together: a test file put in that folder was not found at that address (answer %s). Check the folder.' % (path, a['address'], code or 'none')))
         mine = b'Aurora for WeeWX' in (web(a['address'] + '/aurora/aurora-top.css')[1])

@@ -161,7 +161,9 @@ def cards(periods):
         if f['gust'] >= 25:
             bits.append('Gusts to %d mph' % f['gust'])
         if night:
-            bits.append('Night low %d\u00b0' % night['temperature'])
+            n = facts(night)                              # what falls at night can be the most of it
+            fall = '%s of snow' % amount(n['snow']) if n['snow'] else '%s of rain' % amount(n['rain']) if n['rain'] else ''
+            bits.append('Night: %s, low %d\u00b0' % (fall, night['temperature']) if fall else 'Night low %d\u00b0' % night['temperature'])
         out.append({'name': name, 'kind': kind(p), 'temp': p['temperature'], 'text': '. '.join(bits) + '.',
                     'src': p['name'] + ': ' + p['detailedForecast'] + (' ' + night['name'] + ': ' + night['detailedForecast'] if night else ''),
                     'wet': kind(p) in WET, 'p': p, 'night': night})
