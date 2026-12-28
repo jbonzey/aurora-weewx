@@ -8,7 +8,9 @@ You answer a few questions in your web browser. Aurora does the rest.
 
 **See it live:** [auburnweatherlive.com](https://www.auburnweatherlive.com), the station it was made for.
 
-![The main page: live readings, a headline and the next five days](docs/main-page.jpg)
+[![The main page of auburnweatherlive.com: weather alerts, live readings, a headline and the next five days](docs/main-page.jpg)](https://www.auburnweatherlive.com)
+
+*The real thing, on auburnweatherlive.com. Click the picture to visit it.*
 
 ## What your visitors get
 
@@ -33,7 +35,7 @@ You answer a few questions in your web browser. Aurora does the rest.
 ### On a phone
 <img src="docs/phone.jpg" width="390" alt="The first page of the phone version: alerts, the temperature in big numbers, the headline, radar, the next five days and the buttons">
 
-*This is auburnweatherlive.com on an iPhone. The headline is John's own; yours is made from the National Weather Service forecast. Most of the other pictures show a sample station, so the weather in them is made up.*
+*This is auburnweatherlive.com on an iPhone. In the two pictures of that site, the headline, the webcam and the photo in the header are John's own. Yours shows your station's name, and a headline made from the National Weather Service forecast. The graphs, records and setup pictures show a sample station, so the weather in them is made up.*
 
 ## Why owners like it
 
