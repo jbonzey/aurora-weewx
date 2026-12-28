@@ -1,8 +1,9 @@
 /* Shared script of the inner pages: Radar, Forecast, Webcam, Graphs, Records, Station. Also used by the phone version.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.4.0   27-Dec-2026
+   Version 0.4.5   28-Dec-2026
    Revision history
+   0.4.5  28-Dec-2026  the weather radio can go over to another station
      0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
      0.3.0  27-Dec-2026  first version for any place
    Reads only. Station numbers come from this website; forecasts, alerts and airports from the National Weather Service.
@@ -347,16 +348,18 @@ clear('contact').append(F);}}
 
 /* ---- NOAA Radio: starts when its page opens, stops when the visitor leaves. Browsers may refuse to start sound by themselves; then the button says so. ---- */
 function radioPlayer(link,shown){var a=$('radio'),note=$('rnote'),btn=$('rbtn');if(!a)return;var URL_=a.getAttribute('src'),inside=false,want=false,resume=false,run=0,slow;
-function tell(t,b){note.textContent=t;btn.hidden=!b;}
+function tell(t,b){note.textContent=t;btn.textContent=b?'\u25B6 Listen':'\u25A0 Stop';a.dispatchEvent(new CustomEvent('radio',{detail:t==='Playing live.'?'on':'off'}));}
+/* another station: the sound goes over to it. Called from a tap, so phones play it too */
+a.tune=function(u){run++;want=false;clearTimeout(slow);a.pause();URL_=u;a.src=u;start();};
 function start(){var me=++run;want=true;tell('Starting the radio...',false);clearTimeout(slow);slow=setTimeout(function(){if(me===run&&want&&a.paused===false&&a.readyState<3)tell('Still connecting to the radio...',false);},9000);
-var p=a.play();if(p&&p.catch)p.catch(function(e){if(me!==run||e.name==='AbortError')return;want=false;clearTimeout(slow);tell(e.name==='NotAllowedError'?'Your browser does not start sound by itself. Tap the button to listen.':'The radio is not coming through right now. Tap the button to try again.',true);});}
+var p=a.play();if(p&&p.catch)p.catch(function(e){if(me!==run||e.name==='AbortError')return;want=false;clearTimeout(slow);tell(e.name==='NotAllowedError'?'Tap Listen to hear it.':'The radio is not coming through right now. Tap Listen to try again, or pick another station.',true);});}
 /* loading the address again drops the connection, so nothing keeps playing and the next start is live */
 function stop(){run++;want=false;clearTimeout(slow);a.pause();a.src=URL_;a.load();tell('The radio is off.',true);}
 function sync(){var s=shown();if(s&&!inside){inside=true;if(!document.hidden)start();else resume=true;}else if(!s&&inside){inside=false;resume=false;stop();}}
 a.addEventListener('playing',function(){if(!inside||document.hidden){stop();return;}want=true;clearTimeout(slow);tell('Playing live.',false);});
-a.addEventListener('pause',function(){if(want&&inside&&!document.hidden){want=false;run++;tell('Paused.',true);}});
-a.addEventListener('error',function(){if(!want)return;want=false;run++;clearTimeout(slow);tell('The radio is not coming through right now. Tap the button to try again.',true);});
-btn.onclick=start;
+a.addEventListener('pause',function(){if(want&&inside&&!document.hidden&&a.paused){want=false;run++;tell('Paused.',true);}});
+a.addEventListener('error',function(){if(!want)return;want=false;run++;clearTimeout(slow);tell('The radio is not coming through right now. Tap Listen to try again, or pick another station.',true);});
+btn.onclick=function(){if(want)stop();else start();};
 /* starting right inside the tap is what lets most phones play sound */
 document.addEventListener('click',function(e){var l=e.target.closest&&e.target.closest('a[href="'+link+'"]');if(l&&!inside&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){inside=true;start();}});
 addEventListener('hashchange',sync);

@@ -8,6 +8,8 @@ Every website made with Aurora shows these names too: on the Station page under 
 - **NOAA MRMS** (National Severe Storms Laboratory): the radar pictures.
 - **OpenFreeMap**, **OpenMapTiles** and **OpenStreetMap** contributors: the map under the radar.
 - **[wxradio.org](https://wxradio.org/)** and its volunteers: the sound of NOAA Weather Radio.
+- **Ken True** and **Chappelleweather.com**: the idea of a page with every weather radio station, from their [radio player](https://github.com/ktrue/Weather-radio-player). The code here is new.
+- **US Census Bureau** and Mike Bostock's [us-atlas](https://github.com/topojson/us-atlas) (ISC license): the outline of the states on the radio map.
 - **National Weather Service** and **NOAA**: forecasts, alerts, the shapes of the counties and forecast zones, the backup radar loop, satellite pictures and the daily extremes for the USA. The daily records it checks those against come from the Regional Climate Centers (ACIS).
 - **EPA AirNow** and the state and local agencies that measure: the air quality. Each website names its own agency. AirNow asks for credit, for the readings to be shown unchanged, and for them to be called preliminary ([guidelines](https://docs.airnowapi.org/docs/DataUseGuidelines.pdf)).
 - **[TEMIS](https://www.temis.nl/uvradiation/)**, the Netherlands: the UV forecast. Its rules for use on many websites are still to be checked.

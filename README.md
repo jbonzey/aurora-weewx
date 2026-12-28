@@ -122,7 +122,7 @@ Your Station page tells you when there is a new version. Aurora never updates by
 - **The list of stations:** only if you say yes. Your site's name, town, state and web address are then shown on auburnweatherlive.com. Change your answer with `sudo aurora setup`, and you are off it.
 - **Updates:** never by themselves. The Station page tells when there is a new release. GitHub is asked once a day, by your computer.
 - **Air quality:** found by itself. Every half hour your computer reads the EPA's AirNow list and uses the closest place with official readings, up to 50 miles away. Nothing that close? Then the sunburn forecast is shown in its place.
-- **NOAA Weather Radio:** found by itself. Once a day your computer looks for the closest station playing on wxradio.org, up to 75 miles away. Want another one, or none? See `radio_link` and `radio_auto` in `website/aurora-settings.sample.php`.
+- **NOAA Weather Radio:** found by itself. Once a week, and after an update, your computer looks which stations are playing on wxradio.org, and the closest one that is meant for your county opens first, up to 75 miles away. Visitors can pick any other station from a list or a map. Want another one to open first, or none? See `radio_link` and `radio_auto` in `website/aurora-settings.sample.php`.
 
 ## Questions and problems
 

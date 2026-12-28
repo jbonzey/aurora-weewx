@@ -1,16 +1,18 @@
 # aurora_radio.py - finds the closest NOAA Weather Radio station that is playing on wxradio.org, so nobody has to look one up.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.4.3   28-Dec-2026
+# Version 0.4.5   28-Dec-2026
 # Revision history
+#   0.4.5  28-Dec-2026  sends the whole list of stations that are playing, for the pull-down and the map; looks once a week, and after an update
 #   0.4.3  28-Dec-2026  first version
 """
-Once a day, on its own thread, three things are looked up:
+Once a week, and right after an install or an update, three things are looked up on their own thread. Not more often: volunteers run wxradio.org.
     wxradio.org       which stations are playing right now. The streams are run by volunteers, so they come and go
     weather.gov       where each transmitter stands, and which counties it is meant for
     api.weather.gov   the county of this weather station
 A station meant for this county goes first, then the closest one. Farther than 75 miles is never used: then there is no radio on the website.
 The answer is kept in radio.json in Aurora's notes folder and goes along in aurora-extra.json. Without an answer the last one stays.
+Every station that is playing goes in aurora/radio-stations.json on the website, for visitors who want to hear another place.
 
 To only look, without changing anything:   python3 aurora_radio.py LATITUDE LONGITUDE
 """
@@ -32,10 +34,12 @@ TRANSMITTERS = 'https://www.weather.gov/source/nwr/JS/CCL.js'
 POINT = 'https://api.weather.gov/points/%.4f,%.4f'
 SOUND = 'https://wxradio.org/'
 FARTHEST = 75                                 # miles
-EVERY = 86000                                 # seconds, a day
-AGAIN = 3 * 3600                              # after a look that failed
+EVERY = 7 * 86400                             # seconds, a week
+AGAIN = 86400                                 # after a look that failed
+VERSION = '0.4.5'                             # another one than last time: look again
+LIST = 'radio-stations.json'
 CALL = re.compile(r'(?<![A-Z0-9])([KW][A-Z]{1,2}\d{2,4})(?![0-9])')
-LINE = re.compile(r'\b(ST|SAME|SITENAME|SITESTATE|FREQ|CALLSIGN|LAT|LON|STATUS)\[(\d+)\]\s*=\s*(?:"([^"\n]*)"|\'([^\'\n]*)\'|([-\d.]+))')
+LINE = re.compile(r'\b(ST|COUNTY|SAME|SITENAME|SITESTATE|FREQ|CALLSIGN|LAT|LON|STATUS)\[(\d+)\]\s*=\s*(?:"([^"\n]*)"|\'([^\'\n]*)\'|([-\d.]+))')
 
 
 def fetch(url):
@@ -60,7 +64,7 @@ def playing(text):
 
 
 def transmitters(text):
-    """{call sign: {name, freq, lat, lon, works, counties}}. The file has one numbered entry for each county of each transmitter"""
+    """{call sign: {name, freq, lat, lon, works, counties: {NY049: [Lewis NY, 036049]}}}. The file has one numbered entry for each county of each transmitter"""
     rows = {}
     for key, n, a, b, c in LINE.findall(text):
         rows.setdefault(n, {})[key] = (a or b or c).strip()
@@ -74,8 +78,8 @@ def transmitters(text):
         if not CALL.fullmatch(call) or not 10 < lat < 75:
             continue
         t = out.setdefault(call, {'name': ' '.join(x for x in (r.get('SITENAME', ''), r.get('SITESTATE', '')) if x), 'freq': r.get('FREQ', ''),
-                                  'lat': lat, 'lon': lon, 'works': 'OUT' not in r.get('STATUS', '').upper(), 'counties': set()})
-        t['counties'].add(r.get('ST', '').upper() + r.get('SAME', '')[-3:])
+                                  'lat': lat, 'lon': lon, 'works': 'OUT' not in r.get('STATUS', '').upper(), 'counties': {}})
+        t['counties'][r.get('ST', '').upper() + r.get('SAME', '')[-3:]] = [' '.join(x for x in (r.get('COUNTY', ''), r.get('ST', '')) if x), r.get('SAME', '')]
     return out
 
 
@@ -109,7 +113,18 @@ def nearby(streams, sites, lat, lon, county):
     return [x[2] for x in sorted(out, key=lambda x: x[:2])]
 
 
+def everybody(streams, sites):
+    """the list for the website: [call sign, place, MHz, latitude, longitude, address of the sound, [[county, code]]]"""
+    out = []
+    for call, mount in streams.items():
+        t = sites.get(call)
+        if t and t['works'] and t['name']:
+            out.append([call, t['name'], t['freq'], round(t['lat'], 2), round(t['lon'], 2), SOUND + urllib.parse.quote(mount), sorted(t['counties'].values())])
+    return sorted(out, key=lambda x: (x[1][-2:], x[1], x[0]))
+
+
 def look(lat, lon):
+    """(stations within reach, county, every station that is playing)"""
     streams, sites = playing(fetch(PLAYING)), transmitters(fetch(TRANSMITTERS))
     if not streams or len(sites) < 100:       # there are about a thousand. Fewer: the file has changed, and a guess would be worse than the last answer
         raise ValueError('the lists could not be understood (%d playing, %d transmitters)' % (len(streams), len(sites)))
@@ -118,46 +133,61 @@ def look(lat, lon):
     except Exception as e:                    # the closest one can be found without it
         log.info('aurora_radio: the county is not known: %s', e)
         county = None
-    return nearby(streams, sites, lat, lon, county), county
+    return nearby(streams, sites, lat, lon, county), county, everybody(streams, sites)
 
 
 _asking = threading.Lock()
 
 
-def station(site):
-    """The radio station for the website, from a small file, or None. When that is a day old, it is looked up again on its own thread."""
+def _read(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(path, data):
+    with open(path + '.tmp', 'w', encoding='utf-8') as f:
+        json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
+    os.replace(path + '.tmp', path)           # in one step, so an upload never catches half a file
+
+
+def station(site, folder=None):
+    """The radio station for the website, from a small file, or None. When that is a week old, it is looked up again on its own thread.
+    folder: where the list of all stations goes for the upload. It is only written when it has changed, so it is only sent then."""
     try:
         notes, lat, lon = site['notes'], float(site['latitude']), float(site['longitude'])
     except (KeyError, TypeError, ValueError):
         return None
     path, here = os.path.join(notes, 'radio.json'), '%.4f,%.4f' % (lat, lon)
-    try:
-        with open(path) as f:
-            had = json.load(f)
-        if had['here'] != here:               # the weather station has moved
-            had = {}
-    except (OSError, ValueError, KeyError, TypeError):
-        had = {}
+    had = _read(path)
+    if had.get('here') != here:               # new, or the weather station has moved
+        had = {'all': had.get('all')}
 
     def ask():
         try:
-            new = {'here': here, 'station': had.get('station')}
+            new = dict(had, here=here, version=VERSION)
             try:
-                found, county = look(lat, lon)
-                new['station'], new['next'] = found[0] if found else None, time.time() + EVERY
-                log.info('aurora_radio: %s', '%(call)s %(name)s, about %(miles)d miles' % found[0] if found else 'nothing is playing within %d miles' % FARTHEST)
+                found, new['county'], new['all'] = look(lat, lon)
+                new['station'], new['looked'], new['next'] = found[0] if found else None, time.strftime('%Y-%m-%d'), time.time() + EVERY
+                log.info('aurora_radio: %d playing. %s', len(new['all']), '%(call)s %(name)s, about %(miles)d miles' % found[0] if found else 'None within %d miles' % FARTHEST)
             except Exception as e:
                 new['next'] = time.time() + AGAIN
                 log.info('aurora_radio: could not look for a radio station: %s', e)
-            with open(path + '.tmp', 'w') as f:
-                json.dump(new, f)
-            os.replace(path + '.tmp', path)
+            _write(path, new)
         except OSError as e:
             log.info('aurora_radio: %s', e)
         finally:
             _asking.release()
 
-    if not 0 < had.get('next', 0) - time.time() <= EVERY and _asking.acquire(False):
+    if folder and had.get('all'):
+        out = {'county': had.get('county'), 'looked': had.get('looked'), 'stations': had['all']}
+        if _read(os.path.join(folder, LIST)) != out:
+            os.makedirs(folder, exist_ok=True)
+            _write(os.path.join(folder, LIST), out)
+    if (had.get('version') != VERSION or not 0 < had.get('next', 0) - time.time() <= EVERY) and _asking.acquire(False):
         threading.Thread(target=ask, name='AuroraRadio', daemon=True).start()
     return had.get('station')
 
@@ -168,10 +198,10 @@ def main():
     except (IndexError, ValueError):
         sys.exit('Usage: python3 aurora_radio.py LATITUDE LONGITUDE     for example 43.73 -75.71')
     try:
-        found, county = look(lat, lon)
+        found, county, everyone = look(lat, lon)
     except Exception as e:
         sys.exit('PROBLEM: the lists could not be read from this computer: %s' % e)
-    print('County: %s' % (county or 'not known'))
+    print('County: %s. Stations playing with a known place: %d' % (county or 'not known', len(everyone)))
     for i, s in enumerate(found[:5]):
         print('%s %-7s %-28s about %2d miles   %s   %s' % ('->' if not i else '  ', s['call'], s['name'], s['miles'], 'for this county' if s['local'] else 'NOT for this county', s['link']))
     print('GOOD: both lists were read. The one with the arrow would be on the website.' if found else 'GOOD: both lists were read. Nothing is playing within %d miles, so there would be no radio.' % FARTHEST)

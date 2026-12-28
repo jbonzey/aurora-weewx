@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.4   28-Dec-2026
+// Version 0.4.5   28-Dec-2026
 // Revision history
+//   0.4.5  28-Dec-2026  NOAA Weather Radio with every station that is playing (radio-part.php)
 //   0.4.4  28-Dec-2026  the closest official air quality is filled in by itself; everybody whose work or numbers are used is named, on every website
 //   0.4.3  28-Dec-2026  the closest NOAA Weather Radio station is filled in by itself
 //   0.4.1  27-Dec-2026  the owner's own pages can have a button in the menu
@@ -116,7 +117,7 @@ function au_extra(): array
         'news' => array_values(array_filter(is_array($j['aurora_news'] ?? null) ? $j['aurora_news'] : [], 'is_string')),               // what is new in it, plain lines
         'station' => is_string($j['station'] ?? null) ? $j['station'] : null, 'driver' => is_string($j['driver'] ?? null) ? $j['driver'] : null,
         'radio' => null, 'air' => null, 'sensors' => []];
-    $r = $j['radio'] ?? null;                                               // looked up once a day, so it stays when the numbers are old
+    $r = $j['radio'] ?? null;                                               // looked up once a week, so it stays when the numbers are old
     if (is_array($r) && is_string($r['link'] ?? null) && preg_match('#^https://wxradio\.org/[\w./%-]+$#D', $r['link']) && is_string($r['name'] ?? null) && $r['name'] !== '' && is_string($r['call'] ?? null) && is_numeric($r['miles'] ?? null)) {
         $x['radio'] = ['link' => $r['link'], 'name' => $r['name'], 'call' => $r['call'], 'freq' => is_numeric($r['freq'] ?? null) ? (string)$r['freq'] : '', 'miles' => (int)$r['miles'], 'local' => ($r['local'] ?? false) === true];
     }
@@ -231,6 +232,7 @@ function au_credits(array $s): string
     $o[] = '<b>Forecasts and alerts:</b> National Weather Service. <b>Radar and USA extremes:</b> NOAA.' . ($s['buoys'] ? ' <b>Buoys:</b> National Data Buoy Center.' : '') . ' <b>Earthquakes:</b> U.S. Geological Survey.';
     $o[] = '<b>Map:</b> &copy; ' . $l('https://www.openstreetmap.org/copyright', 'OpenStreetMap') . ' contributors, OpenMapTiles and OpenFreeMap, drawn with MapLibre.';
     if (str_starts_with($s['radio_link'], 'https://wxradio.org/')) { $o[] = '<b>NOAA Weather Radio sound:</b> the volunteers of ' . $l('https://wxradio.org/', 'wxradio.org') . '.'; }
+    if ($s['radio_link'] !== '') { $o[] = '<b>NOAA Weather Radio page:</b> after the radio player of Ken True, first made by Chappelleweather.com. Its map: US Census Bureau, through us-atlas.'; }
     return '<p>' . implode('</p><p>', $o) . '</p>';
 }
 

@@ -1,8 +1,9 @@
 # aurora_extra.py - the few numbers the website needs that aurora_search.py does not have, in aurora-extra.json.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.4.4   28-Dec-2026
+# Version 0.4.5   28-Dec-2026
 # Revision history
+#   0.4.5  28-Dec-2026  every weather radio station that is playing goes along, for the pull-down and the map
 #   0.4.4  28-Dec-2026  the closest official air quality readings, from aurora_air.py
 #   0.4.3  28-Dec-2026  the closest NOAA Weather Radio station that is playing, from aurora_radio.py
 #   0.4.2  27-Dec-2026  same as 0.4.1, the number goes along with the release
@@ -17,7 +18,7 @@
     station    the kind of station, from weewx.conf (station_type), and the version of its driver when the driver tells it
     aurora_latest   the newest release of Aurora for WeeWX, looked up once a day
     air        the closest official air quality readings, from AirNow, looked up every half hour
-    radio      the closest NOAA Weather Radio station playing on wxradio.org, looked up once a day
+    radio      the closest NOAA Weather Radio station playing on wxradio.org, looked up once a week. All the others go in aurora/radio-stations.json
 
 It only reads the weather database. It never writes to it. After the reports it also starts the headline maker, aurora_forecast.py.
 """
@@ -39,7 +40,7 @@ from weeutil.weeutil import startOfDay, to_bool, to_float
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.4.4'
+VERSION = '0.4.5'
 FILE_NAME = 'aurora-extra.json'
 FRESH = 1800                                  # a reading older than this many seconds is not sent
 LOOK_BACK = 90 * 86400                        # no storm is looked for further back than this
@@ -265,7 +266,7 @@ class AuroraGenerator(weewx.reportengine.ReportGenerator):
             out['aurora_latest'], out['aurora_news'] = latest['version'], latest.get('news', [])
         try:
             from user import aurora_radio
-            radio = aurora_radio.station(site)
+            radio = aurora_radio.station(site, os.path.join(self.config_dict['WEEWX_ROOT'], self.skin_dict['HTML_ROOT'], 'aurora'))
             if radio:
                 out['radio'] = radio
         except Exception as e:                # the numbers go out without it

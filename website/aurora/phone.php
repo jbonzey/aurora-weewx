@@ -2,8 +2,9 @@
 // phone.php - the phone version. cell.php at the top of the website shows it
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.4   28-Dec-2026
+// Version 0.4.5   28-Dec-2026
 // Revision history
+//   0.4.5  28-Dec-2026  NOAA Weather Radio with a pull-down and a map of every station that is playing
 //   0.4.4  28-Dec-2026  credits and sources on the More screen
 //   0.4.3  28-Dec-2026  a few words about the weather radio: how far away it is, and whether it is meant for this county
 //   0.4.1  27-Dec-2026  the owner's own pages can have a button
@@ -11,6 +12,7 @@
 //   0.3.0  27-Dec-2026  first version for any place
 declare(strict_types=1);
 require __DIR__ . '/setup.php';
+require __DIR__ . '/radio-part.php';
 $s = au_settings(); $b = au_h($s['base']); $v = au_version();
 au_no_store();
 ?>
@@ -43,10 +45,9 @@ au_no_store();
 <?php if ($s['webcam'] !== '') { ?><main class="view" id="v-webcam" hidden><header class="hd"><h1>Webcam</h1><a href="#now" aria-label="Back to the main screen, temperature now"><i></i><b class="nowt">--</b></a></header><img class="pic" id="cam" style="aspect-ratio:16/9;object-fit:contain" alt="Latest webcam picture from <?= au_h($s['place']) ?>"><p class="capt">Checks for a new picture every 2 minutes.</p><?php if ($s['webcam_video'] !== '') { ?><h2 style="font-size:23px;font-weight:600;padding-bottom:6px">Time lapse</h2><video id="lapse" class="pic" style="aspect-ratio:16/9" controls muted playsinline preload="metadata" aria-label="Time lapse video from the webcam"></video><p class="capt">Press play to watch.</p><?php } ?></main><?php } ?>
 <main class="view" id="v-numbers" hidden><header class="hd"><h1>All the numbers</h1><a href="#now" aria-label="Back to the main screen, temperature now"><i></i><b class="nowt">--</b></a></header><div class="pick"><a href="#temp">Temperature</a><a href="#rain">Rain</a><a href="#wind">Wind</a><a href="#baro">Barometer</a><?php if ($s['snow']) { ?><a href="#snow">Snow</a><?php } ?><?php if ($s['sensors_on_front'] && au_extra()['sensors']) { ?><a href="#extra">Extra sensors</a><?php } ?><a href="#sky">Sun, moon, air</a></div><div id="nums"></div></main>
 <main class="view" id="v-status" hidden><header class="hd"><h1>Station Status</h1><a href="#now" aria-label="Back to the main screen, temperature now"><i></i><b class="nowt">--</b></a></header><div id="stat"><p class="panel q">Loading...</p></div></main>
-<?php if ($s['radio_link'] !== '') { ?><main class="view" id="v-radio" hidden><header class="hd"><h1>NOAA Radio</h1><a href="#now" aria-label="Back to the main screen, temperature now"><i></i><b class="nowt">--</b></a></header><section class="panel"><h2><?= au_h($s['radio_name'] ?: 'NOAA Weather Radio') ?></h2><?= au_words($s['radio_words']) ?><audio id="radio" controls preload="none" src="<?= au_h($s['radio_link']) ?>" style="width:100%;margin:12px 0 4px"></audio><p id="rnote" role="status" style="padding-top:8px"></p><button type="button" class="btn" id="rbtn" style="background:#19f0a0;border-color:#19f0a0;color:#04122a;margin:10px 0 4px;width:100%;min-height:50px" hidden>&#9654; Tap to listen</button></section>
-<section class="panel"><h2>Not for protection of life or property</h2><p>The sound can run up to a minute behind the real broadcast. Do not count on it for watches or warnings. Keep your own <a href="https://www.weather.gov/nwr/nwr_receivers" style="color:#6ff5c0;text-decoration:underline">NOAA Weather Radio receiver</a>, which alerts you 24 hours a day.</p></section></main><?php } ?>
+<?php if ($s['radio_link'] !== '') { ?><main class="view" id="v-radio" hidden><header class="hd"><h1>NOAA Radio</h1><a href="#now" aria-label="Back to the main screen, temperature now"><i></i><b class="nowt">--</b></a></header><?= au_radio($s) ?></main><?php } ?>
 <main class="view" id="v-more" hidden><header class="hd"><h1>More</h1><a href="#now" aria-label="Back to the main screen, temperature now"><i></i><b class="nowt">--</b></a></header><a class="full" href="<?= $b ?>index.php?view=full">Go to the full site<small>Everything, laid out for a big screen</small></a>
-<nav class="panel menu" aria-label="More pages"><a href="#temp">Temperature</a><a href="#rain">Rain</a><a href="#wind">Wind</a><a href="#baro">Barometer</a><?php if ($s['snow']) { ?><a href="#snow">Snow</a><?php } ?><?php if ($s['sensors_on_front'] && au_extra()['sensors']) { ?><a href="#extra">Extra sensors</a><?php } ?><a href="#sky">Sun, moon, air</a><a href="#fronts">Fronts</a><?php if ($s['radio_link'] !== '') { ?><a href="#radio">NOAA Radio</a><?php } ?><a href="#status">Station Status</a></nav>
+<nav class="panel menu" aria-label="More pages"><a href="#temp">Temperature</a><a href="#rain">Rain</a><a href="#wind">Wind</a><a href="#baro">Barometer</a><?php if ($s['snow']) { ?><a href="#snow">Snow</a><?php } ?><?php if ($s['sensors_on_front'] && au_extra()['sensors']) { ?><a href="#extra">Extra sensors</a><?php } ?><a href="#sky">Sun, moon, air</a><a href="#fronts">Fronts</a><?php if ($s['radio_link'] !== '') { ?><a href="#radio"><span><img class="rx" src="<?= au_h($s['base']) ?>aurora/radio-icon.svg?v=<?= au_version() ?>" alt="">NOAA Radio</span></a><?php } ?><a href="#status">Station Status</a></nav>
 <nav class="panel menu" aria-label="Pages on the full site"><h2>On the full site</h2><a href="<?= $b ?>aurora/graphs.php">Graphs</a><a href="<?= $b ?>aurora/records.php">Records</a><?php foreach ($s['own_pages'] as $t => $h) { if (is_string($h) && $h !== '') { ?><a href="<?= au_h(au_src($s, $h)) ?>"><?= au_h((string)$t) ?></a><?php } } ?><?php if ($s['contact_link'] !== '') { ?><a href="<?= au_h($s['contact_link']) ?>">Contact</a><?php } ?></nav>
 <?php if ($s['tip_link'] !== '') { ?><a class="bt coffee" href="<?= au_h($s['tip_link']) ?>" target="_blank" rel="noopener">Support this station</a><?php } ?>
 <details class="panel cr"><summary>Credits and sources</summary><?= au_credits($s) ?></details>
