@@ -65,7 +65,7 @@ Hardly. We measured WeeWX for an hour by itself, and then for an hour with Auror
 | Memory | 58 MB | 109 MB | about 50 MB |
 | Written to disk in a day | 326 MB | 442 MB | 116 MB |
 
-This was a small desktop computer (Intel Core i5-8259U). Much of what WeeWX itself uses here goes to the radio receiver of this station. A Raspberry Pi is slower, so the processor numbers will be higher there; we have not measured one yet. If you run Aurora on a Pi, tell us how it does.
+This was a small desktop computer (Intel Core i5-8259U). WeeWX receives this station with a USB radio stick (rtldavis), and that work is in both columns. A Raspberry Pi is slower, so the processor numbers will be higher there; we have not measured one yet. If you run Aurora on a Pi, tell us how it does.
 
 ## Set it up, step by step
 
