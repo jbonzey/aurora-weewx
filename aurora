@@ -4,7 +4,7 @@
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
 # Version 0.4.1   27-Dec-2026
 # Revision history
-#   0.4.1  27-Dec-2026  the listing question has its own last page, and a yes puts the station on the list by itself
+#   0.4.1  27-Dec-2026  the listing question has its own last page, and a yes puts the station on the list by itself; an owner's own headline stays
 #   0.4.0  27-Dec-2026  first version
 """
   sudo aurora setup           asks the questions on a page in your web browser, then installs. Run it again to change an answer
@@ -215,10 +215,11 @@ def answers(pc, new=None):
 # ------------------------------------------------------------------ the questions. The browser page and the text window both use this list
 SAT = {'ne': 'CT DE MA MD ME NH NJ NY PA RI VA VT WV DC', 'se': 'AL FL GA NC SC TN', 'cgl': 'IL IN MI OH WI KY', 'umv': 'IA MN ND NE SD', 'smv': 'AR LA MS MO',
        'sp': 'KS OK TX', 'nr': 'ID MT WY', 'sr': 'AZ CO NM UT', 'pnw': 'OR WA', 'psw': 'CA NV', 'ak': 'AK'}
+STATES = dict(x.split(':') for x in 'Alabama:AL|Alaska:AK|Arizona:AZ|Arkansas:AR|California:CA|Colorado:CO|Connecticut:CT|Delaware:DE|Florida:FL|Georgia:GA|Hawaii:HI|Idaho:ID|Illinois:IL|Indiana:IN|Iowa:IA|Kansas:KS|Kentucky:KY|Louisiana:LA|Maine:ME|Maryland:MD|Massachusetts:MA|Michigan:MI|Minnesota:MN|Mississippi:MS|Missouri:MO|Montana:MT|Nebraska:NE|Nevada:NV|New Hampshire:NH|New Jersey:NJ|New Mexico:NM|New York:NY|North Carolina:NC|North Dakota:ND|Ohio:OH|Oklahoma:OK|Oregon:OR|Pennsylvania:PA|Rhode Island:RI|South Carolina:SC|South Dakota:SD|Tennessee:TN|Texas:TX|Utah:UT|Vermont:VT|Virginia:VA|Washington:WA|West Virginia:WV|Wisconsin:WI|Wyoming:WY'.split('|'))
 STEPS = [
     ('Your station', 'What people see at the top of your website.', [
         ('name', 'text', 'Name of your weather website', 'For example Maple Hill Weather. It is the big name at the top.', 1),
-        ('town', 'text', 'Town', 'For example Springfield', 1),
+        ('town', 'text', 'Town', 'The town your station is in. If this shows a bigger town nearby, change it.', 1),
         ('state', 'text', 'State, two letters', 'For example IL', 1),
         ('latitude', 'text', 'Latitude', 'Taken from WeeWX. Visitors only ever get a rounded place, within about a mile.', 1),
         ('longitude', 'text', 'Longitude', 'Taken from WeeWX. West is a minus number.', 1),
@@ -241,11 +242,6 @@ STEPS = [
         ('webcam_video', 'text', 'A time lapse video', 'For example webcam/timelapse.mp4. Leave blank for none.', 0, None, 'has_webcam')]),
     ('Extra sensors', 'These gave a reading in the last 7 days. Tick the ones people may see, and give each a name.', [
         ('sensors', 'sensors', 'Your extra sensors', '', 0)]),
-    ('Headline', 'The words at the top of your main page.', [
-        ('claude', 'yes', 'Want a livelier headline?', "Claude can write it from your own station's readings and the forecast, a few times a day. For example: The 4 inch soaker is over, now it turns colder\n"
-         'It needs your own Claude API key. It costs about a penny each time, usually 2 or 3 dollars a month, and some Claude plans include monthly credits that cover it. Without it, the headline is made from the National Weather Service forecast.',
-         1, ['Yes, make it lively', 'No, keep it simple']),
-        ('claude_key', 'password', 'Your Claude API key', 'It stays on this computer.', 1, None, 'claude')]),
     ('Extras', 'All of these can stay blank. A blank one is not shown.', [
         ('madis_id', 'text', 'CWOP or MADIS number', 'For example C1234. Gives a button to your data quality results.', 0),
         ('radio_link', 'text', 'NOAA Weather Radio, address of the sound', '', 0),
@@ -281,8 +277,8 @@ def suggest(pc):
         zone = read('/etc/timezone').strip()
     loc = s.get('location', '')
     loc = ', '.join(loc) if isinstance(loc, list) else loc
-    m = re.search(r'([A-Za-z .\'-]+), *([A-Z]{2})\b', loc)
-    a = {'name': loc, 'town': m.group(1).strip() if m else '', 'state': m.group(2) if m else '', 'latitude': s.get('latitude', ''), 'longitude': s.get('longitude', ''),
+    m = re.search(r"([A-Za-z .'-]+), *(%s|[A-Z]{2})\b" % '|'.join(sorted(STATES, key=len, reverse=True)), loc)
+    a = {'name': loc, 'town': m.group(1).strip() if m else '', 'state': STATES.get(m.group(2), m.group(2)) if m else '', 'latitude': s.get('latitude', ''), 'longitude': s.get('longitude', ''),
          'elevation_ft': feet, 'timezone': zone, 'address': s.get('station_url', ''), 'ftp_method': 'ftps', 'ftp_path': '/public_html', 'sensors': {}}
     f = c.get('StdReport', {}).get('FTP', {})                            # WeeWX's own uploader knows the login already
     if f.get('server') and 'replace' not in str(f.get('server')).lower():
@@ -365,7 +361,7 @@ def wrong(a):
         a['ftp_host'] = re.sub(r'^\w+://', '', a['ftp_host']).strip('/')
         if not re.match(r'[\w.-]+(:\d+)?$', a['ftp_host']):
             e['ftp_host'] = 'Only the name, for example ftp.example.com'
-    if '%(' in str(a.get('ftp_password', '')) or '%(' in str(a.get('claude_key', '')):
+    if '%(' in str(a.get('ftp_password', '')):
         e['ftp_password'] = 'WeeWX cannot keep a password with %( in it. Please choose another password at your web host.'
     if 'ftp_path' not in e:
         a['ftp_path'] = '/' + a['ftp_path'].strip('/')
@@ -560,7 +556,7 @@ def new_conf(pc, a):
               'Sensors': dict(a['sensors']),
               'Website': {'latitude': a['latitude'], 'longitude': a['longitude'], 'town': a['town'], 'place': a['town'] + ', ' + a['state'], 'timezone': a['timezone'], 'address': a['address'],
                           'project': PROJECT, 'notes': pc.notes},
-              'Headline': {'enable': 'false' if a.get('own_headline') else 'true', 'claude_key': a.get('claude_key', '') if a.get('claude') else ''}})
+              'Headline': {'enable': 'false' if own_headline(pc) else 'true'}})
     Q = c.setdefault('Engine', {}).setdefault('Services', {})
     for k, s in SERVICES:
         L = listed(Q.get(k, []))
@@ -662,6 +658,9 @@ def put_site(pc, release, a):
         t = os.path.join(pc.site, n)
         if not same(p, t):
             write(t, read(p, 'rb'))
+    ours = os.path.join(pc.made, 'aurora', 'headline.json')
+    if own_headline(pc) and os.path.exists(ours):
+        os.remove(ours)                                          # only the owner's own goes to the website
     s = settings_php(a).replace('@OWN@', pc.own)
     t = os.path.join(pc.site, 'aurora-settings.php')
     if not os.path.exists(t) or read(t) != s:
@@ -771,10 +770,17 @@ def first_files(pc, conf, say):
     say('The numbers, the graphs and %d monthly reports are made.' % n)
 
 
+def own_headline(pc):
+    """the owner makes the headline: own/aurora/headline.json is there. Then ours stays off, and no update touches theirs"""
+    return os.path.exists(os.path.join(pc.own, 'aurora', 'headline.json'))
+
+
 def first_headline(pc, a, say):
+    if own_headline(pc):
+        return
     try:
         from user import aurora_forecast as f
-        f.configure(a['latitude'], a['longitude'], a['town'], a['town'] + ', ' + a['state'], a['timezone'], '', os.path.join(pc.made, 'aurora'), pc.notes, a.get('claude_key', '') if a.get('claude') else '')
+        f.configure(a['latitude'], a['longitude'], a['town'], a['town'] + ', ' + a['state'], a['timezone'], '', os.path.join(pc.made, 'aurora'), pc.notes)
         h = f.once()
         say('Headline: ' + h if h else 'The forecast is not there yet. WeeWX tries again after its next reports.')
     except Exception as e:

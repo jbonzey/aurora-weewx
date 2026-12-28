@@ -1,38 +1,115 @@
 # Aurora for WeeWX
 
-A weather website for WeeWX stations in the United States: live readings, radar, forecast, graphs and records, with a separate version for phones.
+**A modern weather website for your own weather station. Free, easy to set up, and easy to undo.**
 
-**To update later:** `sudo aurora update` &nbsp; **To go back to the version before:** `sudo aurora undo`
+You have a weather station and [WeeWX](https://weewx.com). Aurora turns it into a website you will want to show people: live readings that change while you watch, a moving radar with weather alerts, a headline that says what is coming, graphs, records, and a version made just for phones.
+
+You answer a few questions in your web browser. Aurora does the rest.
+
+**See it live:** [auburnweatherlive.com](https://www.auburnweatherlive.com), the station it was made for.
+
+![The main page: live readings, a headline and the next five days](docs/main-page.jpg)
+
+## What your visitors get
+
+- **Live readings.** New numbers every 10 seconds or so. A tile lights up when its number changes.
+- **The forecast in plain words.** A headline and five days, from the National Weather Service, over a sky that shows the weather that is coming.
+- **Weather alerts.** Watches, warnings and advisories for your place, right at the top.
+- **Radar.** A moving map from NOAA that shows rain and snow in different colors, with the alerts drawn on it. No account and no key needed.
+- **Graphs.** The last day, month, year and two hours. Slide along any graph to read it.
+- **Records.** Every day since your station began, highs and lows, this date in other years, monthly reports, sun and moon.
+- **A real phone version.** Not a shrunken page: big numbers, big buttons, and it opens by itself on a phone.
+- **A Station page.** Shows at a glance whether everything is working, from the battery to the last upload.
+
+### The week ahead and hour by hour
+![The forecast page, with weather alerts and the week ahead](docs/forecast.jpg)
+
+### Graphs you can read with your finger
+![The graphs page](docs/graphs.jpg)
+
+### Every day your station has seen
+![The records page, a table with the high and low of every day in color](docs/records.jpg)
+
+### On a phone
+<img src="docs/phone.jpg" width="390" alt="The phone version, with the temperature in big numbers">
+
+*Most of these pictures show a sample station, so the weather in them is made up.*
+
+## Why owners like it
+
+- **It fits your station.** What you don't have is simply not shown. No webcam, no extra sensors? No empty boxes.
+- **It uses the weather history you already have.** It is only read, never changed.
+- **It is kind to your web host.** Everything goes in one login for each round, never more.
+- **Updates are one command, and so is going back.** A copy is saved first. If your website is not right afterwards, it goes back by itself.
+- **Your things stay yours.** Passwords never leave your computer, and no update touches your own files.
+- **Your WeeWX pages stay.** Aurora works next to the skin you use now.
 
 ## What you need
 
-- A computer that runs WeeWX 5 (Linux)
-- A web host with PHP 8.3 or newer, and its FTP login
+- A weather station in the **United States**, because the forecast, radar and alerts come from the National Weather Service
+- A Linux computer that runs **WeeWX 5**
+- A **web host** with PHP 8.3 or newer, and its FTP login
 
-## Install
+Aurora gets its numbers from WeeWX, so it is not tied to one brand of station.
 
-On the computer that runs WeeWX:
+## Set it up, step by step
 
-1. Open the [newest release](https://github.com/jbonzey/aurora-weewx/releases/latest) and click the file `aurora-weewx-...zip`. It lands in your Downloads folder.
-2. Open a terminal window (Ctrl+Alt+T on most computers), paste this and press Enter:
+It takes about 10 minutes. Do this on the computer that runs WeeWX.
 
-       cd ~/Downloads && Z=$(ls -t aurora-weewx-*.zip | head -1) && unzip -qo "$Z" && sudo python3 "$(unzip -Z1 "$Z" | head -1)aurora" setup
+**1. Download it.** Open the [newest release](https://github.com/jbonzey/aurora-weewx/releases/latest). Scroll down to **Assets** and click the file **aurora-weewx-...zip**. It goes to your Downloads folder.
 
-3. Open the address it shows in your web browser, and answer the questions.
+**2. Start the setup.** Open a terminal window (Ctrl+Alt+T on most computers), paste this and press Enter:
 
-WeeWX keeps running while everything is made ready, then restarts once. If the website is not right afterwards, everything goes back by itself.
+```
+cd ~/Downloads && Z=$(ls -t aurora-weewx-*.zip | head -1) && unzip -qo "$Z" && sudo python3 "$(unzip -Z1 "$Z" | head -1)aurora" setup
+```
 
-- `sudo aurora setup` changes an answer later. `sudo aurora setup --text` asks the questions in the terminal window.
-- `sudo aurora status` shows how it is doing.
+Type your password if it asks. Nothing shows while you type, and that is normal.
+
+**3. Open the address it shows** in your web browser. If the page asks for a code, it is the 6 numbers in the terminal window. Leave that window open.
+
+**4. Answer the questions.** Much is filled in already from WeeWX.
+
+![One of the setup pages](docs/setup.jpg)
+
+| Page | What it asks | Good to know |
+| --- | --- | --- |
+| Your station | Name, town, place on the map, time zone | Check the town. It can show a bigger town nearby. Visitors only ever get a rounded place, within about a mile |
+| Website FTP login | Your web address and the login from your web host | Click **Test this login**. The folder is often `/public_html`. If your login opens right in the folder of the website, it is just `/` |
+| Weather history | Nothing. It is found by itself | Most people leave the box for older reports blank |
+| Webcam | Do you have one? | No is fine. The rest fills the space |
+| Extra sensors | Which ones to show, and a name for each | For example Greenhouse or Garage |
+| Extras | CWOP number, weather radio, contact, a few words about your station | Everything can stay blank |
+| One last thing | May we show off your station? | Your choice, yes or no |
+| Look over and install | Everything on one page | Nothing has changed until you click **Install** |
+
+**5. Click Install.** WeeWX keeps running while everything is made ready, then restarts once. Sending the website the first time takes 5 to 20 minutes. When you see **Your website is ready**, it is online.
+
+No screen on that computer? It gives you an address to open on another computer at home. Or use `sudo python3 aurora setup --text` to answer in the terminal window.
+
+## Later
+
+| To do this | Type this |
+| --- | --- |
+| Change an answer | `sudo aurora setup` |
+| See how it is doing | `sudo aurora status` |
+| Get the newest version | `sudo aurora update` |
+| Go back to the version before | `sudo aurora undo` |
+
+Your Station page tells you when there is a new version. Aurora never updates by itself.
 
 ## Your things stay yours
 
 - **Weather history:** only read. Aurora keeps its own day and night numbers in a separate small database.
 - **Answers and passwords:** stay on your computer, in `/var/lib/aurora-weewx` and in `weewx.conf`.
-- **Your own files:** put them in `/var/lib/aurora-weewx/own`. They go to your website too, win over ours, and no update touches them. `aurora-own-settings.php` there holds settings the questions leave out, see `website/aurora-settings.sample.php`.
+- **Your own files:** put them in `/var/lib/aurora-weewx/own`. They go to your website too, win over ours, and no update touches them. Your own headline goes there as `aurora/headline.json`; ours then stays off. `aurora-own-settings.php` there holds settings the questions leave out, see `website/aurora-settings.sample.php`.
 - **Your web host:** one login for each round of reports, never more. After a refused password, an hour of rest.
 - **The list of stations:** only if you say yes. Your site's name, town, state and web address are then shown on auburnweatherlive.com. Change your answer with `sudo aurora setup`, and you are off it.
 - **Updates:** never by themselves. The Station page tells when there is a new release. GitHub is asked once a day, by your computer.
+
+## Questions and problems
+
+Open an [issue](https://github.com/jbonzey/aurora-weewx/issues) and say what you did and what you saw. The output of `sudo aurora status` helps. Never post your password.
 
 ## What is in here
 

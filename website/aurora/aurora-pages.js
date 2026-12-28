@@ -22,7 +22,7 @@ var clock=function(d){return tz(d,{hour:'numeric',minute:'2-digit'}).replace(' A
 var when=function(d){return (tz(d,{dateStyle:'short'})===tz(Date.now(),{dateStyle:'short'})?'':tz(d,{weekday:'short',month:'short',day:'numeric'})+', ')+clock(d);};
 function local(){var p={};new Intl.DateTimeFormat('en-US',{timeZone:TZ,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'}).formatToParts(new Date()).forEach(function(x){p[x.type]=+x.value;});return p;}
 var num=function(v,d,u){return v==null||!isFinite(v)?NO:(Math.abs(v)<.5*Math.pow(10,-d)?0:v).toFixed(d)+(u||'');},p2=function(n){return String(n).padStart(2,'0');};
-var DR=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'],dir=function(a){return a==null||!isFinite(a)?'':DR[Math.round(a/22.5)%16];};
+var DR=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'],dir=function(a){return a==null||!isFinite(a)||a<0?'':DR[Math.round(a/22.5)%16];};
 var ago=function(t){var s=Math.max(0,Math.round(Date.now()/1000-t));return s<90?s+' seconds ago':s<5400?Math.round(s/60)+' minutes ago':s<172800?Math.round(s/3600)+' hours ago':Math.round(s/86400)+' days ago';};
 function say(id,t){var e=$(id);if(e)e.textContent=t;}
 function sorry(id,t){var e=$(id);if(e)e.replaceChildren(el('p',{cls:'panel q',text:t}));}
@@ -65,7 +65,7 @@ function clear(id){var e=$(id);e.replaceChildren();return e;}
 /* ---- live strip under the menu ---- */
 function live(){get(bust(ROOT+'clientraw.txt'),'text',7000).then(function(t){var a=t?t.trim().split(/\s+/):[],box=$('live');if(a[0]!=='12345'||a.length<150||!/^!!/.test(a[a.length-1])){if(!live.ok)box.textContent='The live readings are not coming through right now. Trying again.';return;}live.ok=1;
 var p=local(),s=((p.hour*3600+p.minute*60+p.second-(+a[29]*3600+ +a[30]*60+ +a[31]))%86400+86400)%86400,late=s>150&&s<86000,w=+a[2]*1.150779,h=+a[29];
-box.replaceChildren(el('span',{cls:late?'late':''},el('i'),el('b',{text:late?'Delayed':'Live'}),' '+((h+11)%12+1)+':'+p2(+a[30])+(h<12?' am':' pm')),el('span',{},el('b',{text:num(+a[4]*1.8+32,1,D)})),el('span',{},'Wind ',el('b',{text:w<.5?'calm':dir(+a[3])+' '+w.toFixed(0)+' mph'})),el('span',{},'Rain today ',el('b',{text:num(+a[7]/25.4,2,' in')})),el('span',{},'Barometer ',el('b',{text:num(+a[6]*.02953,2)})));});}
+box.replaceChildren(el('span',{cls:late?'late':''},el('i'),el('b',{text:late?'Delayed':'Live'}),' '+((h+11)%12+1)+':'+p2(+a[30])+(h<12?' am':' pm')),el('span',{},el('b',{text:num(+a[4]*1.8+32,1,D)})),el('span',{},'Wind ',el('b',{text:w<.5?'calm':(dir(+a[3])+' '+w.toFixed(0)+' mph').trim()})),el('span',{},'Rain today ',el('b',{text:num(+a[7]/25.4,2,' in')})),el('span',{},'Barometer ',el('b',{text:num(+a[6]>800?+a[6]*.02953:null,2)})));});}
 
 /* ---- weather pictures ---- */
 function icon(t,day,px){t=(t||'').toLowerCase();var sn=/snow|flurr|blizzard/.test(t),ice=/sleet|freezing|ice|wintry/.test(t),rn=/rain|shower|drizzle|thunder|storm/.test(t),th=/thunder|t-storm/.test(t),fog=/fog|haze|smoke/.test(t),few=/mostly clear|mostly sunny|partly|sunny|clear/.test(t)&&!/partly sunny|partly cloudy/.test(t),half=/partly/.test(t);

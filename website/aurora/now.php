@@ -117,7 +117,7 @@ if(U&&q){const K={Warmest:'#ffb06b',Coldest:'#6fdcff','Most rain':'#6ff5c0'},T=[
 const h=el('h3',this.tb.usaday?'USA, '+this.tb.usaday:'USA');const t=el('div',null,'ut');for(const x of T){const d=el('div');d.style.setProperty('--k',K[x.l]||'#ffe07a');d.append(el('span',x.l),el('b',x.v),el('small',x.v!=='--'?x.p.join(', '):x.l==='Most rain'?'Not checked yet':'No report'));t.append(d);}U.replaceChildren(h,t);}
 E.replaceChildren(...this.tb.groups.filter(g=>!(U&&us.test(g[0]))).map(([n,R])=>{const s=el('section',null,'g');s.append(el('h3',n));for(const [l,v,k] of R){const d=el('div',null,k==='place'?'r pl':'r'),b=el('b',v);if(l)d.append(el('span',l));d.append(b);if(k&&k!=='place')this.lv[k]=b;s.append(d);}return s;}));this.liven();}
 liven(){const c=this.state.c,L=this.lv;if(!c||!L||this.state.age>300)return;
-const V={t:c.t.toFixed(1)+'\u00B0F',r:c.r.toFixed(0)+'%',d:c.d.toFixed(1)+'\u00B0F',p:c.p.toFixed(2)+' inHg',w:c.w<.5?'Calm':c.b+' '+c.w.toFixed(0)+' mph',g:c.g.toFixed(0)+' mph',n:c.n.toFixed(2)+' in',c:c.ch.toFixed(1)+'\u00B0F'};
+const V={t:c.t.toFixed(1)+'\u00B0F',r:c.r.toFixed(0)+'%',d:c.d.toFixed(1)+'\u00B0F',p:c.p?c.p.toFixed(2)+' inHg':'--',w:c.w<.5?'Calm':(c.b+' '+c.w.toFixed(0)+' mph').trim(),g:c.g.toFixed(0)+' mph',n:c.n.toFixed(2)+' in',c:c.ch.toFixed(1)+'\u00B0F'};
 for(const k in L){const b=L[k],v=V[k];if(v&&!v.includes('NaN')&&b.textContent!==v){b.textContent=v;b.classList.remove('lit');void b.offsetWidth;b.classList.add('lit');}}
 const N={t:c.t.toFixed(1)+'\u00B0F',r:V.r,p:V.p,w:c.w.toFixed(0)+' mph'};for(const k in N){const e=document.getElementById('aw-n-'+k);if(e)e.textContent=N[k];}for(const [i,v] of [['aw-bh',V.r],['aw-bg',V.g]]){const e=document.getElementById(i);if(e&&!v.includes('NaN'))e.textContent=v;}}
 /* the two picture boxes beside the graphs: snowman in winter when snow is on, else the sunburn forecast, and the campfire all year. null = that box has nothing behind it, so it is left out */
@@ -161,9 +161,9 @@ const o=this.state.c;if(o&&o.s===c.s){this.setState({n:2});return;}
 this.setState({c,q:o,f:!!o,k:this.state.k+1,n:9,mode:'live',h:[...this.state.h,c].slice(-40)});this.setState({age:this.age()});this.liven();
 clearTimeout(this.b);this.b=setTimeout(()=>{if(!this.dead)this.setState({f:false});},2600);}
 read(t){const a=t.trim().split(/\s+/);if(a[0]!=='12345'||a.length<150||!/^!!/.test(a[a.length-1]))return null;
-const F=i=>+a[i]*1.8+32,M=i=>+a[i]*1.150779,I=i=>+a[i]/25.4,B=i=>+a[i]*.0295300,D=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
-const c={t:F(4),d:F(72),ch:F(44),r:+a[5],p:B(6),w:M(2),g:M(140),b:D[Math.round(+a[3]/22.5)%16],n:I(7),m:I(8),y:I(9),x:I(10)*60,th:F(46),tl:F(47),rh:+a[163],rl:+a[164],ph:B(131),pl:B(132),gx:M(71),s:+a[29]*3600+ +a[30]*60+ +a[31],mo:+a[36],dy:+a[35],yr:a[141]};
-return [c.t,c.r,c.p,c.w,c.g,c.n,c.m,c.y,c.s].every(Number.isFinite)&&+a[4]>-60?c:null;}
+const F=i=>+a[i]*1.8+32,M=i=>+a[i]*1.150779,I=i=>+a[i]/25.4,B=i=>+a[i]>800?+a[i]*.0295300:NaN,D=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const c={t:F(4),d:F(72),ch:F(44),r:+a[5],p:B(6),w:M(2),g:M(140),b:+a[3]<0?'':D[Math.round(+a[3]/22.5)%16],n:I(7),m:I(8),y:I(9),x:I(10)*60,th:F(46),tl:F(47),rh:+a[163],rl:+a[164],ph:B(131),pl:B(132),gx:M(71),s:+a[29]*3600+ +a[30]*60+ +a[31],mo:+a[36],dy:+a[35],yr:a[141]};
+return [c.t,c.r,c.w,c.g,c.n,c.m,c.y,c.s].every(Number.isFinite)&&+a[4]>-60?c:null;}
 topg(c){/* after a WeeWX restart the live file only knows the gusts since then, so the table counts too, if it is from the same day */const t=this.state.rt;if(!t||t.gx==null)return c.gx;const d=new Intl.DateTimeFormat('en-US',{timeZone:ZONE,month:'numeric',day:'numeric'}).format(new Date((t.at-1)*1e3));return d===c.mo+'/'+c.dy?Math.max(t.gx,Number.isFinite(c.gx)?c.gx:0):c.gx;}
 rain3(c){const z='--',t=this.state.rt;if(!c||!t)return [z,z];const f=v=>v===null?z:Math.max(0,v).toFixed(2),d=new Date((t.at-1)*1e3),
 P=x=>new Intl.DateTimeFormat('en-US',{timeZone:ZONE,month:'numeric',day:'numeric'}).format(x),L=c.mo+'/'+c.dy;
@@ -175,13 +175,13 @@ return {nt:'❄︎ Snow, inches',nk:'#e6f7ff',fn:'linear-gradient(135deg,#194b72
 rr:(s.today===null?'No new snow reported yet today.':s.phase==='now'?'Reported in '+s.where+(s.when?', '+s.when:'')+'.':'Official, '+s.where+'.')+(R-T/10>=.25?' Rain gauge this storm '+R.toFixed(2)+' in.':'')};}
 renderVals(){const s=this.state,c=s.c,q=s.q,k={},P={t:1,r:0,p:2,w:0,g:0,n:2};
 for(const n in P){const R=v=>+v.toFixed(P[n]),d=c&&q?+(R(c[n])-R(q[n])).toFixed(P[n]):0;k['f'+n]=s.f&&d?'#5b3fc4':'#0d2350';k['a'+n]=d?(d>0?'\u25B2 ':'\u25BC ')+Math.abs(d).toFixed(P[n]):'';
-const h=s.h.map(x=>x[n]),lo=Math.min(...h),hi=Math.max(...h);k['s'+n]=h.length<2?'0,12 100,12':h.map((v,i)=>(i*100/(h.length-1)).toFixed(1)+','+(hi===lo?12:21-(v-lo)/(hi-lo)*18).toFixed(1)).join(' ');}
+const h=s.h.map(x=>x[n]),lo=Math.min(...h),hi=Math.max(...h);k['s'+n]=h.length<2||!h.every(Number.isFinite)?'0,12 100,12':h.map((v,i)=>(i*100/(h.length-1)).toFixed(1)+','+(hi===lo?12:21-(v-lo)/(hi-lo)*18).toFixed(1)).join(' ');}
 const X=(f,e)=>c?f():e,z='--',old=s.age>120,no=s.mode==='none',hh=c?Math.floor(c.s/3600):0,mm=c?Math.floor(c.s/60)%60:0,p2=v=>String(v).padStart(2,'0');
 return {...k,...this.sky(),...this.news(),fc:FC,rs:s.rs,gn:s.gn,tn:s.tn,n:s.n,off:(195*(1-Math.min(s.n,9)/9)).toFixed(1),swp:s.k?(s.k%2?'swA':'swB'):'none',lc:old||no?'#ffd23f':'#19f0a0',ls:no?'No signal':old?'Delayed':c?'Live':'Connecting',
 up:!c?(no?'Trying again':'Getting readings'):old?'Last reading '+Math.round(s.age/60)+' min ago':'Updated '+((hh+11)%12+1)+':'+p2(mm)+':'+p2(c.s%60)+(hh<12?' am':' pm'),
-lt:X(()=>c.t.toFixed(1)+'\u00B0',z),lr:X(()=>c.r.toFixed(0)+'%',z),lp:X(()=>c.p.toFixed(2),z),lw:X(()=>c.w.toFixed(0),z),lg:X(()=>c.g.toFixed(0),z),
+lt:X(()=>c.t.toFixed(1)+'\u00B0',z),lr:X(()=>c.r.toFixed(0)+'%',z),lp:X(()=>c.p?c.p.toFixed(2):z,z),lw:X(()=>c.w.toFixed(0),z),lg:X(()=>c.g.toFixed(0),z),
 rd:X(()=>c.n.toFixed(2),z),rm:X(()=>this.rain3(c)[0],z),ry:X(()=>this.rain3(c)[1],z),mn:'yesterday',yr:'storm total',
-rr:X(()=>c.x>=.0005?'Raining now, '+c.x.toFixed(2)+' in per hour':'No rain falling now',''),hl:X(()=>'High '+c.th.toFixed(1)+'\u00B0, low '+c.tl.toFixed(1)+'\u00B0',''),rl:X(()=>'High '+c.rh+'%, low '+c.rl+'%',''),pl:X(()=>'High '+c.ph.toFixed(2)+', low '+c.pl.toFixed(2),''),wd:X(()=>c.w<.5?'Calm':'From the '+c.b,''),gx:X(()=>'Top today '+this.topg(c).toFixed(0)+' mph',''),nt:'Rain, inches',nk:'#6fdcff',n1:'today',...this.snow(c)};
+rr:X(()=>c.x>=.0005?'Raining now, '+c.x.toFixed(2)+' in per hour':'No rain falling now',''),hl:X(()=>'High '+c.th.toFixed(1)+'\u00B0, low '+c.tl.toFixed(1)+'\u00B0',''),rl:X(()=>'High '+c.rh+'%, low '+c.rl+'%',''),pl:X(()=>c.ph&&c.pl?'High '+c.ph.toFixed(2)+', low '+c.pl.toFixed(2):'',''),wd:X(()=>c.w<.5?'Calm':c.b?'From the '+c.b:'',''),gx:X(()=>'Top today '+this.topg(c).toFixed(0)+' mph',''),nt:'Rain, inches',nk:'#6fdcff',n1:'today',...this.snow(c)};
 }
 }
 const comp=new Component({}),B=[];let vals=comp.renderVals();

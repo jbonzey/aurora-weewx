@@ -846,7 +846,7 @@ class RealtimeClientrawThread(threading.Thread):
         177: None,  # - record end
     }
     # default direction if no other non-None value can be found
-    DEFAULT_DIR = 0
+    DEFAULT_DIR = -1      # no direction known. The pages leave it out. 0 would be north
     # inter-cardinal to degrees lookup:
     ic_to_degrees = {'N': '0', 'NNE': '22.5', 'NE': '45', 'ENE': '67.5',
                      'E': '90', 'ESE': '112.5', 'SE': '135', 'SSE': '157.5',

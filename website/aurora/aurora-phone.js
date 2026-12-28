@@ -12,8 +12,8 @@ var $=function(i){return document.getElementById(i);},el=A.el,num=A.num,D=A.D,NO
 /* ---- live readings from the station, about every 9 seconds ---- */
 var S={c:null,q:null,n:0,busy:false,tries:0},F=function(v){return v*1.8+32;};
 function read(t){var a=t?t.trim().split(/\s+/):[];if(a[0]!=='12345'||a.length<165||!/^!!/.test(a[a.length-1])||+a[4]<-60)return null;
-var c={t:F(a[4]),r:+a[5],d:F(a[72]),p:a[6]*.02953,w:a[2]*1.150779,g:a[140]*1.150779,b:A.dir(+a[3]),n:a[7]/25.4,x:a[10]/25.4*60,c:F(a[44]),th:F(a[46]),tl:F(a[47]),s:+a[29]*3600+ +a[30]*60+ +a[31],md:+a[36]+'/'+ +a[35]};
-return ['t','r','p','w','g','n','s'].every(function(k){return isFinite(c[k]);})?c:null;}
+var c={t:F(a[4]),r:+a[5],d:F(a[72]),p:+a[6]>800?a[6]*.02953:null,w:a[2]*1.150779,g:a[140]*1.150779,b:A.dir(+a[3]),n:a[7]/25.4,x:a[10]/25.4*60,c:F(a[44]),th:F(a[46]),tl:F(a[47]),s:+a[29]*3600+ +a[30]*60+ +a[31],md:+a[36]+'/'+ +a[35]};
+return ['t','r','w','g','n','s'].every(function(k){return isFinite(c[k]);})?c:null;}
 /* wind chill and heat index the way the National Weather Service works them out; otherwise it feels like what it is */
 function feels(c){var T=c.t,R=c.r,W=c.w;if(T<=50&&W>=3)return 35.74+.6215*T-35.75*Math.pow(W,.16)+.4275*T*Math.pow(W,.16);
 if(T>=80&&R>=40)return -42.379+2.04901523*T+10.14333127*R-.22475541*T*R-.00683783*T*T-.05481717*R*R+.00122874*T*T*R+.00085282*T*R*R-.00000199*T*T*R*R;return T;}
@@ -22,9 +22,9 @@ var clk=function(s){var h=Math.floor(s/3600);return (h%12||12)+':'+A.p2(Math.flo
 function pull(){if(S.busy)return;S.busy=true;A.get(A.bust(ROOT+'clientraw.txt'),'text',7000).then(function(t){S.busy=false;var c=read(t);S.tries++;if(!c){S.n=9;tick();return;}if(S.c&&S.c.s===c.s){S.n=2;return;}S.q=S.c;S.c=c;S.n=9;show();tick();});}
 function put(id,t){var e=$(id);if(!e||e.textContent===t)return;var had=e.textContent!==NO&&S.q;e.textContent=t;if(had){e.classList.remove('lit');void e.offsetWidth;e.classList.add('lit');}}
 var BF=[1,4,8,13,19,25,32,39,47,55,64,73],BN=['Calm','Light air','Light breeze','Gentle breeze','Moderate breeze','Fresh breeze','Strong breeze','Near gale','Gale','Strong gale','Storm','Violent storm','Hurricane force'];
-var LIVE={t:function(c){return num(c.t,1,D+'F');},r:function(c){return num(c.r,0,'%');},d:function(c){return num(c.d,1,D+'F');},p:function(c){return num(c.p,2,' inHg');},c:function(c){return num(c.c,1,D+'F');},w:function(c){return c.w<.5?'Calm':c.b+' '+c.w.toFixed(0)+' mph';},g:function(c){return num(c.g,0,' mph');},n:function(c){return num(c.n,2,' in');},b:function(c){var i=0,w=Math.round(c.w);while(i<12&&w>=BF[i])i++;return i+', '+BN[i];}};
+var LIVE={t:function(c){return num(c.t,1,D+'F');},r:function(c){return num(c.r,0,'%');},d:function(c){return num(c.d,1,D+'F');},p:function(c){return num(c.p,2,' inHg');},c:function(c){return num(c.c,1,D+'F');},w:function(c){return c.w<.5?'Calm':(c.b+' '+c.w.toFixed(0)+' mph').trim();},g:function(c){return num(c.g,0,' mph');},n:function(c){return num(c.n,2,' in');},b:function(c){var i=0,w=Math.round(c.w);while(i<12&&w>=BF[i])i++;return i+', '+BN[i];}};
 function show(){var c=S.c;put('nt',num(c.t,1,D));$('nt').classList.toggle('long',num(c.t,1).length>4);$('nhl').textContent='High '+num(c.th,1,D)+', low '+num(c.tl,1,D);feel();
-rainRow();put('nw',c.w<.5?'Calm':c.b+' '+c.w.toFixed(0)+' mph');put('ng',num(c.g,0,' mph'));put('np',num(c.p,2)+arrow);put('nr',num(c.r,0,'%'));
+rainRow();put('nw',c.w<.5?'Calm':(c.b+' '+c.w.toFixed(0)+' mph').trim());put('ng',num(c.g,0,' mph'));put('np',num(c.p,2)+(c.p?arrow:''));put('nr',num(c.r,0,'%'));
 document.querySelectorAll('.nowt').forEach(function(e){e.textContent=num(c.t,1,D);});
 document.querySelectorAll('[data-live]').forEach(function(e){if(LIVE[e.dataset.live])e.textContent=LIVE[e.dataset.live](c);});}
 var sky='',arrow='',storm=null;
@@ -70,7 +70,7 @@ var SETS={temp:['Temperature','Humidity','Dew point','Wind chill','Heat index','
 function kv(l,v,k){var b=el('b',{text:v==null||v===''?NO:v});if(k)b.dataset.live=k;return el('div',{cls:'kv'},el('span',{text:l}),b);}
 /* a little graph the plugin draws; one that is not there is left out */
 function stamp(p){var i=el('img',{cls:'stn',src:A.bust(ROOT+p[0]),alt:p[1]});i.onerror=function(){var s=i.parentNode;i.remove();if(s&&!s.querySelector('img'))s.remove();};return i;}
-function nums(){return A.get(A.bust(BASE+'aurora-data.php'),'json',25000).then(function(d){if(!d||!d.ok)return;G=d;storm=d.storm||null;rainRow();var b=d.groups.filter(function(g){return g[0]==='Barometer';})[0],t=b&&b[1][1]&&b[1][1][1]||'';arrow=/ris/i.test(t)?' \u2191':/fall/i.test(t)?' \u2193':'';if(S.c)$('np').textContent=num(S.c.p,2)+arrow;if(d.phone&&d.phone.software)$('sw').textContent='WeeWX ('+d.phone.software+')';if(!$('v-numbers').hidden)table();});}
+function nums(){return A.get(A.bust(BASE+'aurora-data.php'),'json',25000).then(function(d){if(!d||!d.ok)return;G=d;storm=d.storm||null;rainRow();var b=d.groups.filter(function(g){return g[0]==='Barometer';})[0],t=b&&b[1][1]&&b[1][1][1]||'';arrow=/ris/i.test(t)?' \u2191':/fall/i.test(t)?' \u2193':'';if(S.c)$('np').textContent=num(S.c.p,2)+(S.c.p?arrow:'');if(d.phone&&d.phone.software)$('sw').textContent='WeeWX ('+d.phone.software+')';if(!$('v-numbers').hidden)table();});}
 function table(){var x=$('nums');document.querySelectorAll('#v-numbers .pick a').forEach(function(a){if(a.hash==='#'+set)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});
 if(!G){x.replaceChildren(el('p',{cls:'panel q',text:nums.done?'These numbers are not coming through right now. Trying again.':'Loading...'}));return;}
 var X=G.phone||{},out=[];SETS[set].forEach(function(n){var g=G.groups.filter(function(q){return q[0]===n;})[0];if(!g)return;var p=el('section',{cls:'panel'},el('h2',{text:/^USA/.test(n)?(G.usaday?'USA, '+G.usaday:'USA'):n})),R=g[1].map(function(r){return r[0]===''?null:[r[0],r[1],r[2]&&r[2]!=='place'?r[2]:''];});
