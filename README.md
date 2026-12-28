@@ -33,7 +33,7 @@ You answer a few questions in your web browser. Aurora does the rest.
 ### On a phone
 <img src="docs/phone.jpg" width="390" alt="The first page of the phone version: alerts, the temperature in big numbers, the headline, radar, the next five days and the buttons">
 
-*Most of these pictures show a sample station, so the weather in them is made up.*
+*This is auburnweatherlive.com on an iPhone. The headline is John's own; yours is made from the National Weather Service forecast. Most of the other pictures show a sample station, so the weather in them is made up.*
 
 ## Why owners like it
 
