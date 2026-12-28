@@ -231,10 +231,13 @@ function au_credits(array $s): string
     if (is_file(dirname(__DIR__) . '/cache/uv-forecast.txt')) { $o[] = '<b>UV forecast:</b> ' . $l('https://www.temis.nl/uvradiation/', 'TEMIS') . ', the Netherlands.'; }
     $o[] = '<b>Forecasts and alerts:</b> National Weather Service. <b>Radar and USA extremes:</b> NOAA.' . ($s['buoys'] ? ' <b>Buoys:</b> National Data Buoy Center.' : '') . ' <b>Earthquakes:</b> U.S. Geological Survey.';
     $o[] = '<b>Map:</b> &copy; ' . $l('https://www.openstreetmap.org/copyright', 'OpenStreetMap') . ' contributors, OpenMapTiles and OpenFreeMap, drawn with MapLibre.';
-    if (str_starts_with($s['radio_link'], 'https://wxradio.org/')) { $o[] = '<b>NOAA Weather Radio sound:</b> the volunteers of ' . $l('https://wxradio.org/', 'wxradio.org') . '.'; }
-    if ($s['radio_link'] !== '') { $o[] = '<b>NOAA Weather Radio page:</b> after the radio player of Ken True, first made by Chappelleweather.com. Its map: US Census Bureau, through us-atlas.'; }
+    if (str_starts_with($s['radio_link'], 'https://wxradio.org/') || ($s['radio_link'] === '' && au_has_radio($s))) { $o[] = '<b>NOAA Weather Radio sound:</b> the volunteers of ' . $l('https://wxradio.org/', 'wxradio.org') . '.'; }
+    if (au_has_radio($s)) { $o[] = '<b>NOAA Weather Radio page:</b> after the radio player of Ken True, first made by Chappelleweather.com. Its map: US Census Bureau, through us-atlas.'; }
     return '<p>' . implode('</p><p>', $o) . '</p>';
 }
+
+// is there a weather radio page? With a station of our own (named by the owner, or found within 75 miles), or with the list of all stations to pick from
+function au_has_radio(array $s): bool { return $s['radio_link'] !== '' || ($s['radio_auto'] && is_file(__DIR__ . '/radio-stations.json')); }
 
 function au_bottom(array $s): string
 {

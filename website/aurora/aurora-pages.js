@@ -347,14 +347,14 @@ if(!g){$('contact').replaceChildren(el('p',{text:m||'Thank you. Your message was
 clear('contact').append(F);}}
 
 /* ---- NOAA Radio: starts when its page opens, stops when the visitor leaves. Browsers may refuse to start sound by themselves; then the button says so. ---- */
-function radioPlayer(link,shown){var a=$('radio'),note=$('rnote'),btn=$('rbtn');if(!a)return;var URL_=a.getAttribute('src'),inside=false,want=false,resume=false,run=0,slow;
+function radioPlayer(link,shown){var a=$('radio'),note=$('rnote'),btn=$('rbtn');if(!a)return;var URL_=a.getAttribute('src')||'',inside=false,want=false,resume=false,run=0,slow;
 function tell(t,b){note.textContent=t;btn.textContent=b?'\u25B6 Listen':'\u25A0 Stop';a.dispatchEvent(new CustomEvent('radio',{detail:t==='Playing live.'?'on':'off'}));}
 /* another station: the sound goes over to it. Called from a tap, so phones play it too */
 a.tune=function(u){run++;want=false;clearTimeout(slow);a.pause();URL_=u;a.src=u;start();};
-function start(){var me=++run;want=true;tell('Starting the radio...',false);clearTimeout(slow);slow=setTimeout(function(){if(me===run&&want&&a.paused===false&&a.readyState<3)tell('Still connecting to the radio...',false);},9000);
+function start(){if(!URL_)return;var me=++run;want=true;tell('Starting the radio...',false);clearTimeout(slow);slow=setTimeout(function(){if(me===run&&want&&a.paused===false&&a.readyState<3)tell('Still connecting to the radio...',false);},9000);
 var p=a.play();if(p&&p.catch)p.catch(function(e){if(me!==run||e.name==='AbortError')return;want=false;clearTimeout(slow);tell(e.name==='NotAllowedError'?'Tap Listen to hear it.':'The radio is not coming through right now. Tap Listen to try again, or pick another station.',true);});}
 /* loading the address again drops the connection, so nothing keeps playing and the next start is live */
-function stop(){run++;want=false;clearTimeout(slow);a.pause();a.src=URL_;a.load();tell('The radio is off.',true);}
+function stop(){if(!URL_)return;run++;want=false;clearTimeout(slow);a.pause();a.src=URL_;a.load();tell('The radio is off.',true);}
 function sync(){var s=shown();if(s&&!inside){inside=true;if(!document.hidden)start();else resume=true;}else if(!s&&inside){inside=false;resume=false;stop();}}
 a.addEventListener('playing',function(){if(!inside||document.hidden){stop();return;}want=true;clearTimeout(slow);tell('Playing live.',false);});
 a.addEventListener('pause',function(){if(want&&inside&&!document.hidden&&a.paused){want=false;run++;tell('Paused.',true);}});

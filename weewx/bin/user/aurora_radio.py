@@ -10,7 +10,7 @@ Once a week, and right after an install or an update, three things are looked up
     wxradio.org       which stations are playing right now. The streams are run by volunteers, so they come and go
     weather.gov       where each transmitter stands, and which counties it is meant for
     api.weather.gov   the county of this weather station
-A station meant for this county goes first, then the closest one. Farther than 75 miles is never used: then there is no radio on the website.
+A station meant for this county goes first, then the closest one. Farther than 75 miles is never picked: then nothing plays by itself, and visitors pick a station from the list.
 The answer is kept in radio.json in Aurora's notes folder and goes along in aurora-extra.json. Without an answer the last one stays.
 Every station that is playing goes in aurora/radio-stations.json on the website, for visitors who want to hear another place.
 

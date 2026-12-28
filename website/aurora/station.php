@@ -16,7 +16,7 @@ au_page('station', 'Station', 'How the weather station in ' . au_settings()['pla
     $tabs = ['health' => 'Station Status'];
     if ($s['airports']) { $tabs['airports'] = 'METAR Data'; }
     if ($s['buoys']) { $tabs['buoys'] = 'Ocean Buoys'; }
-    if ($s['radio_link'] !== '') { $tabs['radio'] = 'NOAA Radio'; }
+    if (au_has_radio($s)) { $tabs['radio'] = 'NOAA Radio'; }
     $tabs += ['earthquakes' => 'Earthquakes', 'about' => 'About'];
     if ($s['contact_form'] !== '') { $tabs['contact'] = 'Contact'; }
     ?>
