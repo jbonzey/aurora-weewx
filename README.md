@@ -94,7 +94,7 @@ Type your password if it asks. Nothing shows while you type, and that is normal.
 | Weather history | Nothing. It is found by itself | Most people leave the box for older reports blank |
 | Webcam | Do you have one? | No is fine. The rest fills the space |
 | Extra sensors | Which ones to show, and a name for each | For example Greenhouse or Garage |
-| Extras | CWOP number, weather radio, contact, a few words about your station | Everything can stay blank |
+| Extras | CWOP number, contact, a few words about your station | Everything can stay blank |
 | One last thing | May we show off your station? | Your choice, yes or no |
 | Look over and install | Everything on one page | Nothing has changed until you click **Install** |
 
@@ -121,6 +121,7 @@ Your Station page tells you when there is a new version. Aurora never updates by
 - **Your web host:** one login for each round of reports, never more. After a refused password, an hour of rest.
 - **The list of stations:** only if you say yes. Your site's name, town, state and web address are then shown on auburnweatherlive.com. Change your answer with `sudo aurora setup`, and you are off it.
 - **Updates:** never by themselves. The Station page tells when there is a new release. GitHub is asked once a day, by your computer.
+- **NOAA Weather Radio:** found by itself. Once a day your computer looks for the closest station playing on wxradio.org, up to 75 miles away. Want another one, or none? See `radio_link` and `radio_auto` in `website/aurora-settings.sample.php`.
 
 ## Questions and problems
 

@@ -2,8 +2,9 @@
 # aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.4.2   27-Dec-2026
+# Version 0.4.3   28-Dec-2026
 # Revision history
+#   0.4.3  28-Dec-2026  no more questions about the weather radio: the closest one is found by itself (aurora_radio.py)
 #   0.4.2  27-Dec-2026  numbers that are missing right after a restart get a second look before it gives up
 #   0.4.1  27-Dec-2026  the listing question has its own last page, and a yes puts the station on the list by itself; an owner's own headline stays
 #   0.4.0  27-Dec-2026  first version
@@ -245,8 +246,6 @@ STEPS = [
         ('sensors', 'sensors', 'Your extra sensors', '', 0)]),
     ('Extras', 'All of these can stay blank. A blank one is not shown.', [
         ('madis_id', 'text', 'CWOP or MADIS number', 'For example C1234. Gives a button to your data quality results.', 0),
-        ('radio_link', 'text', 'NOAA Weather Radio, address of the sound', '', 0),
-        ('radio_name', 'text', 'Name of that radio', 'For example NOAA Weather Radio, Springfield', 0),
         ('contact_link', 'text', 'Contact page or email', 'For example mailto:me@example.com. Everybody can see it.', 0),
         ('tip_link', 'text', 'Page for a tip', '', 0),
         ('about', 'area', 'A few words about your station', '', 0)]),
@@ -368,7 +367,7 @@ def wrong(a):
         a['ftp_path'] = '/' + a['ftp_path'].strip('/')
         if '..' in a['ftp_path']:
             e['ftp_path'] = 'Please give the folder without ..'
-    for k in ('radio_link', 'tip_link', 'contact_link'):
+    for k in ('tip_link', 'contact_link'):
         if a.get(k) and not re.match(r'(https?://|mailto:)\S+$', a[k]):
             e[k] = 'It must begin with https://' + (' or mailto:' if k == 'contact_link' else '')
     for k in ('webcam', 'webcam_video'):
@@ -619,7 +618,8 @@ def settings_php(a):
          'airports': {a['airport']: a.get('airport_name') or a['town']} if a.get('airport') else {},
          'satellite': next((k for k, v in SAT.items() if a['state'] in v.split()), ''), 'webcam': a['webcam'] if a.get('has_webcam') else '',
          'webcam_video': a['webcam_video'] if a.get('has_webcam') else ''}
-    s.update({k: a[k] for k in ('madis_id', 'radio_link', 'radio_name', 'contact_link', 'tip_link', 'about')})
+    s.update({k: a[k] for k in ('madis_id', 'contact_link', 'tip_link', 'about')})
+    s.update({k: a[k] for k in ('radio_link', 'radio_name') if a.get('radio_link') and a.get(k)})      # one that was typed in before 0.4.3 stays
     if a.get('banner_photo'):
         s.update(banner_photo=a['banner_photo'], banner_photo_words=a.get('banner_photo_words', ''))
     return ("<?php\n// The settings of this website, made by the setup. Do not change this file: run  sudo aurora setup  again.\n"

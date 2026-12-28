@@ -52,7 +52,8 @@ return [
     'max_gust'     => 120,                   // gusts over this many mph are treated as a mistake
     'tip_link'     => '',                    // a tip jar page. Blank = not shown
     'contact_link' => '',                    // a contact page or 'mailto:...'. Blank = not shown
-    'radio_link'   => '',                    // the sound address of a NOAA Weather Radio stream. Blank = not shown
+    'radio_auto'   => true,                  // the closest NOAA Weather Radio station playing on wxradio.org is found by itself. false = no radio, unless you name one below
+    'radio_link'   => '',                    // the sound address of a radio of your own choice. It wins over the one that is found
     'radio_words'  => '',                    // a line about that radio. Blank = none
     'radio_name'   => '',                    // for example 'NOAA Weather Radio, Springfield'
 ];

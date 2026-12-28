@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.1   27-Dec-2026
+// Version 0.4.3   28-Dec-2026
 // Revision history
+//   0.4.3  28-Dec-2026  the closest NOAA Weather Radio station is filled in by itself
 //   0.4.1  27-Dec-2026  the owner's own pages can have a button in the menu
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
 //   0.3.0  27-Dec-2026  first version for any place
@@ -21,7 +22,7 @@ const AU_DEFAULTS = [
     'webcam' => '', 'webcam_video' => '', 'webcam_words' => '',
     'airports' => [], 'buoys' => [], 'buoy_map' => [], 'madis_id' => '', 'sensor_names' => [], 'sensor_title' => 'Extra sensors', 'sensors_on_front' => true,
     'about' => '', 'thanks' => '', 'contact_form' => '', 'radio_words' => '',
-    'tip_link' => '', 'contact_link' => '', 'radio_link' => '', 'radio_name' => '', 'own_pages' => [], 'base' => '',
+    'tip_link' => '', 'contact_link' => '', 'radio_link' => '', 'radio_name' => '', 'radio_auto' => true, 'own_pages' => [], 'base' => '',
 ];
 
 function au_h(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
@@ -86,6 +87,14 @@ function au_settings(bool $quiet = false): ?array
     foreach (['own_pages', 'airports', 'buoys', 'buoy_map', 'sensor_names', 'other_places'] as $k) { if (!is_array($s[$k])) { $s[$k] = []; } }
     if (!$s['airports'] && $s['airport'] !== '') { $s['airports'] = [$s['airport'] => $s['town'] . ', ' . $s['state']]; }
     if ($s['contact_form'] !== '' && $s['contact_link'] === '') { $s['contact_link'] = $s['base'] . 'aurora/station.php#t-contact'; }
+    if ($s['radio_link'] === '' && $s['radio_auto'] && ($r = au_extra()['radio'])) {      // the owner's own radio always wins
+        $s['radio_link'] = $r['link'];
+        if ($s['radio_name'] === '') { $s['radio_name'] = 'NOAA Weather Radio, ' . $r['name']; }
+        if ($s['radio_words'] === '') {
+            $s['radio_words'] = $r['call'] . ($r['freq'] !== '' ? ', ' . $r['freq'] . ' MHz' : '') . ', about ' . $r['miles'] . ' miles away.' . ($r['local'] ? '' : ' May not include warnings for your area.')
+                . "\n\nThe sound comes from a volunteer on [wxradio.org](https://wxradio.org/).";
+        }
+    }
     return $S = $s;
 }
 
@@ -106,7 +115,11 @@ function au_extra(): array
         'latest' => is_string($j['aurora_latest'] ?? null) && preg_match('/^\d+(\.\d+){1,3}$/', $j['aurora_latest']) ? $j['aurora_latest'] : null,      // the newest release of Aurora, looked up once a day by the WeeWX computer
         'news' => array_values(array_filter(is_array($j['aurora_news'] ?? null) ? $j['aurora_news'] : [], 'is_string')),               // what is new in it, plain lines
         'station' => is_string($j['station'] ?? null) ? $j['station'] : null, 'driver' => is_string($j['driver'] ?? null) ? $j['driver'] : null,
-        'sensors' => []];
+        'radio' => null, 'sensors' => []];
+    $r = $j['radio'] ?? null;                                               // looked up once a day, so it stays when the numbers are old
+    if (is_array($r) && is_string($r['link'] ?? null) && preg_match('#^https://wxradio\.org/[\w./%-]+$#D', $r['link']) && is_string($r['name'] ?? null) && $r['name'] !== '' && is_string($r['call'] ?? null) && is_numeric($r['miles'] ?? null)) {
+        $x['radio'] = ['link' => $r['link'], 'name' => $r['name'], 'call' => $r['call'], 'freq' => is_numeric($r['freq'] ?? null) ? (string)$r['freq'] : '', 'miles' => (int)$r['miles'], 'local' => ($r['local'] ?? false) === true];
+    }
     foreach (is_array($j['sensors'] ?? null) ? $j['sensors'] : [] as $s) {
         if (!is_array($s) || !is_string($s['name'] ?? null) || $s['name'] === '') { continue; }
         $x['sensors'][] = [$s['name'], $n($s['value'] ?? null), max(0, min(3, (int)($s['digits'] ?? 1))), is_string($s['unit'] ?? null) ? $s['unit'] : '', $n($s['received'] ?? null)];
