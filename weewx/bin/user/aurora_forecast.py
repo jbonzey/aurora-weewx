@@ -1,8 +1,9 @@
 # aurora_forecast.py - the forecast words, the five days and the alerts at the top of the main page, for any place in the USA.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.4.0   27-Dec-2026
+# Version 0.4.1   27-Dec-2026
 # Revision history
+#   0.4.1  27-Dec-2026  the plain headline never jumps over a day
 #   0.4.0  27-Dec-2026  first version for any place. Made from the headline writer of auburnweatherlive.com
 """
 Started by aurora_extra.py after the reports of WeeWX, on its own thread, so a slow answer never holds up the weather station.
@@ -339,8 +340,7 @@ def plain(periods, cs, o=None):
     if not o or o['phase'] == 'dry' or (o['phase'] == 'ended' and (o['storm'] < 0.5 or now().timestamp() - o['last'] > 6 * 3600)):
         return head, syn
     ps = [p for p in periods if datetime.fromisoformat(p['endTime']) > now()][:8]
-    sun = next((q for q in ps[1:] if q['isDaytime'] and kind(q) in ('sun', 'part')), None)
-    day = holiday(datetime.fromisoformat(sun['startTime']).date()) or datetime.fromisoformat(sun['startTime']).strftime('%A') if sun else ''
+    nxt = next_days([q for q in ps[1:] if q['isDaytime']])
     amt, k = say(o['storm']).replace('over', 'more than'), kind(ps[0])
     if o['phase'] == 'wet':
         what = 'Snow' if k == 'snow' and o['temp'] <= 36 else 'Rain and snow' if k in ('mix', 'ice') and o['temp'] <= 38 else 'Rain'
@@ -349,7 +349,23 @@ def plain(periods, cs, o=None):
         return '%s right now' % what, syn
     if ps[0]['temperature'] < o['high'] - 14:
         return 'The rain is over, %s in all, and the cold is moving in' % amt, syn
-    return 'The rain is over, %s in all%s' % (amt, ', with sunshine ' + day if day else ''), syn
+    return 'The rain is over, %s in all%s' % (amt, nxt), syn
+
+
+def next_days(days, after=''):
+    """the end of a plain headline: when the sun is back. It never jumps over a day: ', clouds Tuesday, then sunshine Wednesday'"""
+    dry = next((n for n, q in enumerate(days) if kind(q) in ('sun', 'part')), None)
+    if dry == 0:
+        return ', then sunshine ' + when(days[0])
+    if not days:
+        return ''
+    q, k = days[0], kind(days[0])
+    if k in WET:
+        what = {'ice': 'ice', 'snow': 'snow', 'storm': 'thunderstorms', 'mix': 'rain and snow'}.get(k, 'rain')
+        what = ('more ' if k == after else '') + what if facts(q)['pop'] >= 55 else 'a chance of ' + ('more ' if k == after else '') + what
+    else:
+        what = 'fog' if k == 'fog' else 'clouds'
+    return ', %s %s, then sunshine %s' % (what, when(q), when(days[1])) if dry == 1 else ', then %s %s' % (what, when(q))
 
 
 def plain_forecast(periods, cs):
@@ -371,8 +387,8 @@ def plain_forecast(periods, cs):
 
     i, p = max(enumerate(ps), key=lambda x: score(*x))
     f, k, w = facts(p), kind(p), when(p)
-    dry = next((q for q in ps[i + 1:] if q['isDaytime'] and kind(q) in ('sun', 'part')), None)
-    back = when(dry) if dry else ''
+    days = [q for q in ps[i + 1:] if q['isDaytime']]
+    before = [q for q in ps[1:i] if q['isDaytime'] and evening(q) < evening(p)]          # whole days between now and then
     if score(i, p) >= 20:
         heavy = 'heavy' in p['shortForecast'].lower()
         what = {'ice': 'ice', 'snow': 'heavy snow' if heavy else 'snow', 'storm': 'thunderstorms', 'mix': 'rain and snow', 'rain': 'heavy rain' if heavy else 'rain'}.get(k)
@@ -383,8 +399,12 @@ def plain_forecast(periods, cs):
             head = ['%s %s' % (cap(what), w), 'Get ready for %s %s' % (what, w), '%s on the way %s' % (cap(what), w)][pick]
         else:
             head = ['A chance of %s %s' % (what, w), 'Some %s possible %s' % (what, w), 'Could see %s %s' % (what, w)][pick]
-        if back and k in WET:
-            head += [', then sunshine %s', ', but the sun returns %s', '. Sunshine is back %s'][pick] % back
+        if before:                                                # say first what comes before it
+            span = [q for q in ps[1:i] if evening(q) < evening(p)]                       # with their nights
+            word = 'Dry' if not any(kind(q) in WET for q in span) else 'Rain' if all(kind(q) == 'rain' for q in before) else 'Unsettled'
+            head = '%s %s%s, then %s%s %s' % (word, 'through ' if len(before) > 1 else '', when(before[-1]), '' if likely else 'a chance of ', what, w)
+        elif k in WET:
+            head += next_days(days, k)
     else:
         q = ps[0]
         look = {'sun': 'Sunny', 'clear': 'Clear', 'part': 'Sun and clouds', 'partnight': 'Partly cloudy', 'cloud': 'Cloudy', 'fog': 'Foggy'}.get(kind(q), cap(tidy(q['shortForecast'])))

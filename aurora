@@ -742,7 +742,7 @@ def fill_history(pc, conf, say):
             raise Problem('The day/night database could not be made (%s: %s). Your history was not touched.' % (type(e).__name__, str(e)[:160]))
     os.chown(work, pc.uid, pc.gid)
     os.replace(work, final)
-    say('Read %s records of your weather history.' % format(n, ','))
+    say('Read %s readings from your own WeeWX history. Nothing was downloaded.' % format(n, ','))
 
 
 def first_files(pc, conf, say):
@@ -830,7 +830,7 @@ def wait_for_site(pc, a, version, since, say, minutes=None):
                 return bad
         if time.time() - told > 45:
             told = time.time()
-            say('Waiting for the next upload by WeeWX. It goes by itself after the reports. (%s)' % time.strftime('%-I:%M %p'), True)
+            say('Waiting for WeeWX\'s next upload. It comes by itself, every few minutes. (%s)' % time.strftime('%-I:%M %p'), True)
     return bad
 
 
