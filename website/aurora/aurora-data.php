@@ -2,8 +2,9 @@
 // aurora-data.php - hands the station's numbers to the pages as JSON.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.0   27-Dec-2026
+// Version 0.4.2   27-Dec-2026
 // Revision history
+//   0.4.2  27-Dec-2026  a temperature that is missing makes only itself "--", not all the tables
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
 //   0.3.0  27-Dec-2026  first version for any place
 // Plain address: the front page's tables.  ?p=records, ?p=station, ?p=buoys and ?p=almanac: the numbers for the other pages.
@@ -490,7 +491,7 @@ function aw_send(): void
     $AWsent = true;
     while (ob_get_level() > 0) { ob_end_clean(); }
     $out = ['ok' => false];
-    $have = aw_n('temperature') !== null && aw_n('date_year') !== null;
+    $have = aw_n('date_year') !== null && aw_n('time_hour') !== null;         // the tags are there. A silent sensor only makes its own number "--"
     if ($AWpage !== '' && ($have || $AWpage !== 'records')) {
         try { $out = aw_page($AWpage); } catch (\Throwable $e) { $out = ['ok' => false, 'why' => 'line ' . $e->getLine()]; }
         $out['files_failed'] = $AWfail;
