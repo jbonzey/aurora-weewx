@@ -1,8 +1,9 @@
 # aurora_extra.py - the few numbers the website needs that aurora_search.py does not have, in aurora-extra.json.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.6.0   28-Dec-2026
+# Version 0.6.1   28-Dec-2026
 # Revision history
+#   0.6.1  28-Dec-2026  since when a sensor is silent, for the Station page
 #   0.6.0  28-Dec-2026  snowfall (aurora_snow.py); the main readings that have been silent for 7 days, so the website can leave them out
 #   0.5.0  28-Dec-2026  NOAA's normals (aurora_normals.py), and whether today's high, low, gust and rain can be believed, for the record alerts; the newest version of WeeWX and of the RTLDavis driver, and another try an hour after a look without an answer
 #   0.4.5  28-Dec-2026  every weather radio station that is playing goes along, for the pull-down and the map
@@ -23,6 +24,7 @@
     air        the closest official air quality readings, from AirNow, looked up every half hour
     sure       today's high, low, top gust and rain, each only when other readings of today agree with it. The record alerts need that
     silent     main readings (barometer, humidity, wind, gust, rain) without a value for 7 days. The website leaves those out until one comes in
+    silent_since    when each of those had its last value; one that never had any is not in it
     radio      the closest NOAA Weather Radio station playing on wxradio.org, looked up once a week. All the others go in aurora/radio-stations.json
 
 It only reads the weather database. It never writes to it. After the reports it also starts the headline maker, aurora_forecast.py.
@@ -46,7 +48,7 @@ from weeutil.weeutil import archiveDaySpan, startOfDay, to_bool, to_float
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.6.0'
+VERSION = '0.6.1'
 FILE_NAME = 'aurora-extra.json'
 FRESH = 1800                                  # a reading older than this many seconds is not sent
 LOOK_BACK = 90 * 86400                        # no storm is looked for further back than this
@@ -166,6 +168,20 @@ def silent(db, now, have, begun):
         row = db.getSql('SELECT SUM(`interval`) FROM %s WHERE dateTime > ? AND dateTime <= ?' % db.table_name, (max(last, begun), now))
         if row and row[0] and row[0] >= QUIET:
             out.append(key)
+    return out
+
+
+def last_seen(db, keys):
+    """{'baro': 1798300000}: when each of these had its last value, however long ago. One that never had any is not in it. Asked in the small table with one
+    line a day, because looking for something that is not there takes long in many years of records"""
+    out = {}
+    for key in keys:
+        try:
+            row = db.getSql('SELECT MAX(maxtime) FROM %s_day_%s WHERE count > 0' % (db.table_name, MAIN[key]))
+        except Exception:                     # no such table
+            row = None
+        if row and row[0]:
+            out[key] = int(row[0])
     return out
 
 
@@ -370,6 +386,8 @@ class AuroraGenerator(weewx.reportengine.ReportGenerator):
             with open(os.path.join(site['notes'], 'begun')) as f:              # when Aurora was first put in, written by the setup
                 begun = float(f.read())
             out['silent'] = silent(db, now, columns(db), begun)
+            if out['silent']:
+                out['silent_since'] = last_seen(db, out['silent'])
         except (OSError, KeyError, ValueError):                                # not known: nothing is left out
             pass
         except Exception as e:

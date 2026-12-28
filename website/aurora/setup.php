@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.6.0   28-Dec-2026
+// Version 0.6.1   28-Dec-2026
 // Revision history
+//   0.6.1  28-Dec-2026  since when a sensor is silent
 //   0.6.0  28-Dec-2026  snowfall for every station (aurora-snow.php); readings that have been silent for 7 days are left out
 //   0.5.0  28-Dec-2026  the "More" menu; the check that today's highs and lows can be believed, for the record alerts; NOAA's normals in the credits; Aurora's own maker is named
 //   0.4.5  28-Dec-2026  NOAA Weather Radio with every station that is playing (radio-part.php)
@@ -124,6 +125,7 @@ function au_extra(): array
         'news' => array_values(array_filter(is_array($j['aurora_news'] ?? null) ? $j['aurora_news'] : [], 'is_string')),               // what is new in it, plain lines
         'station' => is_string($j['station'] ?? null) ? $j['station'] : null, 'driver' => is_string($j['driver'] ?? null) ? $j['driver'] : null,
         'silent' => array_values(array_intersect(['baro', 'hum', 'wind', 'gust', 'rain'], is_array($j['silent'] ?? null) ? $j['silent'] : [])),        // no value for 7 days: left out everywhere until one comes in
+        'since' => array_map('intval', array_filter(is_array($j['silent_since'] ?? null) ? $j['silent_since'] : [], fn(mixed $v): bool => is_numeric($v) && $v > 0)),        // when each of those last had one
         'radio' => null, 'air' => null, 'sure' => null, 'sensors' => []];
     $q = $j['sure'] ?? null;                                                // today's highs and lows that other readings agree with
     if ($on && is_array($q) && is_string($q['day'] ?? null)) { $x['sure'] = ['day' => $q['day']] + array_map($n, array_intersect_key($q, ['hi' => 0, 'lo' => 0, 'gust' => 0, 'rain' => 0])); }

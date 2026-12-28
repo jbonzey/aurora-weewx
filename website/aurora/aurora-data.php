@@ -2,8 +2,9 @@
 // aurora-data.php - hands the station's numbers to the pages as JSON.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.6.0   28-Dec-2026
+// Version 0.6.1   28-Dec-2026
 // Revision history
+//   0.6.1  28-Dec-2026  heating since July 1; the newest version is never older than the one that runs; which sensors are left out, and for how long
 //   0.6.0  28-Dec-2026  snowfall for every station, from aurora-snow.php; readings that have been silent for 7 days are left out; each USA extreme has its own day, and days are in words
 //   0.5.0  28-Dec-2026  NOAA's normal high and low for everybody, averages and records after the 10-year rule, older reports count for the records, and the record alerts (aurora-history.php)
 //   0.4.4  28-Dec-2026  air quality from the WeeWX computer, for any place, with its own picture box
@@ -240,7 +241,7 @@ function aw_groups(): array
             ['Yesterday low', aw_v('minchillyest', 1, $deg)], ['Record low', aw_rec('recordlowchill', 'recordlowchill', 1, $deg)]]],
         ['Heat index', [['Now', aw_v('heati', 1, $deg . 'F')], ['High today', aw_join(aw_v('maxheat', 1, $deg), aw_time('maxheatt'))],
             ['Yesterday high', aw_v('maxheatyest', 1, $deg)], ['Record high', aw_rec('recordhighheatindex', 'recordhighheatindex', 1, $deg)]]],
-        ['Degree days', [['Heating today', aw_v('hddday', 1)], ['Heating, ' . $M3, aw_v('hddmonth', 1)], ['Heating, ' . $yr, aw_v('hddyear', 1)],
+        ['Degree days', [['Heating today', aw_v('hddday', 1)], ['Heating, ' . $M3, aw_v('hddmonth', 1)], aw_heating(),
             ['Cooling today', aw_v('cddday', 1)], ['Cooling, ' . $M3, aw_v('cddmonth', 1)], ['Cooling, ' . $yr, aw_v('cddyear', 1)]]],
         ['Air', [['Air quality', $aqi], ['Air density', aw_v('airdensity', 3, ' kg/m³')], ['Cloud level', aw_f(aw_n('cloudheightmeters') === null ? null : round(aw_n('cloudheightmeters') * 0.328084) * 10, 0, ' ft ASL')], ['Fire danger', $cbi]]],
         ['Sun', array_merge([['Sunrise', aw_time('sunrise')], ['Solar noon', aw_time('solarnoon')], ['Sunset', aw_time('sunset')],
@@ -620,13 +621,27 @@ function aw_station(): array
     $rx = $x['reception'] ?? aw_n('currentRxCheck');
     $bat = ['24hr' => aw_n('isslow24h'), 'Week' => aw_n('isslowweek'), 'Month' => aw_n('isslowmonth'), '6 Months' => aw_n('isslow6m')];
     $iss = $x['battery'] ?? aw_t('vpissstatus'); $davis = aw_t('vpissstatus') !== null || $has($bat);
+    // the newest release is looked up once a day, so right after an update it can be an older one than what runs here
+    foreach ($ver as $i => $v) { if ($v[2] !== null && version_compare($v[2], $v[1], '<')) { $ver[$i][2] = $v[1]; } }
     return ['ok' => true, 'asof' => date('D, d-M-Y g:ia'), 'files' => $files, 'top' => array_values(array_filter($top, fn(array $r): bool => $r[1] !== null)),
         'versions' => array_values(array_map(fn(array $v): array => [$v[0], $v[1], $v[2], $v[2] !== null && version_compare(preg_replace('/(\.0)+$/', '', $v[2]), preg_replace('/(\.0)+$/', '', $v[1]), '>')], $ver)),
         'iss' => $iss === null ? null : strtoupper($iss), 'isslabel' => $davis ? 'ISS Battery Status' : ($iss !== null ? 'Sensor battery' : null), 'rx' => $rx,
         'low' => $has($low) || $rx !== null ? $low : null,
         'events' => array_values(array_filter([['Lost Transmitter Events', $n4('stall')], ['Receiver Re-sync Events', $n4('resync')], ['ISS Battery Low Condition', $bat]], fn(array $e): bool => $has($e[1]))),
         'qc' => array_values(array_filter([['Wind Spikes (QCJump)', $n4('windqc')], ['Temperature & Other Spikes (QCJump)', $n4('qcother')], ['Out of Limits (StdQC)', $n4('stdqc')]], fn(array $e): bool => $has($e[1]))),
-        'snow' => as_state($SITE), 'sensors' => aw_sensors(), 'news' => array_slice(au_extra()['news'], 0, 8)];
+        'snow' => as_state($SITE), 'silent' => aw_silent(), 'sensors' => aw_sensors(), 'news' => array_slice(au_extra()['news'], 0, 8)];
+}
+
+// the main readings that are left out because nothing came in for 7 days. Only those that did work once: a station without a barometer has no use for a reminder
+function aw_silent(): array
+{
+    $x = au_extra(); $out = [];
+    foreach ($x['silent'] as $k) {
+        if (!isset($x['since'][$k]) || ($k === 'gust' && in_array('wind', $x['silent'], true))) { continue; }
+        $d = max(7, (int)floor((time() - $x['since'][$k]) / 86400));
+        $out[] = [['baro' => 'Barometer', 'hum' => 'Humidity', 'wind' => 'Wind', 'gust' => 'Wind gust', 'rain' => 'Rain'][$k], ['wait', "No readings for $d days, so it is not shown"]];
+    }
+    return $out;
 }
 
 // the extra sensors for the Station page: [name, % received in the last 24 hours, the reading]. Else the plugin's four, with their names from the settings
@@ -748,6 +763,24 @@ function aw_order(array $a): array
 
 // every day in the station's monthly reports (NOAA/NOAA-YYYY-MM.txt), for the daily, monthly and seasonal reports.
 // Kept in aurora-almanac.json and read again only when one of the reports has changed.
+// heating degree days since July 1: the months that are over, from the station's own monthly reports, and this month so far.
+// A station that began later says since which month
+function aw_heating(): array
+{
+    global $AWroot;
+    $y = (int)date('Y') - ((int)date('n') < 7 ? 1 : 0); $sum = aw_n('hddmonth'); $since = 'July 1'; $gap = false; $any = false;
+    for ($t = mktime(12, 0, 0, 7, 1, $y); date('Y-m', $t) < date('Y-m'); $t = strtotime('+1 month', $t)) {
+        $v = null; $f = $AWroot . '/NOAA/NOAA-' . date('Y-m', $t) . '.txt';
+        foreach (is_file($f) ? explode("\n", (string)file_get_contents($f)) : [] as $l) {     // the line for the whole month, as in aw_almanac()
+            $a = preg_split('/\s+/', trim($l));
+            if (count($a) >= 11 && preg_match('/^-?\d+\.\d$/', $a[0]) && preg_match('/^\d\d$/', $a[2]) && preg_match('/^\d\d$/', $a[4]) && is_numeric($a[5])) { $v = (float)$a[5]; }
+        }
+        if ($v === null) { $gap = $gap || $any; if (!$any) { $since = date('F', strtotime('+1 month', $t)); } continue; }
+        $any = true; $sum = $sum === null ? null : $sum + $v;
+    }
+    return ['Heating since ' . $since, $gap ? null : aw_f($sum, 1)];                    // a month missing in between: no total is better than a wrong one
+}
+
 function aw_almanac(): array
 {
     global $AWroot, $SITE;
