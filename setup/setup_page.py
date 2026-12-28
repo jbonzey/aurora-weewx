@@ -1,8 +1,9 @@
 # setup_page.py - shows the setup questions on a page in the web browser, and starts the installation from there.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.4.1   27-Dec-2026
+# Version 0.5.0   28-Dec-2026
 # Revision history
+#   0.5.0  28-Dec-2026  checks the older monthly reports
 #   0.4.1  27-Dec-2026  the page for the list
 #   0.4.0  27-Dec-2026  first version
 """
@@ -37,7 +38,7 @@ class Setup(object):
         h = self.pc.history()
         words = 'Found weather history from %s to today.' % time.strftime('%B %-d, %Y', time.localtime(h[0])) if h[0] else 'There is no weather history yet. It starts now.'
         S = [[t, w, [[x if x != '@history' else words for x in f] for f in L]] for t, w, L in self.m.STEPS]
-        return {'steps': S, 'answers': a, 'had': [k for k in self.m.SECRET if self.a.get(k)], 'sensors': self.m.sensors_here(self.pc), 'version': self.m.state(self.pc).get('version'), 'state': self.state}
+        return {'steps': S, 'answers': a, 'had': [k for k in self.m.SECRET if self.a.get(k)], 'sensors': self.m.sensors_here(self.pc), 'version': self.m.state(self.pc).get('version'), 'state': self.state, 'home': self.m.HOME}
 
     def take(self, new):
         for k, v in new.items():
@@ -164,6 +165,11 @@ def handler(S, names):
                     return self.out(200, {'wrong': S.take(d)})
                 if self.path == '/place':
                     return self.out(200, {'place': S.m.place(d.get('latitude'), d.get('longitude'))})
+                if self.path == '/normals':                                  # the closest official stations, to pick one
+                    return self.out(200, {'result': S.m.normals_near(S.a)})
+                if self.path == '/past':                                     # how many years there are, and whether the older reports can be read
+                    e = S.take(d).get('old_reports')
+                    return self.out(200, {'result': [[False, e]] if e else S.m.past(S.pc, S.a.get('old_reports'))})
                 if self.path == '/replace':                                  # the owner said yes to writing over the website that is there
                     p = str(S.a.get('ftp_path', '')).strip('/')
                     S.a['replace'] = '/' + p + ('/' if p else '')

@@ -1,10 +1,15 @@
 /* aurora/aurora-full.js
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.4.0   27-Dec-2026
+   Version 0.5.0   28-Dec-2026
    Revision history
+     0.5.0  28-Dec-2026  closes the "More" menu
      0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
      0.3.0  27-Dec-2026  first version for any place */
+/* the More menu closes after a choice, with Esc, and when somebody taps next to it */
+document.addEventListener('click',function(e){var d=document.querySelector('.md[open]');if(d&&!(e.target.closest&&e.target.closest('.md summary')))d.removeAttribute('open');});
+document.addEventListener('keydown',function(e){var d=e.key==='Escape'&&document.querySelector('.md[open]');if(d){d.removeAttribute('open');d.querySelector('summary').focus();}});
+addEventListener('blur',function(){var d=document.querySelector('.md[open]'),f=document.activeElement;if(d&&f&&f.tagName==='IFRAME')d.removeAttribute('open');});
 /* On phones: "Full site" lasts for that visit only, and every full page gets a button back to the phone version. Loaded in the <head> of every full page. */
 (function(){if(!/iPhone|iPod|Windows Phone|Android.+Mobile/i.test(navigator.userAgent))return;
 var B=(window.AURORA||{}).base||'/',K='aurorafull',P=B+'cell.php',t=0,nav='';try{t=+sessionStorage.getItem(K)||0;nav=(performance.getEntriesByType('navigation')[0]||{}).type||'';}catch(e){}

@@ -1,8 +1,9 @@
 /* The phone version. Uses the shared parts of aurora-pages.js (window.AW). Reads only.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.4.0   27-Dec-2026
+   Version 0.5.0   28-Dec-2026
    Revision history
+     0.5.0  28-Dec-2026  "New station record"
      0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
      0.3.0  27-Dec-2026  first version for any place */
 (function(){'use strict';
@@ -39,11 +40,17 @@ put('nn',big?(s.today===null?'none':i(s.today)):num(c.n,2,' in'));put('rnyest',b
 if(big&&R-s.total/10>=.25)x='Rain gauge this storm '+R.toFixed(2)+' in';
 if(s&&!big)x='\u2744\uFE0E Also snow '+(+s.today>0?'today '+s.today:+s.yest>0?'yesterday '+s.yest:'this storm '+s.total)+' in';
 $('rnx').textContent=x;$('rnx').hidden=!x;}
+/* today's station records, worked out by aurora-data.php. Gone at midnight, also when nothing new comes in */
+var RX='';function recs(){var R=G&&G.records,today=new Intl.DateTimeFormat('en-CA',{timeZone:A.C.tz,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),L=R&&R.day===today&&Array.isArray(R.list)?R.list:[],x=JSON.stringify(L);if(x===RX)return;RX=x;
+var C={hi:'#ff7a70',lo:'#a9c8ff',rain:'#6fdcff',gust:'#ffb27a'},s=L.filter(function(r){return !r.big;}),h=$('nrec').parentNode;
+$('nrec').replaceChildren.apply($('nrec'),s.map(function(r){return el('div',{style:'--b:'+C[r.kind]},el('b',{text:r.line}),r.sub);}));h.style.setProperty('--nb',s.length?C[s[0].kind]:'transparent');
+$('bigr').replaceChildren.apply($('bigr'),L.filter(function(r){return r.big;}).map(function(r){return el('div',{},el('b',{text:r.v}),el('strong',{text:r.line}),el('p',{},r.at,el('br'),'Was '+r.old));}));
+[['nn','rain'],['ng','gust']].forEach(function(p){$(p[0]).parentNode.classList.toggle('rec',L.some(function(r){return r.kind===p[1];}));});}
 function feel(){var c=S.c;if(!c)return;$('nfl').textContent='Feels like '+num(feels(c),0,D)+(c.x>=.0005?'. Raining, '+c.x.toFixed(2)+' in per hour':sky?'. '+sky:'');}
 function tick(){var c=S.c,a=c?age(c):0,late=a>120,no=!c&&S.tries>0,L=$('lv');L.className='lv'+(late||no?' late':'');$('ls').textContent=no?'No signal':late?'Delayed':c?'Live':'Connecting';
 $('lt').textContent=no?'trying again':!c?'':late?'last reading '+(a<5400?Math.round(a/60)+' min ago':'at '+clk(c.s)):clk(c.s);$('ln').textContent=c&&!late?'next in '+Math.max(S.n,0):'';$('lb').style.width=(c&&!late?(9-Math.min(9,Math.max(S.n,0)))/9*100:0)+'%';
 document.querySelectorAll('.hd a').forEach(function(e){e.className=late||no?'late':'';});}
-setInterval(function(){if(document.hidden)return;S.n--;tick();if(S.n<=0)pull();},1000);pull();tick();
+setInterval(function(){if(document.hidden)return;S.n--;tick();if(S.n<=0){pull();recs();}},1000);pull();tick();
 
 /* ---- headline, five days and alerts, from the same file as the main page ---- */
 var KIND={rain:['rain',1],mix:['rain and snow',1],ice:['ice',1],sun:['sunny',1],clear:['clear',0],partnight:['partly cloudy',0],part:['partly cloudy',1],cloud:['cloudy',1],snow:['snow',1],storm:['thunderstorm',1],fog:['fog',1]},COL=['#c0a5ff','#6fdcff','#ff9adb','#ffe07a','#6ff5c0'];
@@ -70,7 +77,7 @@ var SETS={temp:['Temperature','Humidity','Dew point','Wind chill','Heat index','
 function kv(l,v,k){var b=el('b',{text:v==null||v===''?NO:v});if(k)b.dataset.live=k;return el('div',{cls:'kv'},el('span',{text:l}),b);}
 /* a little graph the plugin draws; one that is not there is left out */
 function stamp(p){var i=el('img',{cls:'stn',src:A.bust(ROOT+p[0]),alt:p[1]});i.onerror=function(){var s=i.parentNode;i.remove();if(s&&!s.querySelector('img'))s.remove();};return i;}
-function nums(){return A.get(A.bust(BASE+'aurora-data.php'),'json',25000).then(function(d){if(!d||!d.ok)return;G=d;storm=d.storm||null;rainRow();var b=d.groups.filter(function(g){return g[0]==='Barometer';})[0],t=b&&b[1][1]&&b[1][1][1]||'';arrow=/ris/i.test(t)?' \u2191':/fall/i.test(t)?' \u2193':'';if(S.c)$('np').textContent=num(S.c.p,2)+(S.c.p?arrow:'');if(d.phone&&d.phone.software)$('sw').textContent='WeeWX ('+d.phone.software+')';if(!$('v-numbers').hidden)table();});}
+function nums(){return A.get(A.bust(BASE+'aurora-data.php'),'json',25000).then(function(d){if(!d||!d.ok)return;G=d;storm=d.storm||null;rainRow();recs();var b=d.groups.filter(function(g){return g[0]==='Barometer';})[0],t=b&&b[1][1]&&b[1][1][1]||'';arrow=/ris/i.test(t)?' \u2191':/fall/i.test(t)?' \u2193':'';if(S.c)$('np').textContent=num(S.c.p,2)+(S.c.p?arrow:'');if(d.phone&&d.phone.software)$('sw').textContent='WeeWX ('+d.phone.software+')';if(!$('v-numbers').hidden)table();});}
 function table(){var x=$('nums');document.querySelectorAll('#v-numbers .pick a').forEach(function(a){if(a.hash==='#'+set)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});
 if(!G){x.replaceChildren(el('p',{cls:'panel q',text:nums.done?'These numbers are not coming through right now. Trying again.':'Loading...'}));return;}
 var X=G.phone||{},out=[];SETS[set].forEach(function(n){var g=G.groups.filter(function(q){return q[0]===n;})[0];if(!g)return;var p=el('section',{cls:'panel'},el('h2',{text:/^USA/.test(n)?(G.usaday?'USA, '+G.usaday:'USA'):n})),R=g[1].map(function(r){return r[0]===''?null:[r[0],r[1],r[2]&&r[2]!=='place'?r[2]:''];});
@@ -101,7 +108,7 @@ setInterval(cam,12e4);
 function status(){if($('v-status').hidden||document.hidden)return;A.get(A.bust(BASE+'aurora-data.php?p=station'),'json',25000).then(function(d){var x=$('stat');if(!d||!d.ok||!d.top){if(!x.querySelector('.kv'))A.sorry('stat','The station status is not coming through right now.');return;}
 var g=function(ok,t){return el('span',{cls:ok?'good':'badv',text:t});},rx=function(v){return v==null?NO:g(v>80,num(v,1,'%'));},ct=function(v){return v==null?NO:g(!(v>0),String(v));},line=function(l,v){return el('div',{cls:'kv'},el('span',{text:l}),el('b',{},v==null?NO:v));},P=['24hr','48hr','72hr','Week','Month','6 Months'];
 var ev=function(l,v,f){return el('div',{cls:'ev'},el('h3',{text:l}),el('p',{},P.filter(function(p){return p in v;}).map(function(p){return el('span',{},p+': ',f(v[p]));})));};
-x.replaceChildren(el('section',{cls:'panel'},d.top.map(function(r){return line(r[0],r[1]);}),d.versions.map(function(v){return line(v[0],v[1]==null?null:[v[1]].concat(v[2]==null?[]:[' (latest '+v[2]+', ',v[3]&&/^Aurora/.test(v[0])?A.howTo(v[2],d.news):g(!v[3],v[3]?'update available':'up to date'),')']));}),d.isslabel?line(d.isslabel,d.iss==null?null:g(d.iss==='OK',d.iss)):''),
+x.replaceChildren(el('section',{cls:'panel'},d.top.map(function(r){return line(r[0],r[1]);}),A.versions(d,line,true),d.isslabel?line(d.isslabel,d.iss==null?null:g(d.iss==='OK',d.iss)):''),
 el('section',{cls:'panel'},el('h2',{text:'Component'}),d.files.map(function(f){return el('div',{cls:'co'},el('b',{text:f[0]}),g(f[1],f[1]?'Current':'NOT Current'),el('small',{},el('span',{text:'Age '+(f[2]==null?NO:f[2])}),el('span',{text:f[3]==null?NO:f[3]})));}),el('p',{cls:'q',style:'font-size:15px;padding-top:6px',text:'Latest update time as of '+d.asof})),
 d.low||d.events.length?el('section',{cls:'panel'},d.low?el('h2',{},'Reception Quality: ',rx(d.rx)):'',d.low?el('img',{cls:'stn',src:A.bust(ROOT+'rxcheck72h.png'),alt:'72-hour reception quality'}):'',d.low?ev('Lowest Reception Quality',d.low,rx):'',d.events.map(function(e){return ev(e[0],e[1],ct);})):'',
 d.sensors.length?el('section',{cls:'panel'},el('h2',{text:A.C.sensors}),d.sensors.some(function(s){return s[1]!=null;})?el('p',{cls:'q',style:'font-size:15px',text:'(readings received, last 24 hrs) and now'}):'',d.sensors.map(function(s){return el('div',{cls:'kv'},el('span',{text:s[0]}),el('b',{},s[1]==null?'':g(s[1]>=99,+s[1].toFixed(2)+'%'),s[1]==null?'':'\u2003',s[2]==null?g(false,NO):s[2]));})):'',

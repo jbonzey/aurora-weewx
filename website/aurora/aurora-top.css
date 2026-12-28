@@ -1,8 +1,9 @@
 /* aurora/aurora-top.css
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.4.0   27-Dec-2026
+   Version 0.5.0   28-Dec-2026
    Revision history
+     0.5.0  28-Dec-2026  the "More" menu
      0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
      0.3.0  27-Dec-2026  first version for any place */
 /* The banner, the menu and the bottom line, the same on every full page. */
@@ -19,4 +20,8 @@ body{margin:0;background:#04122a}h1,h2,h3,p{margin:0}.fx{display:flex;flex-wrap:
 .mn{display:flex;justify-content:center;padding:6px 2vw}.n{display:flex;flex-wrap:wrap}
 .n a{padding:12px 13px;font-size:17px;font-weight:600;color:#fff;text-decoration:none;font-family:'Exo 2','Segoe UI',sans-serif}.n a:hover{text-decoration:underline}
 .n a[aria-current]{background:#19f0a0;color:#04122a;border-radius:99px}
+.md{position:relative}.md summary{list-style:none;cursor:pointer;padding:12px 13px;font:600 17px/normal 'Exo 2','Segoe UI',sans-serif;color:#fff;display:flex;align-items:center;gap:7px;user-select:none;-webkit-user-select:none}.md summary::-webkit-details-marker{display:none}.md summary:hover{text-decoration:underline}
+.md summary i{width:8px;height:8px;box-sizing:border-box;border:solid;border-width:0 2.5px 2.5px 0;transform:translateY(-2px) rotate(45deg)}.md[open] summary i{transform:translateY(2px) rotate(225deg)}.md summary.on{background:#19f0a0;color:#04122a;border-radius:99px}.md summary:focus-visible,.mp a:focus-visible{outline:3px solid #fff;outline-offset:-3px;border-radius:12px}
+.mp{position:absolute;right:0;top:calc(100% + 4px);z-index:60;min-width:225px;background:#0d2350;border:1px solid #2f4b86;border-radius:16px;padding:6px;box-shadow:0 14px 34px #000a}.n .mp a{display:flex;align-items:center;gap:10px;min-height:46px;box-sizing:border-box;padding:8px 14px;border-radius:11px;white-space:nowrap}.n .mp a:hover{background:#1b3c80;text-decoration:none}.mp img{width:24px;height:24px}
+@media (max-width:700px){.mn{position:relative}.md{position:static}.mp{left:2vw;right:2vw;top:100%}}
 .ftr{background:#030d1f;color:#aebfe0;font:15px/1.5 'Exo 2','Segoe UI',sans-serif;padding:18px 2vw 22px;text-align:center}.ftr a{color:#6ff5c0}

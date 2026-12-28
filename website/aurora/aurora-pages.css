@@ -149,7 +149,7 @@ audio{width:100%;margin-top:8px}
 .sth .qcb{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;text-decoration:none}
 #comp td:last-child{white-space:normal}
 /* the steps for the owner */
-.how{font:inherit;font-weight:600;color:#ffd23f;background:none;border:0;padding:4px 0;margin:-4px 0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.ver{display:grid;grid-template-columns:4em 7em 8.4em;gap:0 12px;text-align:right;white-space:nowrap}@media(max-width:600px){.ver{grid-template-columns:auto;gap:0}}.upd{color:var(--red);padding:9px 0;border-top:1px solid var(--line)}.how{font:inherit;font-weight:600;color:var(--red);background:none;border:0;padding:4px 0;margin:-4px 0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 dialog.hw{color:#eaf2ff;background:#0d2350;border:1px solid #3a578f;border-radius:20px;padding:22px 26px;width:min(680px,calc(100vw - 24px));max-height:calc(100vh - 24px);box-sizing:border-box;overflow:auto;font:18px/1.5 'Exo 2','Segoe UI',sans-serif}
 dialog.hw::backdrop{background:#020a18cc}dialog.hw .who{display:inline-block;background:#19f0a0;color:#04122a;font-weight:700;border-radius:99px;padding:3px 14px;margin:0 0 8px}dialog.hw h2{font-size:28px;line-height:1.2;margin:0 0 6px}dialog.hw h3{font-size:19px;margin:16px 0 2px}dialog.hw p{margin:4px 0}
 dialog.hw ol,dialog.hw ul{margin:8px 0;padding-left:26px}dialog.hw li{padding:4px 0}dialog.hw .cmd{display:flex;align-items:center;gap:12px;background:#04122a;border-radius:12px;padding:8px 8px 8px 16px;margin:6px 0}dialog.hw .cmd code{flex:1;font-size:20px;color:#6ff5c0;overflow-wrap:anywhere}dialog.hw code{font-family:ui-monospace,Consolas,monospace}dialog.hw .end{text-align:right;padding-top:10px}

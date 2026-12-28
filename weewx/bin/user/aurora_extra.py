@@ -1,8 +1,9 @@
 # aurora_extra.py - the few numbers the website needs that aurora_search.py does not have, in aurora-extra.json.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.4.5   28-Dec-2026
+# Version 0.5.0   28-Dec-2026
 # Revision history
+#   0.5.0  28-Dec-2026  NOAA's normals (aurora_normals.py), and whether today's high, low, gust and rain can be believed, for the record alerts; the newest version of WeeWX and of the RTLDavis driver, and another try an hour after a look without an answer
 #   0.4.5  28-Dec-2026  every weather radio station that is playing goes along, for the pull-down and the map
 #   0.4.4  28-Dec-2026  the closest official air quality readings, from aurora_air.py
 #   0.4.3  28-Dec-2026  the closest NOAA Weather Radio station that is playing, from aurora_radio.py
@@ -17,7 +18,9 @@
     software   the WeeWX version
     station    the kind of station, from weewx.conf (station_type), and the version of its driver when the driver tells it
     aurora_latest   the newest release of Aurora for WeeWX, looked up once a day
+    newest          the newest release of WeeWX itself, and of the RTLDavis driver when this station uses it, looked up at the same time
     air        the closest official air quality readings, from AirNow, looked up every half hour
+    sure       today's high, low, top gust and rain, each only when other readings of today agree with it. The record alerts need that
     radio      the closest NOAA Weather Radio station playing on wxradio.org, looked up once a week. All the others go in aurora/radio-stations.json
 
 It only reads the weather database. It never writes to it. After the reports it also starts the headline maker, aurora_forecast.py.
@@ -36,11 +39,12 @@ import weewx.defaults
 import weewx.manager
 import weewx.reportengine
 import weewx.units
-from weeutil.weeutil import startOfDay, to_bool, to_float
+import weewx.xtypes
+from weeutil.weeutil import archiveDaySpan, startOfDay, to_bool, to_float
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.4.5'
+VERSION = '0.5.0'
 FILE_NAME = 'aurora-extra.json'
 FRESH = 1800                                  # a reading older than this many seconds is not sent
 LOOK_BACK = 90 * 86400                        # no storm is looked for further back than this
@@ -104,6 +108,44 @@ def storm_rain(db, now, dry_hours=24.0):
                         % db.table_name, (now - 86400, now))
         return 0.0 if row else None
     return round(total, 2)
+
+
+def believable(db, now, have):
+    """{'day': '2026-12-28', 'hi': 65.8, 'lo': 37.5, 'gust': 43.0, 'rain': 3.62}, in US units. One wild reading must never set off a record alert, so
+    a number is only here when the saved records of today back it up:
+        hi, lo   the average of some record comes within 2 degrees of it
+        gust     another record within half an hour had a gust of at least 60 % of it
+        rain     it fell in 3 records or more, and no single one holds over two thirds of it"""
+    span = archiveDaySpan(now)
+    out = {'day': time.strftime('%Y-%m-%d', time.localtime(span.start + 43200))}
+    cols = [c for c in ('outTemp', 'windGust', 'windSpeed', 'rain') if c in have]
+    rows = [dict(zip(['t', 'u'] + cols, r)) for r in db.genSql('SELECT dateTime, usUnits%s FROM %s WHERE dateTime > ? AND dateTime <= ? ORDER BY dateTime' %
+                                                               (''.join(', ' + c for c in cols), db.table_name), (span.start, min(now, span.stop)))]
+
+    def day(name, what):                      # the highest or lowest of the day, from every reading and not only the averages
+        v = weewx.xtypes.get_aggregate(name, span, what, db)
+        return None if v[0] is None else weewx.units.StdUnitConverters[weewx.US].convert(v)[0]
+
+    def each(name):
+        return [(r['t'], in_us_units(r[name], name, r['u'])[0]) for r in rows if r.get(name) is not None]
+    if 'outTemp' in have:
+        T = [v for _, v in each('outTemp')]
+        for k, what, f in (('hi', 'max', max), ('lo', 'min', min)):
+            v = day('outTemp', what)
+            if v is not None and len(T) > 1 and abs(v - f(T)) <= 2.0:
+                out[k] = round(v, 1)
+    if 'windGust' in have:
+        G = each('windGust')
+        v = day('wind', 'max')
+        if v and G:
+            at = max(G, key=lambda x: x[1])
+            if abs(at[1] - v) <= 0.1 * v and any(t != at[0] and abs(t - at[0]) <= 2100 and g >= 0.6 * v for t, g in G):
+                out['gust'] = round(v, 1)
+    if 'rain' in have:
+        R = [v for _, v in each('rain') if v > 0]
+        if len(R) >= 3 and max(R) <= sum(R) * 2 / 3:
+            out['rain'] = round(sum(R), 2)
+    return out
 
 
 def newest(db, name, now, since):
@@ -207,8 +249,12 @@ def _tell_list(notes):
         log.info('aurora_extra: the station list: %s', e)
 
 
-def newest_release(site):
-    """The newest release of Aurora, from a small file. When that is a day old, GitHub is asked again, on its own thread."""
+OTHERS = {'weewx': 'weewx/weewx', 'rtldavis': 'weewx-packages/weewx-rtldavis'}
+
+
+def newest_release(site, station=''):
+    """The newest release of Aurora, WeeWX and the driver, from a small file. When that is a day old, GitHub is asked again, on its own thread.
+    After a look without an answer, again an hour later."""
     project, notes = site.get('project', ''), site.get('notes', '')
     if not project or not notes:
         return None
@@ -220,6 +266,19 @@ def newest_release(site):
         had = {}
 
     def ask():
+        failed = False
+        others = dict(had.get('others', {}))
+        for name, where in OTHERS.items():                                  # public projects: asked without the key
+            if name == 'rtldavis' and station.lower() != 'rtldavis':
+                continue
+            try:
+                r = urllib.request.Request('https://api.github.com/repos/%s/releases/latest' % where, headers={'User-Agent': 'Aurora for WeeWX', 'Accept': 'application/vnd.github+json'})
+                with urllib.request.urlopen(r, timeout=20) as f:
+                    others[name] = json.load(f)['tag_name'].lstrip('vV')
+            except Exception as e:
+                failed = True
+                log.info('aurora_extra: could not ask for the newest version of %s: %s', name, e)
+        had['others'] = others
         try:
             head = {'User-Agent': 'Aurora for WeeWX', 'Accept': 'application/vnd.github+json'}
             if os.path.exists(os.path.join(notes, 'github-key')):          # only needed while the project is private
@@ -232,9 +291,10 @@ def newest_release(site):
             words = [w.strip(' *-#	') for w in (d.get('body') or '').splitlines()]
             had['news'] = [w[:200] for w in words if w][:8]                 # what is new, as plain lines
         except Exception as e:
+            failed = True
             log.info('aurora_extra: could not ask for the newest release: %s', e)
         _tell_list(notes)
-        had['asked'] = time.time()                                          # asked once a day, also when there was no answer
+        had['asked'] = time.time() - (82800 if failed else 0)               # asked once a day; an hour later when there was no answer
         try:
             with open(path + '.tmp', 'w') as f:
                 json.dump(had, f)
@@ -244,7 +304,7 @@ def newest_release(site):
         finally:
             _asking.release()
 
-    if time.time() - had.get('asked', 0) > 86000 and _asking.acquire(False):
+    if (time.time() - had.get('asked', 0) > 86000 or 'others' not in had) and _asking.acquire(False):
         threading.Thread(target=ask, name='AuroraRelease', daemon=True).start()
     return had
 
@@ -261,7 +321,9 @@ class AuroraGenerator(weewx.reportengine.ReportGenerator):
         out = collect(db, now, self.config_dict.get('WeewxAurora', {}))
         out.update(about_station(self.config_dict))
         site = self.config_dict.get('WeewxAurora', {}).get('Website', {})
-        latest = newest_release(site)
+        latest = newest_release(site, str(out.get('station') or ''))
+        if latest and latest.get('others'):
+            out['newest'] = latest['others']
         if latest and latest.get('version'):
             out['aurora_latest'], out['aurora_news'] = latest['version'], latest.get('news', [])
         try:
@@ -279,6 +341,15 @@ class AuroraGenerator(weewx.reportengine.ReportGenerator):
         except Exception as e:                # the numbers go out without it
             log.error('aurora_extra: the air quality: %s', e)
         folder = os.path.join(self.config_dict['WEEWX_ROOT'], self.skin_dict['HTML_ROOT'])
+        try:
+            out['sure'] = believable(db, now, columns(db))
+        except Exception as e:                # then there are no record alerts, and the numbers go out without it
+            log.error('aurora_extra: the check for the record alerts: %s', e)
+        try:
+            from user import aurora_normals
+            aurora_normals.keep(site, os.path.join(folder, 'aurora'))
+        except Exception as e:                # the numbers go out without it
+            log.error("aurora_extra: NOAA's normals: %s", e)
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, FILE_NAME)
         with open(path + '.tmp', 'w', encoding='utf-8') as f:

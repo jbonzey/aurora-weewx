@@ -2,8 +2,9 @@
 # aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.4.5   28-Dec-2026
+# Version 0.5.0   28-Dec-2026
 # Revision history
+#   0.5.0  28-Dec-2026  older monthly reports: says how the files must look, checks them, and shows how many years there are. Looks up NOAA's normals. After rain an update asks whether WeeWX may restart, and that yes counts only once
 #   0.4.5  28-Dec-2026  same as 0.4.4, the number goes along with the release
 #   0.4.4  28-Dec-2026  same as 0.4.3, the number goes along with the release
 #   0.4.3  28-Dec-2026  no more questions about the weather radio: the closest one is found by itself (aurora_radio.py)
@@ -209,9 +210,11 @@ def state(pc, new=None):
 def answers(pc, new=None):
     p = os.path.join(pc.base, 'answers.json')
     if new is not None:
-        write(p, json.dumps(new, indent=1, ensure_ascii=False), 0o600)
+        write(p, json.dumps({k: v for k, v in new.items() if k != 'rain_ok'}, indent=1, ensure_ascii=False), 0o600)
     try:
-        return json.loads(read(p))
+        a = json.loads(read(p))
+        a.pop('rain_ok', None)                                   # a yes to a restart in the rain counts once. Before 0.5.0 it was kept
+        return a
     except (OSError, ValueError):
         return {}
 
@@ -220,6 +223,21 @@ def answers(pc, new=None):
 SAT = {'ne': 'CT DE MA MD ME NH NJ NY PA RI VA VT WV DC', 'se': 'AL FL GA NC SC TN', 'cgl': 'IL IN MI OH WI KY', 'umv': 'IA MN ND NE SD', 'smv': 'AR LA MS MO',
        'sp': 'KS OK TX', 'nr': 'ID MT WY', 'sr': 'AZ CO NM UT', 'pnw': 'OR WA', 'psw': 'CA NV', 'ak': 'AK'}
 STATES = dict(x.split(':') for x in 'Alabama:AL|Alaska:AK|Arizona:AZ|Arkansas:AR|California:CA|Colorado:CO|Connecticut:CT|Delaware:DE|Florida:FL|Georgia:GA|Hawaii:HI|Idaho:ID|Illinois:IL|Indiana:IN|Iowa:IA|Kansas:KS|Kentucky:KY|Louisiana:LA|Maine:ME|Maryland:MD|Massachusetts:MA|Michigan:MI|Minnesota:MN|Mississippi:MS|Missouri:MO|Montana:MT|Nebraska:NE|Nevada:NV|New Hampshire:NH|New Jersey:NJ|New Mexico:NM|New York:NY|North Carolina:NC|North Dakota:ND|Ohio:OH|Oklahoma:OK|Oregon:OR|Pennsylvania:PA|Rhode Island:RI|South Carolina:SC|South Dakota:SD|Tennessee:TN|Texas:TX|Utah:UT|Vermont:VT|Virginia:VA|Washington:WA|West Virginia:WV|Wisconsin:WI|Wyoming:WY'.split('|'))
+OLDER = ('With 10 years of history your website shows your own averages, your own records and "New station record" alerts. If you have older monthly reports, put them in a folder on this computer and type where it is. No older reports? Leave this blank.\n'
+         '\nFor example:  %s/old-reports\n' % HOME +
+         '\nHow the files have to look:\nThey have to be the standard NOAA monthly report, laid out the way WeeWX makes it:\n'
+         '\u2022 One text file for each month, named with the year and the month: NOAA-2015-03.txt is March 2015\n'
+         '\u2022 All of them together in one folder on this computer\n'
+         '\u2022 One line for each day, with these columns in this order: day, average temperature, high, time, low, time, heating degree days, cooling degree days, rain, average wind, top gust, time, wind direction\n'
+         '\u2022 Two numbers for the day (01, 02) and 24-hour times (14:27, not 2:27 PM)\n'
+         '\u2022 \u00b0F, inches and mph\n'
+         '\nA line looks like this:\n02   34.3   43.3  14:27   28.8  03:21   30.7   0.0   0.00   0.8   11.0  12:42   258\n'
+         '\nThe folder setup/sample-report of this download has a whole file to compare with. Your own files are only read.')
+CWOP = ('CWOP is the Citizen Weather Observer Program. It is free, and it passes the readings of home weather stations on to the National Weather Service. '
+        'MADIS is the NOAA system that checks those readings for mistakes.\n'
+        '\nIf you take part, type your station number, for example CW1234. (C1234 is the same station, the way MADIS writes it. Both work.) It is in the email you got when you signed up. '
+        'Your Station page then gets a button that shows what MADIS thinks of your readings.\n'
+        '\nNot in CWOP? Leave this blank. You can sign up at madis.ncep.noaa.gov/cwop_signup.shtml and add your number later.')
 STEPS = [
     ('Your station', 'What people see at the top of your website.', [
         ('name', 'text', 'Name of your weather website', 'For example Maple Hill Weather. It is the big name at the top.', 1),
@@ -239,7 +257,8 @@ STEPS = [
         ('ftp_method', 'choice', 'How to connect', 'Leave this alone unless your web host says otherwise.', 1, [['ftps', 'FTP with encryption (normal)'], ['sftp', 'SFTP'], ['ftp', 'FTP without encryption (not safe)']])]),
     ('Weather history', 'Aurora uses the history WeeWX already has. It is only read. Nothing in it is changed or deleted.', [
         ('history', 'note', 'Your history', '@history', 0),
-        ('old_reports', 'text', 'Folder with older NOAA reports', 'Most people leave this blank. It is only for monthly reports (NOAA-2015-03.txt and so on) from another program or an older computer, from before this history began.', 0)]),
+        ('old_reports', 'text', 'Did you use another weather program before WeeWX?', OLDER, 0),
+        ('normals_from', 'normals', 'Official station for NOAA\'s normal highs and lows', 'We picked the closest one. In hilly country one at about your own height can fit better. Not sure? Leave it as it is.', 0)]),
     ('Webcam', 'No is fine. Then it is left out of the website, and the rest fills the space.', [
         ('has_webcam', 'yes', 'Do you have a webcam?', '', 1),
         ('webcam', 'text', 'Where is the newest picture?', 'On your website, for example webcam/latest.jpg, or a full https address', 1, None, 'has_webcam'),
@@ -247,10 +266,10 @@ STEPS = [
     ('Extra sensors', 'These gave a reading in the last 7 days. Tick the ones people may see, and give each a name.', [
         ('sensors', 'sensors', 'Your extra sensors', '', 0)]),
     ('Extras', 'All of these can stay blank. A blank one is not shown.', [
-        ('madis_id', 'text', 'CWOP or MADIS number', 'For example C1234. Gives a button to your data quality results.', 0),
-        ('contact_link', 'text', 'Contact page or email', 'For example mailto:me@example.com. Everybody can see it.', 0),
-        ('tip_link', 'text', 'Page for a tip', '', 0),
-        ('about', 'area', 'A few words about your station', '', 0)]),
+        ('madis_id', 'text', 'Do you send your readings to CWOP? Your station number', CWOP, 0),
+        ('contact_link', 'text', 'How visitors can reach you', 'Your email address, for example me@example.com, or the address of a contact page. Your website then gets a Contact button. Everybody can see it. Leave blank for no button.', 0),
+        ('tip_link', 'text', 'Donation page', 'Some owners let visitors chip in for the costs. If you have a page for that, type its address, for example https://buymeacoffee.com/yourname. Your website then gets a "Support this station" button. Leave blank for no button.', 0),
+        ('about', 'area', 'A few words about your station', 'For the About part of your Station page. For example what kind of station you have, where it stands and since when. A blank line starts a new paragraph.', 0)]),
     ('One last thing: may we show off your station?', "Aurora is free, and I build it in my spare time. Seeing other people's stations running it is what makes the work worthwhile.\n"
      "If you like, I'll add your website to the list on auburnweatherlive.com. It's a way for other weather fans to find your site, and it may bring you some extra visitors.\n"
      "- John Bonzey, Auburn, Massachusetts", [
@@ -285,6 +304,9 @@ def suggest(pc):
     f = c.get('StdReport', {}).get('FTP', {})                            # WeeWX's own uploader knows the login already
     if f.get('server') and 'replace' not in str(f.get('server')).lower():
         a.update(ftp_host=f.get('server', ''), ftp_user=f.get('user', ''), ftp_path=f.get('path', '/public_html'))
+    w = c.get('StdRESTful', {}).get('CWOP', {})                          # and the CWOP number
+    if str(w.get('enable', '')).lower() in ('true', 'yes', '1') and re.match(r'(?!replace)\w{3,12}$', str(w.get('station', '')), re.I):
+        a['madis_id'] = w['station'].upper()
     where = place(a['latitude'], a['longitude'])
     if where:
         a['town'], a['state'], a['timezone'] = a['town'] or where['town'], a['state'] or where['state'], zone
@@ -306,6 +328,111 @@ def place(lat, lon):
             o['airport'], o['airport_name'] = q['stationIdentifier'], q['name'].split(',')[0].strip()
             break
     return o
+
+
+# ------------------------------------------------------------------ the station's past: the WeeWX history, and older monthly reports
+TAKEN_OUT = 'This report was taken out again.\n'
+
+
+def look_report(text):
+    """(days with a high and a low, what is wrong or ''). The same rules as the website reads by, see aw_almanac in aurora-data.php"""
+    u = re.search(r'TEMPERATURE \(([^)]*)\), *RAIN \(([^)]*)\), *WIND SPEED \(([^)]*)\)', text)
+    if u and not (u.group(1).strip().endswith('F') and u.group(2).strip().startswith('in') and u.group(3).strip() == 'mph'):
+        return 0, 'its numbers are not in \u00b0F, inches and mph'
+    n = lines = ampm = 0
+    for l in text.splitlines():
+        c = l.split()
+        if len(c) > 3 and re.match(r'\d{1,2}$', c[0]) and re.match(r'-?\d+(\.\d+)?$', c[1]):
+            lines += 1
+            ampm += bool(re.search(r'\d ?[ap]m?\b', l, re.I))
+        if len(c) >= 12 and re.match(r'\d\d$', c[0]) and 1 <= int(c[0]) <= 31 and re.match(r'\d\d:\d\d$', c[3]) and re.match(r'\d\d:\d\d$', c[5]) and all(re.match(r'-?\d+(\.\d+)?$', c[i]) for i in (2, 4)):
+            n += 1
+    if n:
+        return n, ''
+    return 0, 'no daily lines were found' if not lines else 'the times are not 24-hour times (14:27)' if ampm else 'the days are there, but not laid out like the sample'
+
+
+def look_reports(folder):
+    """({'2015-03': days}, [(file, what is wrong)])"""
+    good, bad = {}, []
+    for f in sorted(os.listdir(folder)):
+        p = os.path.join(folder, f)
+        if not os.path.isfile(p) or re.match(r'NOAA-\d{4}\.txt$', f):                 # the report of a whole year is fine too, it goes along
+            continue
+        m = re.match(r'NOAA-(\d{4})-(0[1-9]|1[0-2])\.txt$', f)
+        if not m:
+            if re.search(r'noaa', f, re.I) and f.lower().endswith('.txt'):
+                bad.append((f, 'the name has to look like NOAA-2015-03.txt'))
+            continue
+        try:
+            n, why = look_report(read(p, 'rb')[:200000].decode('latin-1'))
+        except OSError:
+            n, why = 0, 'it could not be opened'
+        if n:
+            good[m.group(1) + '-' + m.group(2)] = n
+        else:
+            bad.append((f, why))
+    return good, bad
+
+
+def spell(ym):
+    return time.strftime('%B %Y', time.strptime(ym, '%Y-%m'))
+
+
+TEN = ('Until you have 10 years, your website compares your weather with NOAA\'s normals. After that, it uses your own averages.',
+       'Records and new-record alerts also start at 10 years. Both happen by themselves.')
+
+
+def past(pc, folder='', later=False):
+    """[(good?, text)]: how many years of its own readings this station has, and what that means for the website. later: also say how to add older reports"""
+    ten = [(True, t) for t in TEN + (('Have older monthly reports? Add them with "sudo aurora setup" and those years count too.',) if later else ())]
+    import weewx.manager
+    mine, out = {}, []
+    try:
+        with weewx.manager.open_manager_with_config(pc.config(), 'wx_binding') as m:
+            for (t,) in m.genSql('SELECT dateTime FROM %s_day_outTemp WHERE min IS NOT NULL' % m.table_name):
+                k = time.strftime('%Y-%m', time.localtime(t + 43200))
+                mine[k] = mine.get(k, 0) + 1
+    except Exception:                                            # a brand-new station has no table yet
+        pass
+    own = os.path.join(pc.own, 'NOAA')                           # added in an earlier setup
+    old, bad = look_reports(own) if os.path.isdir(own) else ({}, [])
+    if folder:
+        good, bad = look_reports(folder)
+        if good:
+            k = sorted(good)
+            out.append((True, 'Found %d older month%s, %s to %s.' % (len(k), '' if len(k) == 1 else 's', spell(k[0]), spell(k[-1])) if len(k) > 1 else 'Found 1 older month, %s.' % spell(k[0])))
+        else:
+            out.append((False, 'No older reports that can be used were found in that folder.'))
+        for f, why in bad[:6]:
+            out.append((False, 'Left out: %s, because %s.' % (f, why)))
+        if len(bad) > 6:
+            out.append((False, 'And %d more files that cannot be used.' % (len(bad) - 6)))
+        old = dict(old, **good)
+    every = dict(old, **mine)                                    # a month that WeeWX has itself is WeeWX's
+    years = sum(every.values()) // 365
+    if not every:
+        return out + [(True, 'There is no weather history yet. It starts now.')] + ten
+    have = '%d year%s' % (years, '' if years == 1 else 's') if years else 'less than a year'
+    since = spell(min(every))
+    if years >= 10:
+        out.append((True, 'Your station has %s of readings, since %s. Your website shows your own averages, your own records and new-record alerts.' % (have, since)))
+    else:
+        out.append((True, 'Your station has %s of readings, since %s.' % (have, since)))
+        out += ten
+    return out
+
+
+def normals_near(a):
+    """[(station number, words)] to pick from, the closest first. [] = no answer now, or none near"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('aurora_normals_new', os.path.join(HERE, 'weewx/bin/user/aurora_normals.py'))
+    n = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(n)
+    try:
+        return n.choices(float(a['latitude']), float(a['longitude']))
+    except Exception:
+        return []
 
 
 def sensors_here(pc):
@@ -369,14 +496,20 @@ def wrong(a):
         a['ftp_path'] = '/' + a['ftp_path'].strip('/')
         if '..' in a['ftp_path']:
             e['ftp_path'] = 'Please give the folder without ..'
+    if re.match(r'[^\s@:/]+@[^\s@/]+\.\w+$', str(a.get('contact_link') or '')):
+        a['contact_link'] = 'mailto:' + a['contact_link']
     for k in ('tip_link', 'contact_link'):
         if a.get(k) and not re.match(r'(https?://|mailto:)\S+$', a[k]):
-            e[k] = 'It must begin with https://' + (' or mailto:' if k == 'contact_link' else '')
+            e[k] = 'It must begin with https://' + (', or be an email address' if k == 'contact_link' else '')
     for k in ('webcam', 'webcam_video'):
         if a.get('has_webcam') and a.get(k) and (re.search(r'\s|\.\.', a[k]) or re.match(r'(?!https?:)\w+:', a[k])):
             e[k] = 'For example webcam/latest.jpg, or a full https address'
     if a.get('madis_id') and not re.match(r'\w{3,12}$', a['madis_id']):
-        e['madis_id'] = 'Only letters and numbers, for example C1234'
+        e['madis_id'] = 'Only letters and numbers, for example CW1234'
+    if str(a.get('old_reports') or '').startswith('~/'):
+        a['old_reports'] = HOME + a['old_reports'][1:]
+    if not re.match(r'[\w ]{0,24}$', str(a.get('normals_from') or '')):
+        a['normals_from'] = ''
     if a.get('old_reports') and not os.path.isdir(a['old_reports']):
         e['old_reports'] = 'There is no such folder on this computer.'
     s = a.get('sensors') if isinstance(a.get('sensors'), dict) else {}
@@ -559,7 +692,7 @@ def new_conf(pc, a):
                                     'long_time_format': '%-I:%M:%S_%p', 'short_time_format': '%-I:%M_%p'},
               'Sensors': dict(a['sensors']),
               'Website': {'latitude': a['latitude'], 'longitude': a['longitude'], 'town': a['town'], 'place': a['town'] + ', ' + a['state'], 'timezone': a['timezone'], 'address': a['address'],
-                          'project': PROJECT, 'notes': pc.notes},
+                          'project': PROJECT, 'notes': pc.notes, 'normals': a.get('normals_from') or ''},
               'Headline': {'enable': 'false' if own_headline(pc) else 'true'}})
     Q = c.setdefault('Engine', {}).setdefault('Services', {})
     for k, s in SERVICES:
@@ -657,7 +790,9 @@ def plugin_files(pc, release):
 
 
 def put_site(pc, release, a):
-    """the website files in the folder the upload looks at. Only what is different is written, so only that is sent"""
+    """the website files in the folder the upload looks at. Only what is different is written, so only that is sent.
+    Returns the older reports that were added"""
+    added = []
     new = {n: p for n, p in tree(os.path.join(release, 'website')).items() if n != 'aurora-settings.sample.php'}
     for n, p in new.items():
         t = os.path.join(pc.site, n)
@@ -676,12 +811,15 @@ def put_site(pc, release, a):
     for n, p in tree(pc.site).items():
         if n not in new and n not in ('aurora-settings.php', 'aurora/list-me.json'):
             os.remove(p)
-    if a.get('old_reports'):                                     # older NOAA reports, never over a newer one of WeeWX
+    if a.get('old_reports') and os.path.isdir(a['old_reports']):  # older NOAA reports, never over a newer one of WeeWX. Only the ones that can be read
+        fine, kept = look_reports(a['old_reports'])[0], look_reports(os.path.join(pc.own, 'NOAA'))[0] if os.path.isdir(os.path.join(pc.own, 'NOAA')) else {}
         for f in sorted(os.listdir(a['old_reports'])):
             m = re.match(r'NOAA-(\d{4})(?:-(\d\d))?\.txt$', f)
             t = os.path.join(pc.own, 'NOAA', f)
-            if m and not os.path.exists(os.path.join(pc.made, 'NOAA', f)) and not os.path.exists(t):
+            if m and (not m.group(2) or f[5:12] in fine) and not os.path.exists(os.path.join(pc.made, 'NOAA', f)) and (not os.path.exists(t) or f[5:12] not in kept and read(t) == TAKEN_OUT):
                 write(t, read(os.path.join(a['old_reports'], f), 'rb'))
+                added.append(f)
+    return added
 
 
 def keep(pc):
@@ -780,6 +918,19 @@ def own_headline(pc):
     return os.path.exists(os.path.join(pc.own, 'aurora', 'headline.json'))
 
 
+def first_normals(pc, a, say):
+    """NOAA's normals of the closest official station. Looked up once; without an answer WeeWX tries again later"""
+    from user import aurora_normals as n
+    had = os.path.exists(os.path.join(pc.notes, n.FILE_NAME))
+    was = read(os.path.join(pc.notes, n.FILE_NAME)) if had else ''
+    d = n.keep({'notes': pc.notes, 'latitude': a['latitude'], 'longitude': a['longitude'], 'normals': a.get('normals_from') or ''}, os.path.join(pc.made, 'aurora'), True)
+    if d and read(os.path.join(pc.notes, n.FILE_NAME)) != was:
+        say('Normals: NOAA, from %s, about %d miles away.' % (d['name'], d['miles']))
+    elif not d and not had:
+        say('NOAA\'s normal highs and lows are not there yet. WeeWX tries again by itself.' if 'next' in json.loads(read(os.path.join(pc.notes, n.FILE_NAME))) else 'There is no official station with normals within %d miles, so they are left out.' % n.FARTHEST)
+    pc.folders()
+
+
 def first_headline(pc, a, say):
     if own_headline(pc):
         return
@@ -805,7 +956,7 @@ def check(a, version):
         if code != 200 or b'PAGE-RENDER-COMPLETE' not in b:
             m = re.search(rb'<h1[^>]*>([^<]*)</h1><p>([^<]*)', b)
             bad.append('%s does not come through whole (%s%s)' % (p, code or 'no answer', ', ' + b' '.join(m.groups()).decode('utf-8', 'replace')[:200] if m else ''))
-    for p in ('radar', 'forecast', 'graphs', 'records', 'station'):
+    for p in ('radar', 'forecast', 'graphs', 'records', 'station') + (('more',) if version_key(version) >= (0, 5) else ()):
         code, b = web(u + '/aurora/%s.php' % p + t)
         if code != 200 or not b.rstrip().endswith(b'</html>') or re.search(rb'(Fatal|Parse) error', b):
             bad.append('the page %s does not come through whole (%s)' % (p, code or 'no answer'))
@@ -877,7 +1028,16 @@ def put_in(pc, a, say, first_time_ok=True):
     plugin = plugin_files(pc, HERE)
     changed = [t for t, s in plugin.items() if not same(s, t)]
     restart = bool(changed) or text != read(pc.conf, 'rb')
-    if restart and rain and not a.get('rain_ok'):
+    ok = a.pop('rain_ok', False)
+    if restart and rain and not ok and say is say_here and sys.stdin.isatty():
+        print('\nIt rained in the last hour. WeeWX has to restart once, and rain that falls in those seconds is not counted.')
+        while not ok:
+            t = input('Restart WeeWX anyway? (yes/no): ').strip().lower()
+            if t in ('n', 'no'):
+                shutil.rmtree(B)
+                raise Problem('Nothing was changed. Run it again an hour after the rain.')
+            ok = t in ('y', 'yes')
+    if restart and rain and not ok:
         shutil.rmtree(B)
         raise Problem('It rained in the last hour. WeeWX has to restart once, and rain that falls in those seconds is not counted. Please wait until an hour after the rain. Nothing was changed.')
     put_plugin(pc, plugin, changed)
@@ -887,7 +1047,16 @@ def put_in(pc, a, say, first_time_ok=True):
         if restart:
             say('Making the first files. With many years of history this takes some minutes...')
             first_files(pc, conf, say)
-        put_site(pc, HERE, a)
+        added = put_site(pc, HERE, a)
+        w = json.loads(read(os.path.join(B, 'what.json')))
+        w['reports'] = added
+        write(os.path.join(B, 'what.json'), json.dumps(w), 0o600)
+        try:
+            first_normals(pc, a, say)
+        except Exception as e:                                   # the website is fine without them
+            say('NOAA\'s normals could not be looked up now (%s).' % str(e)[:100])
+        for good, t in past(pc, later=True):
+            good and say(t)
         if fresh:
             first_headline(pc, a, say)
     except BaseException:
@@ -922,6 +1091,7 @@ def put_in(pc, a, say, first_time_ok=True):
         shutil.rmtree(os.path.join(pc.base, 'before', d), ignore_errors=True)
     tell_list(pc, a, say)
     say('GOOD: version %s is on your website: %s' % (version, a['address']))
+    say('To change or add something later:  sudo aurora setup   (your answers are still filled in)')
     say('To update later:  sudo aurora update')
     say('To go back to the version before:  sudo aurora undo')
 
@@ -945,6 +1115,9 @@ def put_plugin(pc, plugin, changed):
 
 def undo_files(pc, B):
     w = json.loads(read(os.path.join(B, 'what.json')))
+    for f in w.get('reports', []):                               # nothing is ever deleted on a web host, so an older report that goes out again becomes an empty one there
+        if os.path.exists(os.path.join(pc.own, 'NOAA', f)):
+            write(os.path.join(pc.own, 'NOAA', f), TAKEN_OUT)
     for p in w['all']:
         q = w['plugin'].get(p)
         if q:
@@ -1142,6 +1315,23 @@ def ask_here(pc, only=None):
             if len(f) > 6 and not a.get(f[6]):
                 continue
             while True:
+                if kind == 'normals':
+                    N = normals_near(a)
+                    a[k] = a.get(k) if a.get(k) in [x[0] for x in N[1:]] or not N else ''
+                    if not N:
+                        print('\n%s: the closest one is picked by itself.' % q)
+                        break
+                    at = next((i for i, x in enumerate(N) if x[0] == a[k]), 0)
+                    print('\n%s\n  (%s)' % (q, tip))
+                    for i, x in enumerate(N):
+                        print('  %d = %s' % (i + 1, x[1]))
+                    t = input('Number [%d]: ' % (at + 1)).strip()
+                    if t and not (t.isdigit() and 1 <= int(t) <= len(N)):
+                        print('  >> Please type a number from 1 to %d.' % len(N))
+                        continue
+                    at = int(t) - 1 if t else at
+                    a[k] = N[at][0] if at else ''
+                    break
                 if kind == 'sensors':
                     a['sensors'] = {n: v for n, v in ((n, input('  %s, now %s. Name for your website, or Enter to leave it out%s: ' % (n, r, ' [%s]' % a['sensors'][n] if n in a.get('sensors', {}) else '')).strip() or a.get('sensors', {}).get(n, '')) for n, r, _ in sensors_here(pc)) if v and v != '-'}
                     break
@@ -1171,6 +1361,9 @@ def ask_here(pc, only=None):
                 elif t:
                     a[k] = '' if t == '-' else t
                 e = wrong(a).get(k)
+                if k == 'old_reports' and not e:
+                    for good, x in past(pc, a.get(k)):
+                        print(('  ok    ' if good else '  LOOK  ') + x)
                 if kind == 'choice' and a.get(k) not in [x[0] for x in f[5]]:
                     e = 'Please type one of: ' + ', '.join(x[0] for x in f[5])
                 if not e:
@@ -1267,6 +1460,8 @@ def main():
         return 0
     if what == 'put-in':
         a = answers(pc)
+        if a.get('old_reports') and not os.path.isdir(a['old_reports']) and os.path.isdir(os.path.join(pc.own, 'NOAA')):
+            a['old_reports'] = ''                                # that folder is gone, but its reports are kept here
         new = [k for k, f in FIELDS.items() if k not in a and f[1] != 'note']
         if new and sys.stdin.isatty():
             print('This version has something new to ask you.')

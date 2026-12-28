@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.5   28-Dec-2026
+// Version 0.5.0   28-Dec-2026
 // Revision history
+//   0.5.0  28-Dec-2026  the "More" menu; the check that today's highs and lows can be believed, for the record alerts; NOAA's normals in the credits; Aurora's own maker is named
 //   0.4.5  28-Dec-2026  NOAA Weather Radio with every station that is playing (radio-part.php)
 //   0.4.4  28-Dec-2026  the closest official air quality is filled in by itself; everybody whose work or numbers are used is named, on every website
 //   0.4.3  28-Dec-2026  the closest NOAA Weather Radio station is filled in by itself
@@ -114,9 +115,12 @@ function au_extra(): array
     $x = ['storm' => $n($j['storm'] ?? null), 'reception' => $n($j['reception'] ?? null), 'battery' => $on && in_array($j['battery'] ?? null, ['OK', 'Low'], true) ? $j['battery'] : null,
         'software' => is_string($j['software'] ?? null) ? $j['software'] : null,
         'latest' => is_string($j['aurora_latest'] ?? null) && preg_match('/^\d+(\.\d+){1,3}$/', $j['aurora_latest']) ? $j['aurora_latest'] : null,      // the newest release of Aurora, looked up once a day by the WeeWX computer
+        'newest' => array_filter(is_array($j['newest'] ?? null) ? $j['newest'] : [], fn(mixed $v): bool => is_string($v) && preg_match('/^\d+(\.\d+){1,3}$/', $v) === 1),              // the same for WeeWX and the driver
         'news' => array_values(array_filter(is_array($j['aurora_news'] ?? null) ? $j['aurora_news'] : [], 'is_string')),               // what is new in it, plain lines
         'station' => is_string($j['station'] ?? null) ? $j['station'] : null, 'driver' => is_string($j['driver'] ?? null) ? $j['driver'] : null,
-        'radio' => null, 'air' => null, 'sensors' => []];
+        'radio' => null, 'air' => null, 'sure' => null, 'sensors' => []];
+    $q = $j['sure'] ?? null;                                                // today's highs and lows that other readings agree with
+    if ($on && is_array($q) && is_string($q['day'] ?? null)) { $x['sure'] = ['day' => $q['day']] + array_map($n, array_intersect_key($q, ['hi' => 0, 'lo' => 0, 'gust' => 0, 'rain' => 0])); }
     $r = $j['radio'] ?? null;                                               // looked up once a week, so it stays when the numbers are old
     if (is_array($r) && is_string($r['link'] ?? null) && preg_match('#^https://wxradio\.org/[\w./%-]+$#D', $r['link']) && is_string($r['name'] ?? null) && $r['name'] !== '' && is_string($r['call'] ?? null) && is_numeric($r['miles'] ?? null)) {
         $x['radio'] = ['link' => $r['link'], 'name' => $r['name'], 'call' => $r['call'], 'freq' => is_numeric($r['freq'] ?? null) ? (string)$r['freq'] : '', 'miles' => (int)$r['miles'], 'local' => ($r['local'] ?? false) === true];
@@ -160,7 +164,7 @@ function au_base(): string
 function au_first_year(): int
 {
     $y = (int)date('Y');
-    foreach (glob(dirname(__DIR__) . '/NOAA/NOAA-[12][0-9][0-9][0-9]-[0-9][0-9].txt') ?: [] as $f) { $y = min($y, (int)substr(basename($f), 5, 4)); }
+    foreach (glob(dirname(__DIR__) . '/NOAA/NOAA-[12][0-9][0-9][0-9]-[0-9][0-9].txt') ?: [] as $f) { if (filesize($f) > 200) { $y = min($y, (int)substr(basename($f), 5, 4)); } }                // not the empty one that undo leaves
     return $y;
 }
 
@@ -196,6 +200,16 @@ function au_head(array $s, string $title, string $words, string $path, bool $pho
         . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;400;600;700&amp;family=Red+Hat+Display:wght@700;800&amp;display=swap">' . "\n";
 }
 
+// the parts of the More page, in the order of the menu. Only what this website has
+function au_more(array $s): array
+{
+    $o = [];
+    if (au_has_radio($s)) { $o['radio'] = 'NOAA Radio'; }
+    if ($s['airports']) { $o['airports'] = 'Airport Weather'; }
+    if ($s['buoys']) { $o['buoys'] = 'Ocean Buoys'; }
+    return $o + ['earthquakes' => 'Earthquakes', 'sky' => 'Sun and Moon'];
+}
+
 // the colored banner and the menu. $page: which menu button is lit. $extra: put between the two (the main page's alert bars)
 function au_top(array $s, string $page, string $extra = ''): string
 {
@@ -210,25 +224,38 @@ function au_top(array $s, string $page, string $extra = ''): string
         if ($k === 'webcam' && $s['webcam'] === '') { continue; }          // no webcam: no button
         $o .= '<a href="' . $b . $h . '"' . ($k === $page ? ' aria-current="page"' : '') . '>' . $t . '</a>';
     }
-    foreach ($s['own_pages'] as $t => $h) { if (is_string($h) && $h !== '') { $o .= '<a href="' . au_h(au_src($s, $h)) . '"' . ($h === $page ? ' aria-current="page"' : '') . '>' . au_h((string)$t) . '</a>'; } }
-    return $o . '</nav></div></header>';
+    $m = ''; $on = $page === 'more';                                        // the pull-down: the parts of the More page, then the owner's own pages
+    foreach (au_more($s) as $k => $t) { $m .= '<a href="' . $b . 'aurora/more.php#t-' . $k . '">' . ($k === 'radio' ? '<img src="' . $b . 'aurora/radio-icon.svg?v=' . au_version() . '" alt="">' : '') . $t . '</a>'; }
+    foreach ($s['own_pages'] as $t => $h) { if (is_string($h) && $h !== '') { $on = $on || $h === $page; $m .= '<a href="' . au_h(au_src($s, $h)) . '"' . ($h === $page ? ' aria-current="page"' : '') . '>' . au_h((string)$t) . '</a>'; } }
+    return $o . '<details class="md"><summary' . ($on ? ' class="on"' : '') . '>More<i aria-hidden="true"></i></summary><div class="mp">' . $m . '</div></details></nav></div></header>';
 }
 
 // where visitors can get the source code. The plugin's license asks for this link, so please keep it. Not public yet: blank = no link
 const AU_SOURCE = '';
+
+// who made Aurora: a box of its own on the About page and on the phone's More screen, and a line at the bottom of every page. Please keep it
+const AU_HOME = 'https://www.auburnweatherlive.com/';
+function au_maker(array $s): string
+{
+    $mine = preg_match('#^https?://(www\.)?auburnweatherlive\.com(/|$)#i', $s['address']) === 1;       // no "see his own station" on that station itself
+    return '<p>This website runs on Aurora for WeeWX, designed and created by <b>John Bonzey</b> of Auburn, Massachusetts.' . ($mine ? '' : ' See his own station at <a href="' . AU_HOME . '" rel="noopener">auburnweatherlive.com</a>.') . '</p>';
+}
+function au_by(): string { return '<a href="' . AU_HOME . '" rel="noopener">Aurora for WeeWX by John Bonzey</a>'; }
 
 // whose work and whose numbers this website stands on: on the About page and on the phone's More screen. The first one is about the plugin
 // this was made from; its license asks that the names stay. Please keep all of them. A source that this website does not use is left out
 function au_credits(array $s): string
 {
     $l = fn(string $u, string $t): string => '<a href="' . $u . '" rel="noopener">' . $t . '</a>';
-    $o = ['Made with Aurora for WeeWX. The readings are collected by ' . $l('https://www.weewx.com/', 'WeeWX') . '. The WeeWX plugin behind this site was made from ' . $l('https://github.com/ktrue/weewx-saratoga', 'weewx-saratoga')
+    $o = ['The readings are collected by ' . $l('https://www.weewx.com/', 'WeeWX') . '. The WeeWX plugin behind this site was made from ' . $l('https://github.com/ktrue/weewx-saratoga', 'weewx-saratoga')
         . ', written by Gary Roderick and kept up by Ken True of ' . $l('https://saratoga-weather.org/', 'Saratoga-Weather.org') . '.'];
     $a = au_extra()['air'];
     if ($a) {
         $o[] = '<b>Air quality:</b> ' . $l('https://www.airnow.gov/', 'EPA AirNow') . ($a['source'] !== '' ? ' and ' . au_h($a['source']) : '') . '. Preliminary readings for ' . au_h($a['area']) . '.';
     }
     if (is_file(dirname(__DIR__) . '/cache/uv-forecast.txt')) { $o[] = '<b>UV forecast:</b> ' . $l('https://www.temis.nl/uvradiation/', 'TEMIS') . ', the Netherlands.'; }
+    $w = is_file(__DIR__ . '/normals.json') ? json_decode((string)file_get_contents(__DIR__ . '/normals.json'), true) : null;
+    if (is_string($w['name'] ?? null)) { $o[] = '<b>Normals:</b> NOAA, 1991 to 2020, for ' . au_h($w['name']) . ', about ' . (int)($w['miles'] ?? 0) . ' miles away, from the ' . $l('https://www.rcc-acis.org/', 'Regional Climate Centers') . '. Records are always this station\'s own.'; }
     $o[] = '<b>Forecasts and alerts:</b> National Weather Service. <b>Radar and USA extremes:</b> NOAA.' . ($s['buoys'] ? ' <b>Buoys:</b> National Data Buoy Center.' : '') . ' <b>Earthquakes:</b> U.S. Geological Survey.';
     $o[] = '<b>Map:</b> &copy; ' . $l('https://www.openstreetmap.org/copyright', 'OpenStreetMap') . ' contributors, OpenMapTiles and OpenFreeMap, drawn with MapLibre.';
     if (str_starts_with($s['radio_link'], 'https://wxradio.org/') || ($s['radio_link'] === '' && au_has_radio($s))) { $o[] = '<b>NOAA Weather Radio sound:</b> the volunteers of ' . $l('https://wxradio.org/', 'wxradio.org') . '.'; }
@@ -245,10 +272,10 @@ function au_bottom(array $s): string
     foreach (['contact_link' => 'Contact', 'tip_link' => 'Support this station'] as $k => $t) { if (preg_match('#^(https?://|mailto:|/)#', $s[$k])) { $l[] = '<a href="' . au_h($s[$k]) . '" rel="noopener">' . $t . '</a>'; } }
     if (AU_SOURCE !== '') { $l[] = '<a href="' . au_h(AU_SOURCE) . '" rel="noopener">Source code</a>'; }
     return '<footer class="ftr">&copy; ' . date('Y') . ' ' . au_h($s['name']) . '. Radar: NOAA. Map: &copy; OpenStreetMap contributors. Forecasts and alerts: National Weather Service.' . (au_extra()['air'] ? ' Air quality: EPA AirNow, preliminary.' : '') . ($l ? ' ' . implode(' &middot; ', $l) : '')
-        . '<br>Never base important decisions on this or any weather information from the internet.</footer>';
+        . '<br>Never base important decisions on this or any weather information from the internet.<br>' . au_by() . '</footer>';
 }
 
-// one of the inner pages: Radar, Forecast, Webcam, Graphs, Records, Station
+// one of the inner pages: Radar, Forecast, Webcam, Graphs, Records, Station, More
 function au_page(string $page, string $title, string $words, callable $body): void
 {
     $s = au_settings(); au_no_store(); $b = au_h($s['base']); $v = au_version();

@@ -1,5 +1,5 @@
 <?php
-// radio-part.php - the NOAA Weather Radio part. The Station page and the phone version both show it.
+// radio-part.php - the NOAA Weather Radio part. The More page and the phone version both show it.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
 // Version 0.4.5   28-Dec-2026

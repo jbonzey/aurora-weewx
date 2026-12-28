@@ -39,8 +39,8 @@ return [
     'snow_from'    => '',                    // where it is measured, for example 'Springfield Airport'
 
     // ---- the Station page. Whatever is blank has no button there ----
-    'airports'     => [],                    // airports for the METAR table, for example ['KSPI' => 'Springfield, IL', 'KPIA' => 'Peoria, IL']. None = the nearest one above
-    'buoys'        => [],                    // ocean and Great Lakes buoys, for example ['45007' => 'South Lake Michigan']
+    'airports'     => [],                    // airports for Airport Weather in the More menu, for example ['KSPI' => 'Springfield, IL', 'KPIA' => 'Peoria, IL']. None = the nearest one above
+    'buoys'        => [],                    // ocean and Great Lakes buoys, in the More menu, for example ['45007' => 'South Lake Michigan']
     'madis_id'     => '',                    // your CWOP or MADIS number, for example 'C1234'. Gives a button to your data quality results
     'about'        => '',                    // a few words about your station. A blank line starts a new paragraph
     'about_more'   => [],                    // more boxes on the About page, for example ['The town' => 'A few words about it']
@@ -48,7 +48,7 @@ return [
     'contact_form' => '',                    // a contact form page of your own on this website. Blank = no Contact button there
 
     // ---- extras ----
-    'own_pages'    => [],                    // pages of your own that get a button in the menu, for example ['Garden' => 'garden/']
+    'own_pages'    => [],                    // pages of your own that get a line in the More menu, for example ['Garden' => 'garden/']
     'max_gust'     => 120,                   // gusts over this many mph are treated as a mistake
     'tip_link'     => '',                    // a tip jar page. Blank = not shown
     'contact_link' => '',                    // a contact page or 'mailto:...'. Blank = not shown

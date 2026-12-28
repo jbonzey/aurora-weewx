@@ -19,8 +19,10 @@ You answer a few questions in your web browser. Aurora does the rest.
 - **Weather alerts.** Watches, warnings and advisories for your place, right at the top.
 - **Radar.** A moving map from NOAA that shows rain and snow in different colors, with the alerts drawn on it. No account and no key needed.
 - **Graphs.** The last day, month, year and two hours. Slide along any graph to read it.
-- **Records.** Every day since your station began, highs and lows, this date in other years, monthly reports, sun and moon.
+- **Record alerts.** "New station high", "New station record: wettest December day". On your front page the moment it happens, until midnight. For stations with 10 years of readings.
+- **History.** Every day since your station began, highs and lows, this date in other years, monthly reports, sun and moon.
 - **A real phone version.** Not a shrunken page: big numbers, big buttons, and it opens by itself on a phone.
+- **A More menu.** NOAA Weather Radio, airport weather, earthquakes, sun and moon, and ocean buoys if you want them.
 - **A Station page.** Shows at a glance whether everything is working, from the battery to the last upload.
 
 ### The week ahead and hour by hour
@@ -91,7 +93,7 @@ Type your password if it asks. Nothing shows while you type, and that is normal.
 | --- | --- | --- |
 | Your station | Name, town, place on the map, time zone | Check the town. It can show a bigger town nearby. Visitors only ever get a rounded place, within about a mile |
 | Website FTP login | Your web address and the login from your web host | Click **Test this login**. The folder is often `/public_html`. If your login opens right in the folder of the website, it is just `/` |
-| Weather history | Nothing. It is found by itself | Most people leave the box for older reports blank |
+| Weather history | A folder with older monthly reports, if you used another weather program before WeeWX | The WeeWX history is found by itself. See [Older reports](#older-reports) |
 | Webcam | Do you have one? | No is fine. The rest fills the space |
 | Extra sensors | Which ones to show, and a name for each | For example Greenhouse or Garage |
 | Extras | CWOP number, contact, a few words about your station | Everything can stay blank |
@@ -101,6 +103,26 @@ Type your password if it asks. Nothing shows while you type, and that is normal.
 **5. Click Install.** WeeWX keeps running while everything is made ready, then restarts once. Sending the website the first time takes 5 to 20 minutes. When you see **Your website is ready**, it is online.
 
 No screen on that computer? It gives you an address to open on another computer at home. Or use `sudo python3 aurora setup --text` to answer in the terminal window.
+
+## Older reports
+
+Did your station run with another weather program before WeeWX? Give the setup those monthly reports, and Aurora counts them with your own history. **With 10 years of readings you get your own records, record alerts and your own averages.** With less, averages are NOAA's 1991-2020 normals from the closest official station, labeled that way, and nothing is called a record yet. Records always come from your own station, never from NOAA. When you reach 10 years, it changes over by itself.
+
+The files have to be the **standard NOAA monthly report, laid out the way WeeWX makes it**:
+
+- One text file for each month, named with the year and the month: `NOAA-2015-03.txt` is March 2015
+- All of them together in one folder on the WeeWX computer
+- One line for each day, with these columns in this order: day, average temperature, high, time, low, time, heating degree days, cooling degree days, rain, average wind, top gust, time, wind direction
+- Two numbers for the day (`01`, `02`) and 24-hour times (`14:27`, not `2:27 PM`)
+- °F, inches and mph
+
+A line looks like this:
+
+```
+ 02   34.3   43.3  14:27   28.8  03:21   30.7    0.0   0.00   0.8   11.0  12:42   258
+```
+
+[Here is a whole file](setup/sample-report/NOAA-2015-03.txt) to compare with. The setup checks every file and tells you which ones it cannot use, and why. Your files are only read. For a month that WeeWX has itself, WeeWX's own report is used. You can add reports later too: run `sudo aurora setup` again.
 
 ## Later
 
@@ -121,6 +143,7 @@ Your Station page tells you when there is a new version. Aurora never updates by
 - **Your web host:** one login for each round of reports, never more. After a refused password, an hour of rest.
 - **The list of stations:** only if you say yes. Your site's name, town, state and web address are then shown on auburnweatherlive.com. Change your answer with `sudo aurora setup`, and you are off it.
 - **Updates:** never by themselves. The Station page tells when there is a new release. GitHub is asked once a day, by your computer.
+- **Normals:** found by themselves. Once, your computer gets NOAA's 1991-2020 normal high, low and rain of the closest official station, up to 50 miles away. Your Station page names it under About. They are never mixed with your own readings.
 - **Air quality:** found by itself. Every half hour your computer reads the EPA's AirNow list and uses the closest place with official readings, up to 50 miles away. Nothing that close? Then the sunburn forecast is shown in its place.
 - **NOAA Weather Radio:** found by itself. Once a week, and after an update, your computer looks which stations are playing on wxradio.org, and the closest one that is meant for your county starts by itself on the radio page, up to 75 miles away. When none is that close, nothing plays until a visitor picks one. Visitors can pick any other station from a list or a map. Want another one to open first, or none? See `radio_link` and `radio_auto` in `website/aurora-settings.sample.php`.
 
