@@ -54,6 +54,19 @@ You answer a few questions in your web browser. Aurora does the rest.
 
 Aurora gets its numbers from WeeWX, so it is not tied to one brand of station.
 
+## Will it slow my computer down?
+
+Hardly. We measured WeeWX for an hour by itself, and then for an hour with Aurora, on the same computer with the same station:
+
+| | WeeWX alone | With Aurora | Difference |
+| --- | --- | --- | --- |
+| Processor, average (of one core) | 12.9 % | 13.2 % | about a third of 1 % |
+| Processor, busiest 10 seconds | 26 % | 32 % | 6 % |
+| Memory | 58 MB | 109 MB | about 50 MB |
+| Written to disk in a day | 326 MB | 442 MB | 116 MB |
+
+This was a small desktop computer (Intel Core i5-8259U). Much of what WeeWX itself uses here goes to the radio receiver of this station. A Raspberry Pi is slower, so the processor numbers will be higher there; we have not measured one yet. If you run Aurora on a Pi, tell us how it does.
+
 ## Set it up, step by step
 
 It takes about 10 minutes. Do this on the computer that runs WeeWX.
