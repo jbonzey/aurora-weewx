@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.3   28-Dec-2026
+// Version 0.4.4   28-Dec-2026
 // Revision history
+//   0.4.4  28-Dec-2026  the closest official air quality is filled in by itself; everybody whose work or numbers are used is named, on every website
 //   0.4.3  28-Dec-2026  the closest NOAA Weather Radio station is filled in by itself
 //   0.4.1  27-Dec-2026  the owner's own pages can have a button in the menu
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
@@ -17,7 +18,7 @@ if (PHP_VERSION_ID < 80300) { au_stop('This website needs PHP 8.3 or newer', 'Th
 const AU_DEFAULTS = [
     'name' => '', 'place' => '', 'motto' => '', 'address' => '', 'banner_photo' => '', 'banner_photo_words' => '',
     'town' => '', 'state' => '', 'latitude' => null, 'longitude' => null, 'elevation_ft' => null, 'timezone' => '',
-    'airport' => '', 'radar' => '', 'radar_name' => '', 'satellite' => '', 'other_places' => [], 'aqi_feed' => '',
+    'airport' => '', 'radar' => '', 'radar_name' => '', 'satellite' => '', 'other_places' => [],
     'max_gust' => 120, 'snow' => false, 'snow_from' => '',
     'webcam' => '', 'webcam_video' => '', 'webcam_words' => '',
     'airports' => [], 'buoys' => [], 'buoy_map' => [], 'madis_id' => '', 'sensor_names' => [], 'sensor_title' => 'Extra sensors', 'sensors_on_front' => true,
@@ -78,7 +79,6 @@ function au_settings(bool $quiet = false): ?array
     }
     $s['latitude'] = (float)$s['latitude']; $s['longitude'] = (float)$s['longitude'];
     if ($s['place'] === '') { $s['place'] = $s['town'] . ', ' . $s['state']; }
-    $s['aqi_feed'] = preg_match('/^\d{1,5}$/', trim((string)$s['aqi_feed'])) ? 'https://feeds.enviroflash.info/rss/realtime/' . trim((string)$s['aqi_feed']) . '.xml' : '';
     date_default_timezone_set($s['timezone']);
     // Visitors' browsers get a rounded location (within about a mile), never the station's exact spot. That is close enough for forecasts and the map.
     $s['point'] = sprintf('%.2f,%.2f', $s['latitude'], $s['longitude']);
@@ -115,10 +115,19 @@ function au_extra(): array
         'latest' => is_string($j['aurora_latest'] ?? null) && preg_match('/^\d+(\.\d+){1,3}$/', $j['aurora_latest']) ? $j['aurora_latest'] : null,      // the newest release of Aurora, looked up once a day by the WeeWX computer
         'news' => array_values(array_filter(is_array($j['aurora_news'] ?? null) ? $j['aurora_news'] : [], 'is_string')),               // what is new in it, plain lines
         'station' => is_string($j['station'] ?? null) ? $j['station'] : null, 'driver' => is_string($j['driver'] ?? null) ? $j['driver'] : null,
-        'radio' => null, 'sensors' => []];
+        'radio' => null, 'air' => null, 'sensors' => []];
     $r = $j['radio'] ?? null;                                               // looked up once a day, so it stays when the numbers are old
     if (is_array($r) && is_string($r['link'] ?? null) && preg_match('#^https://wxradio\.org/[\w./%-]+$#D', $r['link']) && is_string($r['name'] ?? null) && $r['name'] !== '' && is_string($r['call'] ?? null) && is_numeric($r['miles'] ?? null)) {
         $x['radio'] = ['link' => $r['link'], 'name' => $r['name'], 'call' => $r['call'], 'freq' => is_numeric($r['freq'] ?? null) ? (string)$r['freq'] : '', 'miles' => (int)$r['miles'], 'local' => ($r['local'] ?? false) === true];
+    }
+    $a = $j['air'] ?? null;                                                 // official air quality, looked up every half hour. After 6 hours it is not "now" any more
+    if (is_array($a) && is_string($a['area'] ?? null) && $a['area'] !== '' && is_numeric($a['time'] ?? null) && time() - $a['time'] <= 21600) {
+        $v = fn(string $k): ?int => is_numeric($a[$k] ?? null) && $a[$k] >= 0 && $a[$k] <= 500 ? (int)$a[$k] : null;
+        $v = [$v('pm25'), $v('pm10'), $v('o3')]; $on = array_filter($v, 'is_int');
+        if ($on) {
+            $x['air'] = ['aqi' => max($on), 'v' => $v, 'area' => $a['area'] . (is_string($a['state'] ?? null) && $a['state'] !== '' ? ', ' . $a['state'] : ''), 'miles' => (int)($a['miles'] ?? 0),
+                'source' => is_string($a['source'] ?? null) ? $a['source'] : '', 'time' => (int)$a['time']];
+        }
     }
     foreach (is_array($j['sensors'] ?? null) ? $j['sensors'] : [] as $s) {
         if (!is_array($s) || !is_string($s['name'] ?? null) || $s['name'] === '') { continue; }
@@ -207,12 +216,30 @@ function au_top(array $s, string $page, string $extra = ''): string
 // where visitors can get the source code. The plugin's license asks for this link, so please keep it. Not public yet: blank = no link
 const AU_SOURCE = '';
 
+// whose work and whose numbers this website stands on: on the About page and on the phone's More screen. The first one is about the plugin
+// this was made from; its license asks that the names stay. Please keep all of them. A source that this website does not use is left out
+function au_credits(array $s): string
+{
+    $l = fn(string $u, string $t): string => '<a href="' . $u . '" rel="noopener">' . $t . '</a>';
+    $o = ['Made with Aurora for WeeWX. The readings are collected by ' . $l('https://www.weewx.com/', 'WeeWX') . '. The WeeWX plugin behind this site was made from ' . $l('https://github.com/ktrue/weewx-saratoga', 'weewx-saratoga')
+        . ', written by Gary Roderick and kept up by Ken True of ' . $l('https://saratoga-weather.org/', 'Saratoga-Weather.org') . '.'];
+    $a = au_extra()['air'];
+    if ($a) {
+        $o[] = '<b>Air quality:</b> ' . $l('https://www.airnow.gov/', 'EPA AirNow') . ($a['source'] !== '' ? ' and ' . au_h($a['source']) : '') . '. Preliminary readings for ' . au_h($a['area']) . '.';
+    }
+    if (is_file(dirname(__DIR__) . '/cache/uv-forecast.txt')) { $o[] = '<b>UV forecast:</b> ' . $l('https://www.temis.nl/uvradiation/', 'TEMIS') . ', the Netherlands.'; }
+    $o[] = '<b>Forecasts and alerts:</b> National Weather Service. <b>Radar and USA extremes:</b> NOAA.' . ($s['buoys'] ? ' <b>Buoys:</b> National Data Buoy Center.' : '') . ' <b>Earthquakes:</b> U.S. Geological Survey.';
+    $o[] = '<b>Map:</b> &copy; ' . $l('https://www.openstreetmap.org/copyright', 'OpenStreetMap') . ' contributors, OpenMapTiles and OpenFreeMap, drawn with MapLibre.';
+    if (str_starts_with($s['radio_link'], 'https://wxradio.org/')) { $o[] = '<b>NOAA Weather Radio sound:</b> the volunteers of ' . $l('https://wxradio.org/', 'wxradio.org') . '.'; }
+    return '<p>' . implode('</p><p>', $o) . '</p>';
+}
+
 function au_bottom(array $s): string
 {
     $l = [];
     foreach (['contact_link' => 'Contact', 'tip_link' => 'Support this station'] as $k => $t) { if (preg_match('#^(https?://|mailto:|/)#', $s[$k])) { $l[] = '<a href="' . au_h($s[$k]) . '" rel="noopener">' . $t . '</a>'; } }
     if (AU_SOURCE !== '') { $l[] = '<a href="' . au_h(AU_SOURCE) . '" rel="noopener">Source code</a>'; }
-    return '<footer class="ftr">&copy; ' . date('Y') . ' ' . au_h($s['name']) . '. Radar: NOAA. Map: &copy; OpenStreetMap contributors. Forecasts and alerts: National Weather Service.' . ($l ? ' ' . implode(' &middot; ', $l) : '')
+    return '<footer class="ftr">&copy; ' . date('Y') . ' ' . au_h($s['name']) . '. Radar: NOAA. Map: &copy; OpenStreetMap contributors. Forecasts and alerts: National Weather Service.' . (au_extra()['air'] ? ' Air quality: EPA AirNow, preliminary.' : '') . ($l ? ' ' . implode(' &middot; ', $l) : '')
         . '<br>Never base important decisions on this or any weather information from the internet.</footer>';
 }
 

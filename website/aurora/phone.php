@@ -2,8 +2,9 @@
 // phone.php - the phone version. cell.php at the top of the website shows it
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.3   28-Dec-2026
+// Version 0.4.4   28-Dec-2026
 // Revision history
+//   0.4.4  28-Dec-2026  credits and sources on the More screen
 //   0.4.3  28-Dec-2026  a few words about the weather radio: how far away it is, and whether it is meant for this county
 //   0.4.1  27-Dec-2026  the owner's own pages can have a button
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
@@ -48,6 +49,7 @@ au_no_store();
 <nav class="panel menu" aria-label="More pages"><a href="#temp">Temperature</a><a href="#rain">Rain</a><a href="#wind">Wind</a><a href="#baro">Barometer</a><?php if ($s['snow']) { ?><a href="#snow">Snow</a><?php } ?><?php if ($s['sensors_on_front'] && au_extra()['sensors']) { ?><a href="#extra">Extra sensors</a><?php } ?><a href="#sky">Sun, moon, air</a><a href="#fronts">Fronts</a><?php if ($s['radio_link'] !== '') { ?><a href="#radio">NOAA Radio</a><?php } ?><a href="#status">Station Status</a></nav>
 <nav class="panel menu" aria-label="Pages on the full site"><h2>On the full site</h2><a href="<?= $b ?>aurora/graphs.php">Graphs</a><a href="<?= $b ?>aurora/records.php">Records</a><?php foreach ($s['own_pages'] as $t => $h) { if (is_string($h) && $h !== '') { ?><a href="<?= au_h(au_src($s, $h)) ?>"><?= au_h((string)$t) ?></a><?php } } ?><?php if ($s['contact_link'] !== '') { ?><a href="<?= au_h($s['contact_link']) ?>">Contact</a><?php } ?></nav>
 <?php if ($s['tip_link'] !== '') { ?><a class="bt coffee" href="<?= au_h($s['tip_link']) ?>" target="_blank" rel="noopener">Support this station</a><?php } ?>
+<details class="panel cr"><summary>Credits and sources</summary><?= au_credits($s) ?></details>
 <p class="foot">&copy; <?= date('Y') ?> <?= au_h($s['name']) ?>. Readings by <a href="https://www.weewx.com/" id="sw">WeeWX</a>. Never base important decisions on this or any weather information obtained from the Internet.</p></main></div>
 <nav class="tabs" aria-label="Main"><a href="#now"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>Now</a><a href="#radar"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9M12 12l6-7"/></svg>Radar</a><a href="#forecast"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .6-7.900 6 6 0 0 0-11.500 1.300A3.400 3.400 0 0 0 7 18z"/></svg>Forecast</a><?php if ($s['webcam'] !== '') { ?><a href="#webcam"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 11l6-3v8l-6-3"/></svg>Webcam</a><?php } ?><a href="#more"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More</a></nav>
 <script src="<?= $b ?>aurora/aurora-pages.js?v=<?= $v ?>"></script>

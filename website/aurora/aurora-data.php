@@ -2,8 +2,9 @@
 // aurora-data.php - hands the station's numbers to the pages as JSON.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.2   27-Dec-2026
+// Version 0.4.4   28-Dec-2026
 // Revision history
+//   0.4.4  28-Dec-2026  air quality from the WeeWX computer, for any place, with its own picture box
 //   0.4.2  27-Dec-2026  a temperature that is missing makes only itself "--", not all the tables
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
 //   0.3.0  27-Dec-2026  first version for any place
@@ -170,7 +171,7 @@ function aw_groups(): array
     $dir = aw_t('dirlabel'); $spd = aw_n('avgspd');
     $trend = aw_t('pressuretrendname3hour');
 
-    $aq = aw_aqi(); $aqi = null;                                 // names of the EPA's AQI ranges
+    $aq = au_extra()['air']['aqi'] ?? null; $aqi = null;                                 // names of the EPA's AQI ranges
     if ($aq !== null) {
         $w = $aq <= 50 ? 'Good' : ($aq <= 100 ? 'Moderate' : ($aq <= 150 ? 'Poor for some' : ($aq <= 200 ? 'Unhealthy' : ($aq <= 300 ? 'Very unhealthy' : 'Hazardous'))));
         $aqi = aw_f($aq, 0) . ' ' . $w;
@@ -285,16 +286,6 @@ function aw_rain_by_now(int $mon, int $day, int $yr): ?float
         if ($any) { $n++; }
     }
     return $n ? round($sum + $rain / $n, 2) : null;                         // no reports: "--", never a sum with a month missing
-}
-
-// the air quality number from the saved feed (EnviroFlash). aqi-uv-cache-refresh.php saves it about every 15 minutes; older than 6 hours is not "now"
-function aw_aqi(): ?float
-{
-    global $AWroot, $SITE;
-    if ($SITE['aqi_feed'] === '') { return null; }
-    $f = $AWroot . '/cache/aqi-realtime-cache.xml';
-    if (!is_file($f) || time() - (int)filemtime($f) > 21600) { return null; }
-    return preg_match('/-\s*(\d{1,3})\s+AQI\b/', (string)file_get_contents($f), $m) ? (float)$m[1] : null;
 }
 
 // the UV forecast by day, 20261225 => 1.3, from the saved page of temis.nl (KNMI/ESA)
@@ -457,7 +448,8 @@ function aw_snow_avg(int $now): ?float
     }
     return $by ? round(array_sum($by) / count($by), 1) : null;
 }
-// the picture boxes beside the graphs. season: snow from October 15 to April 15, sun from April 16 to October 14. Without the snow part it is the sun all year
+// the picture boxes beside the graphs. season: snow from October 15 to April 15, sun from April 16 to October 14. Without the snow part it is not winter all year.
+// not winter: the air quality, or the sunburn forecast where no official air quality is near
 function aw_boxes(): array
 {
     global $SITE;
@@ -465,7 +457,8 @@ function aw_boxes(): array
     $uv = []; $all = aw_uv(); $noon = mktime(12, 0, 0, (int)aw_n('date_month'), (int)aw_n('date_day'), (int)aw_n('date_year'));
     for ($i = 0; $i < 5; $i++) { $t = strtotime("+$i day", $noon); $uv[] = [$i ? date('D', $t) : 'Today', $all[date('Ymd', $t)] ?? null]; }
     $cb = aw_n('chandler');                                                // same limits as "Fire danger" in the tables
-    return ['season' => $snow ? 'snow' : 'sun', 'snow' => $snow ? aw_n('snowseasonin') : null, 'normal' => $norm, 'uv' => $all ? $uv : null,
+    $air = au_extra()['air'];
+    return ['season' => $snow ? 'snow' : ($air ? 'air' : 'sun'), 'air' => $air ? ['aqi' => $air['aqi'], 'v' => $air['v'], 'area' => $air['area'], 'at' => date('g a', $air['time'])] : null, 'snow' => $snow ? aw_n('snowseasonin') : null, 'normal' => $norm, 'uv' => $all ? $uv : null,
         'fire' => $cb === null ? null : ($cb < 50 ? 0 : ($cb < 75 ? 1 : ($cb < 90 ? 2 : ($cb <= 97.5 ? 3 : 4)))), 'dry' => aw_n('dayswithnorain'), 'hum' => aw_n('humidity'), 'gust' => aw_n('gstspd')];
 }
 

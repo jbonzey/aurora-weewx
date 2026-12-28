@@ -1,15 +1,15 @@
 <?php
-// aqi-uv-cache-refresh.php - keeps the air quality reading and the UV forecast saved, so no visitor ever waits on another website.
+// aqi-uv-cache-refresh.php - keeps the UV forecast saved, so no visitor ever waits on another website.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.0   27-Dec-2026
+// Version 0.4.4   28-Dec-2026
 // Revision history
+//   0.4.4  28-Dec-2026  only the UV forecast; the air quality comes from the WeeWX computer now
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
 //   0.3.0  27-Dec-2026  first version for any place
-//   air quality: the feed named in aurora-settings.php (feeds.enviroflash.info), saved as cache/aqi-realtime-cache.xml
 //   UV forecast: www.temis.nl, saved as cache/uv-forecast.txt
-// A timed job opens this address every 5 minutes. Each run downloads only what is due: air quality about every 14 minutes, UV about
-// every 55. A failed download is tried again on the next run and the last good copy stays. ?force=1 downloads both right now.
+// The air quality used to be here too, so the name stayed. It comes from the WeeWX computer now (aurora_air.py).
+// A timed job opens this address every 5 minutes. A run downloads only when the saved copy is about 55 minutes old. A failed download is tried again on the next run and the last good copy stays. ?force=1 downloads it right now.
 // One copy runs at a time. A download is checked before it is saved, and saved by renaming, so a page never reads half a file.
 // Log: cache/aqi-uv-refresh.log
 require __DIR__ . '/aurora/setup.php';
@@ -84,49 +84,6 @@ if ($lock && !flock($lock, LOCK_EX | LOCK_NB)) {
 
 $force = !empty($_GET['force']);
 
-// true when the text holds a real reading, for example "Moderate - 56 AQI - Particle Pollution"
-function auv_has_reading($text)
-{
-    return preg_match('/\b\d+\s+AQI\b/', $text) === 1;
-}
-
-// ============================== AQI ==============================
-$aqiUrl   = $S['aqi_feed'];                    // blank = no air quality on this website
-$aqiCache = $cacheDir . 'aqi-realtime-cache.xml';
-$aqiDue   = 840;      // download when the saved copy is at least this many seconds old
-$aqiGood  = $cacheDir . 'aqi-last-reading.txt';   // its file time = when a real reading was last downloaded
-$aqiKeep  = 10800;    // keep the last real reading at most this many seconds (3 hours)
-$aqiAge   = is_file($aqiCache) ? (time() - (int)@filemtime($aqiCache)) : -1;
-
-if ($aqiUrl !== '' && ($force || $aqiAge < 0 || $aqiAge >= $aqiDue)) {
-    list($code, $body, $err, $took) = auv_fetch($aqiUrl, false, $S['agent'], '');
-    // good = HTTP 200 and a real feed with at least one <item>
-    $good = false;
-    if ($code === 200 && $body !== '') {
-        $prev = libxml_use_internal_errors(true);
-        $doc  = new DOMDocument();
-        $good = $doc->loadXML($body, LIBXML_NONET) && $doc->getElementsByTagName('item')->length >= 1;
-        libxml_clear_errors();
-        libxml_use_internal_errors($prev);
-    }
-    // how old is the last real reading? (-1 = the saved copy has none, so nothing worth keeping)
-    $readAge = -1;
-    if ($aqiAge >= 0 && auv_has_reading((string)@file_get_contents($aqiCache))) {
-        $readAge = is_file($aqiGood) ? (time() - (int)@filemtime($aqiGood)) : $aqiAge;
-    }
-    if ($good && !auv_has_reading($body) && $readAge >= 0 && $readAge < $aqiKeep) {
-        if (!is_file($aqiGood)) { @touch($aqiGood, time() - $readAge); }
-        @touch($aqiCache);                                 // next try at the normal time, about 15 minutes from now
-        auv_log("AQI NO READING: " . strlen($body) . " bytes, took {$took}s - last good reading kept ({$readAge}s old)");
-    } elseif ($good && auv_save($aqiCache, $body)) {
-        if (auv_has_reading($body)) { @touch($aqiGood); }
-        @unlink($cacheDir . 'aqi-realtime-retry.txt');     // clear the old page-side "failed" marker
-        auv_log((auv_has_reading($body) ? "AQI OK: " : "AQI SAVED WITHOUT A READING: ") . strlen($body) . " bytes, took {$took}s (previous cache age {$aqiAge}s)");
-    } else {
-        auv_log("AQI FAILED: http=$code err='$err' size=" . strlen($body) . " took={$took}s - previous cache kept (age {$aqiAge}s)");
-    }
-}
-
 // ============================== UV forecast ==============================
 $lat = round($S['latitude'], 2);
 $lon = round($S['longitude'], 2);
@@ -153,4 +110,4 @@ if ($force || $uvAge < 0 || $uvAge >= $uvDue) {
     }
 }
 
-if (!isset($code)) { echo "Nothing due yet (AQI cache {$aqiAge}s old, UV cache {$uvAge}s old). Add ?force=1 to refresh both now.\n"; }
+if (!isset($code)) { echo "Nothing due yet (UV cache {$uvAge}s old). Add ?force=1 to refresh it now.\n"; }

@@ -121,6 +121,7 @@ Your Station page tells you when there is a new version. Aurora never updates by
 - **Your web host:** one login for each round of reports, never more. After a refused password, an hour of rest.
 - **The list of stations:** only if you say yes. Your site's name, town, state and web address are then shown on auburnweatherlive.com. Change your answer with `sudo aurora setup`, and you are off it.
 - **Updates:** never by themselves. The Station page tells when there is a new release. GitHub is asked once a day, by your computer.
+- **Air quality:** found by itself. Every half hour your computer reads the EPA's AirNow list and uses the closest place with official readings, up to 50 miles away. Nothing that close? Then the sunburn forecast is shown in its place.
 - **NOAA Weather Radio:** found by itself. Once a day your computer looks for the closest station playing on wxradio.org, up to 75 miles away. Want another one, or none? See `radio_link` and `radio_auto` in `website/aurora-settings.sample.php`.
 
 ## Questions and problems

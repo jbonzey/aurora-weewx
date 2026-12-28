@@ -27,7 +27,6 @@ return [
     'radar_name'   => '',                    // its name, for example 'Lincoln, Illinois'
     'satellite'    => '',                    // satellite picture: ne, se, cgl (Great Lakes), umv (Upper Mississippi), smv (Lower Mississippi), sp (Southern Plains),
                                              // nr (Northern Rockies), sr (Southern Rockies), pnw (Northwest), psw (Southwest), ak (Alaska). Blank = whole country only
-    'aqi_feed'     => '',                    // the number of your city's EnviroFlash air quality feed. Blank = no air quality
     'other_places' => [],                    // more towns for the Forecast page, US only, for example ['Chicago, IL' => '41.88,-87.63']. None = no menu
 
     // ---- webcam ----
