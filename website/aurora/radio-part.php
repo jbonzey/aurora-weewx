@@ -1,9 +1,10 @@
 <?php
-// radio-part.php - the NOAA Weather Radio part. The More page and the phone version both show it.
+// radio-part.php - the NOAA Weather Radio part. The NOAA Radio page and the phone version both show it.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.5   28-Dec-2026
+// Version 0.7.0   29-Dec-2026
 // Revision history
+//   0.7.0  29-Dec-2026  the radio has a page of its own
 //   0.4.5  28-Dec-2026  first version
 // The idea of a player with every station comes from the radio player of Ken True (Saratoga-Weather.org), first made by Chappelleweather.com.
 // The station that opens first comes from the settings. When there is none within 75 miles, nothing plays by itself and visitors pick one. The others come from radio-stations.json, which the WeeWX computer sends; without that file there is just the one.

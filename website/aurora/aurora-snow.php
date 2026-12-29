@@ -2,8 +2,9 @@
 // aurora-snow.php - the snowfall behind every page: the official numbers, what the owner typed in, winters, and the line on the Station page.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.6.0   28-Dec-2026
+// Version 0.7.0   29-Dec-2026
 // Revision history
+//   0.7.0  29-Dec-2026  an ordinary winter is the average of the last 20, and NOAA's normal only where there are fewer than 10
 //   0.6.0  28-Dec-2026  first version
 // Two small files, both in this folder:
 //   snow.json         from the WeeWX computer (aurora_snow.py): the days with snow at the official station, the days without a number, today's report
@@ -81,12 +82,23 @@ function as_average(array $a): ?array
     $L = array_slice(array_column(array_filter(as_winters($a), fn(array $w): bool => $w['whole']), 'sum'), -20);
     return $L ? [round(array_sum($L) / count($L), 1), count($L)] : null;
 }
-// what an ordinary winter brings here: NOAA's normal; where NOAA has none, the average above. [inches, is it NOAA's?]
+// what an ordinary winter brings here, the same yardstick on every page: the average of the last 20 winters. A snow station with fewer than 10 whole
+// winters on file: NOAA's normal, 1991 to 2020. [inches, is it NOAA's?, how many winters], or null when there is neither
 function as_usual(array $a): ?array
 {
-    if ($a['normals']) { return [round(array_sum($a['normals']), 1), true]; }
     $v = as_average($a);
-    return $v && $a['mode'] === 'auto' && $v[1] >= 10 && $v[0] > 0 ? [$v[0], false] : null;
+    if ($v && $a['mode'] === 'auto' && $v[1] >= 10) { return [$v[0], false, $v[1]]; }
+    return $a['normals'] ? [round(array_sum($a['normals']), 1), true, 0] : null;
+}
+// the same for one month, 1 to 12, out of the same winters: inches, or null
+function as_usual_month(array $a, int $m): ?float
+{
+    $u = as_usual($a);
+    if ($u === null) { return null; }
+    if ($u[1]) { return $a['normals'][$m - 1]; }
+    $W = array_slice(array_keys(array_filter(as_winters($a), fn(array $w): bool => $w['whole'])), -20); $t = 0.0;
+    foreach ($a['days'] as $d => $v) { if ($v !== null && (int)substr((string)$d, 5, 2) === $m && in_array(as_winter((string)$d), $W, true)) { $t += $v; } }
+    return round($t / count($W), 1);
 }
 
 // this month and this winter so far, and the days with snow in them
@@ -128,5 +140,5 @@ function as_send(array $s): array
     $W = as_winters($a); $v = as_average($a);
     return ['ok' => true, 'mode' => $a['mode'], 'name' => $a['name'], 'morning' => $a['morning'], 'from' => (string)array_key_first($a['days']) ?: as_day(), 'to' => (string)array_key_last($a['days']) ?: as_day(),
         'snow' => (object)array_filter($a['days'], fn(?float $x): bool => $x !== null && ($x > 0 || $a['mode'] === 'hand')), 'none' => array_keys(array_filter($a['days'], 'is_null')), 'typed' => array_keys($a['typed']),
-        'whole' => array_keys(array_filter($W, fn(array $w): bool => $w['whole'])), 'miss' => (object)array_filter(array_map(fn(array $w): int => $w['miss'], $W)), 'normal' => $a['normals'] ? round(array_sum($a['normals']), 1) : null, 'average' => $v];
+        'whole' => array_keys(array_filter($W, fn(array $w): bool => $w['whole'])), 'miss' => (object)array_filter(array_map(fn(array $w): int => $w['miss'], $W)), 'usual' => as_usual($a), 'average' => $v];
 }

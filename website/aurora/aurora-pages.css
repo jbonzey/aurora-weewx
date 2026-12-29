@@ -1,8 +1,9 @@
 /* aurora/aurora-pages.css
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.6.0   28-Dec-2026
+   Version 0.7.0   29-Dec-2026
    Revision history
+     0.7.0  29-Dec-2026  the About page
      0.6.0  28-Dec-2026  the Snowfall line
      0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
      0.3.0  27-Dec-2026  first version for any place */
@@ -156,3 +157,9 @@ dialog.hw::backdrop{background:#020a18cc}dialog.hw .who{display:inline-block;bac
 dialog.hw ol,dialog.hw ul{margin:8px 0;padding-left:26px}dialog.hw li{padding:4px 0}dialog.hw .cmd{display:flex;align-items:center;gap:12px;background:#04122a;border-radius:12px;padding:8px 8px 8px 16px;margin:6px 0}dialog.hw .cmd code{flex:1;font-size:20px;color:#6ff5c0;overflow-wrap:anywhere}dialog.hw code{font-family:ui-monospace,Consolas,monospace}dialog.hw .end{text-align:right;padding-top:10px}
 /* the Snowfall line of Station Status */
 .snl{display:inline-flex;align-items:baseline;gap:8px;text-align:right}.snl i{flex:none;width:12px;height:12px;border-radius:50%;background:#19f0a0;transform:translateY(1px)}.snl i.wait{background:#ffd23f}.snl i.bad{background:#ff3b52}
+/* the About page */
+.abt .ah{font-size:23px;font-weight:600;line-height:1.25;padding:18px 0 10px}.wks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px}
+.wk{display:flex;flex-direction:column;align-items:flex-start;gap:10px;background:#14387a;border-radius:20px;padding:18px 22px 20px}.wk h3{font-size:22px;font-weight:600;line-height:1.25;color:var(--mint)}
+.pg main .wb{display:inline-flex;align-items:center;min-height:46px;box-sizing:border-box;padding:0 22px;border-radius:99px;background:var(--green);color:var(--bg);font-weight:700;text-decoration:none;margin-top:auto}.pg main .wb:hover{background:var(--mint)}
+.how4{list-style:none;counter-reset:h;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}.how4 li{counter-increment:h;background:var(--panel);border-radius:20px;padding:16px 18px}.how4 li::before{content:counter(h);display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--green);color:var(--bg);font-size:20px;font-weight:700;margin-bottom:10px}.how4 b{color:var(--mint);font-weight:600}
+.ab p+p{padding-top:10px}

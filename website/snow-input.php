@@ -2,8 +2,9 @@
 // snow-input.php - the owner's private page to type in snow, or to change a day. Made for a phone.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.6.0   28-Dec-2026
+// Version 0.7.0   29-Dec-2026
 // Revision history
+//   0.7.0  29-Dec-2026  northern lights behind the name
 //   0.6.0  28-Dec-2026  first version, after the page John Bonzey used on his own website
 // Nothing shows before the snow password is right. The password itself is not on this website, only a scrambled form of it (aurora-settings.php).
 // After 5 wrong tries the page is locked for 15 minutes. A phone can stay signed in for 30 days. Another password in the setup signs everybody out.
@@ -12,7 +13,7 @@ require __DIR__ . '/aurora/setup.php';
 $s = au_settings();
 if (!$s['snow'] || ($s['snow_key'] ?? '') === '' || !function_exists('as_all')) { http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); exit("There is no such page here.\n"); }
 au_no_store(); header('X-Robots-Tag: noindex, nofollow'); header('X-Frame-Options: DENY'); header('Referrer-Policy: same-origin');
-header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 const SI_COOKIE = 'aurora_snow';
 const SI_STAY = 30 * 86400;
 $self = $s['base'] . 'snow-input.php'; $now = time(); $say = $bad = ''; $posted = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
@@ -90,7 +91,7 @@ $flake = '<svg class="fl" width="86" height="86" viewBox="-50 -50 100 100" aria-
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;600;700&amp;family=Red+Hat+Display:wght@800&amp;display=swap">
 <style>
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:#04122a;color:#fff;font:18px/1.45 'Exo 2','Segoe UI',system-ui,sans-serif}h1,h2,p{margin:0}
-.bn{background:linear-gradient(100deg,#ff5a5f,#ff9f43 34%,#ffd23f 56%,#2fc48d 78%,#1c8fe0);color:#17163f;padding:calc(14px + env(safe-area-inset-top)) 18px 14px}.bn b{display:block;font:800 clamp(27px,8vw,42px)/1.05 'Red Hat Display','Segoe UI',sans-serif;letter-spacing:-.03em;overflow-wrap:anywhere}.bn h1{font-size:19px;font-weight:700;padding-top:2px}
+.bn{padding:calc(14px + env(safe-area-inset-top)) 18px 14px}.bn b{display:block;font:800 clamp(27px,8vw,42px)/1.05 'Red Hat Display','Segoe UI',sans-serif;letter-spacing:-.03em;overflow-wrap:anywhere}.bn h1{font-size:19px;font-weight:700;padding-top:2px}
 main{max-width:560px;margin:0 auto;padding:16px 14px calc(40px + env(safe-area-inset-bottom))}.fl{display:block;margin:14px auto 18px}
 .pn{background:#0d2350;border-radius:18px;padding:16px;margin-bottom:14px}.pn h2{font-size:21px;font-weight:600;color:#6ff5c0;padding-bottom:4px}
 label{display:block;color:#bfe6ff;margin:0 0 5px}input{width:100%;font:inherit;font-size:20px;color:#04122a;background:#fff;border:2px solid #3a578f;border-radius:12px;padding:11px 13px;margin-bottom:15px;min-height:52px}input[name=inches]{font-size:32px;font-weight:600}
@@ -99,7 +100,7 @@ button{font:inherit;font-weight:700;cursor:pointer;border:0;border-radius:14px;m
 :focus-visible{outline:3px solid #fff;outline-offset:2px}.ok,.no{border-radius:14px;padding:12px 15px;margin-bottom:14px;font-weight:600}.ok{background:#0f4d3c;color:#c9ffe8}.no{background:#7a1730;color:#ffe3e8}
 .tot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:14px}.tot div{background:#33508f;border-radius:14px;text-align:center;padding:9px 4px}.tot b{display:block;font-size:24px;font-weight:600;white-space:nowrap}.tot span{font-size:15px;color:#d9e6ff}
 .q{color:#aebfe0;font-size:16px}.pn .q{padding-bottom:10px}ul{list-style:none;margin:0;padding:0}li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;border-top:1px solid #22375f;padding:9px 0}li>a{flex:1 1 170px;color:#fff;text-decoration:underline;text-decoration-color:#4f6fae;text-underline-offset:3px;min-height:32px;display:flex;align-items:center}li>span{text-align:right}li small{display:block;color:#aebfe0;font-size:15px}li.on>a{color:#19f0a0;font-weight:700}li form{flex-basis:100%;text-align:right}.end{text-align:center}
-</style></head><body><div class="bn"><b><?= au_h($s['name']) ?></b><h1>Add snowfall</h1></div><main>
+</style><?= au_lights($s) ?></head><body><div class="bn nl"><?= AU_HILLS ?><b><?= au_name($s['name']) ?></b><h1>Add snowfall</h1></div><main>
 <?php if ($bad !== '') { ?><p class="no" role="alert"><?= au_h($bad) ?></p><?php } if ($say !== '') { ?><p class="ok" role="status"><?= au_h($say) ?></p><?php }
 if ($in === '') { ?>
 <?= $flake ?><form class="pn" method="post" action="<?= au_h($self) ?>"><input type="hidden" name="do" value="in"><label for="pw">Snow password</label><input id="pw" type="password" name="password" autocomplete="current-password" required autofocus>

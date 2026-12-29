@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.6.3   29-Dec-2026
+// Version 0.7.0   29-Dec-2026
 // Revision history
+//   0.7.0  29-Dec-2026  northern lights behind the banner; the menu in another order, with NOAA Radio as a button of its own, About and Contact under More, and above the alerts; two boxes about WeeWX and Aurora; the bottom line opens the About page of auburnweatherlive.com
 //   0.6.3  29-Dec-2026  same as 0.6.2, the number goes along with the release
 //   0.6.2  29-Dec-2026  same as 0.6.1, the number goes along with the release
 //   0.6.1  28-Dec-2026  since when a sensor is silent
@@ -96,7 +97,7 @@ function au_settings(bool $quiet = false): ?array
     if ($s['snow'] && $s['snow_from'] === '') { $s['snow_from'] = $s['snow'] === 'hand' ? 'this station' : (string)(as_file('snow.json')['name'] ?? ''); }
     foreach (['own_pages', 'about_more', 'airports', 'buoys', 'buoy_map', 'sensor_names', 'other_places'] as $k) { if (!is_array($s[$k])) { $s[$k] = []; } }
     if (!$s['airports'] && $s['airport'] !== '') { $s['airports'] = [$s['airport'] => $s['town'] . ', ' . $s['state']]; }
-    if ($s['contact_form'] !== '' && $s['contact_link'] === '') { $s['contact_link'] = $s['base'] . 'aurora/station.php#t-contact'; }
+    if ($s['contact_form'] !== '' && $s['contact_link'] === '') { $s['contact_link'] = $s['base'] . 'aurora/more.php#t-contact'; }
     if ($s['radio_link'] === '' && $s['radio_auto'] && ($r = au_extra()['radio'])) {      // the owner's own radio always wins
         $s['radio_link'] = $r['link'];
         if ($s['radio_name'] === '') { $s['radio_name'] = 'NOAA Weather Radio, ' . $r['name']; }
@@ -210,47 +211,66 @@ function au_head(array $s, string $title, string $words, string $path, bool $pho
         . '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;400;600;700&amp;family=Red+Hat+Display:wght@700;800&amp;display=swap">' . "\n";
 }
 
-// the parts of the More page, in the order of the menu. Only what this website has
+// the parts of the More page, in the order of the menu. Only what this website has. NOAA Radio is a page of its own (radio.php)
 function au_more(array $s): array
 {
     $o = [];
-    if (au_has_radio($s)) { $o['radio'] = 'NOAA Radio'; }
     if ($s['airports']) { $o['airports'] = 'Airport Weather'; }
     if ($s['buoys']) { $o['buoys'] = 'Ocean Buoys'; }
-    return $o + ['earthquakes' => 'Earthquakes', 'sky' => 'Sun and Moon'];
+    $o += ['earthquakes' => 'Earthquakes', 'sky' => 'Sun and Moon', 'about' => 'About this site'];
+    return $s['contact_form'] !== '' ? $o + ['contact' => 'Contact'] : $o;
 }
 
-// the colored banner and the menu. $page: which menu button is lit. $extra: put between the two (the main page's alert bars)
+// the station's name for the banner: the last word is in color, as in Auburn Weather *Live*
+function au_name(string $n): string
+{
+    return preg_match('/^(.+?)(\s+\S+|(?<=\p{Ll})\p{Lu}\p{Ll}+)$/u', $n, $m) === 1 ? au_h($m[1]) . '<em>' . au_h($m[2]) . '</em>' : au_h($n);
+}
+
+// the northern lights behind the banner: aurora-banner.css, class "nl". This goes inside it: the hills in front of the lights
+const AU_HILLS = '<i class="nh" aria-hidden="true"></i>';
+function au_lights(array $s): string { return '<link rel="stylesheet" href="' . au_h($s['base']) . 'aurora/aurora-banner.css?v=' . au_version() . '">'; }
+
+// the banner and the menu. $page: which menu button is lit. $extra: put under the menu (the main page's alert bars)
 function au_top(array $s, string $page, string $extra = ''): string
 {
     $b = au_h($s['base']); $photo = '';
     if ($s['banner_photo'] !== '') {
         $photo = '<div class="bp"><img src="' . au_h(au_src($s, $s['banner_photo'])) . '" alt="' . au_h($s['banner_photo_words']) . '"></div>';
     }
-    $o = '<header class="hdr"><a class="bn' . ($photo === '' ? ' np' : '') . '" href="' . ($page === 'now' ? '#top' : $b) . '"><div class="bw"><div class="b1">' . au_h($s['name']) . '</div><div class="b2">' . au_h($s['place']) . '</div>'
-        . ($s['motto'] !== '' ? '<div class="b3">' . au_h($s['motto']) . '</div>' : '') . '</div>' . $photo . '</a>' . $extra . '<div class="mn"><nav class="n" aria-label="Main">';
-    foreach (['now' => ['Now', ''], 'radar' => ['Radar', 'aurora/radar.php'], 'forecast' => ['Forecast', 'aurora/forecast.php'], 'webcam' => ['Webcam', 'aurora/webcam.php'],
-        'graphs' => ['Graphs', 'aurora/graphs.php'], 'records' => ['Records', 'aurora/records.php'], 'station' => ['Station', 'aurora/station.php']] as $k => [$t, $h]) {
-        if ($k === 'webcam' && $s['webcam'] === '') { continue; }          // no webcam: no button
-        $o .= '<a href="' . $b . $h . '"' . ($k === $page ? ' aria-current="page"' : '') . '>' . $t . ($k === 'station' ? as_dot($s) : '') . '</a>';
+    $o = '<header class="hdr"><a class="bn nl' . ($photo === '' ? ' np' : '') . '" href="' . ($page === 'now' ? '#top' : $b) . '">' . AU_HILLS . '<div class="bw"><div class="b1">' . au_name($s['name']) . '</div><div class="b2">' . au_h($s['place']) . '</div>'
+        . ($s['motto'] !== '' ? '<div class="b3">' . au_h($s['motto']) . '</div>' : '') . '</div>' . $photo . '</a><div class="mn"><nav class="n" aria-label="Main">';
+    foreach (['now' => ['Now', ''], 'radar' => ['Radar', 'aurora/radar.php'], 'forecast' => ['Forecast', 'aurora/forecast.php'],
+        'graphs' => ['Graphs', 'aurora/graphs.php'], 'records' => ['Records', 'aurora/records.php'], 'webcam' => ['Webcam', 'aurora/webcam.php'], 'radio' => ['NOAA Radio', 'aurora/radio.php']] as $k => [$t, $h]) {
+        if (($k === 'webcam' && $s['webcam'] === '') || ($k === 'radio' && !au_has_radio($s))) { continue; }        // no webcam, no radio: no button
+        $o .= '<a href="' . $b . $h . '"' . ($k === 'radio' ? ' class="nr1"' : '') . ($k === $page ? ' aria-current="page"' : '') . '>' . ($k === 'radio' ? AU_TOWER : '') . $t . '</a>';
     }
-    $m = ''; $on = $page === 'more';                                        // the pull-down: the parts of the More page, then the owner's own pages
-    foreach (au_more($s) as $k => $t) { $m .= '<a href="' . $b . 'aurora/more.php#t-' . $k . '">' . ($k === 'radio' ? '<img src="' . $b . 'aurora/radio-icon.svg?v=' . au_version() . '" alt="">' : '') . $t . '</a>'; }
+    $m = ''; $on = $page === 'more';                                        // the pull-down: the parts of the More page, the owner's own pages, and under a line About and Contact
+    $last = ''; $parts = au_more($s);
+    foreach ($parts as $k => $t) { $x = '<a href="' . $b . 'aurora/more.php#t-' . $k . '"' . ($k === 'about' ? ' class="ml"' : '') . '>' . $t . '</a>'; if ($k === 'about' || $k === 'contact') { $last .= $x; } else { $m .= $x; } }
+    if (!isset($parts['contact']) && preg_match('#^(https?://|mailto:|/)#', $s['contact_link'])) { $last .= '<a href="' . au_h($s['contact_link']) . '" rel="noopener">Contact</a>'; }
     foreach ($s['own_pages'] as $t => $h) { if (is_string($h) && $h !== '') { $on = $on || $h === $page; $m .= '<a href="' . au_h(au_src($s, $h)) . '"' . ($h === $page ? ' aria-current="page"' : '') . '>' . au_h((string)$t) . '</a>'; } }
-    return $o . '<details class="md"><summary' . ($on ? ' class="on"' : '') . '>More<i aria-hidden="true"></i></summary><div class="mp">' . $m . '</div></details></nav></div></header>';
+    return $o . '<details class="md"><summary' . ($on ? ' class="on"' : '') . '>More<i aria-hidden="true"></i></summary><div class="mp">' . $m . $last . '</div></details>'
+        . '<a href="' . $b . 'aurora/station.php"' . ($page === 'station' ? ' aria-current="page"' : '') . '>Station' . as_dot($s) . '</a></nav></div>' . $extra . '</header>';
 }
+// the little radio tower on the menu button
+const AU_TOWER = '<svg width="27" height="27" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M50 40L36 84M50 40L64 84M41 67H59"/><path class="wv" d="M36 24Q27 35 36 46M64 24Q73 35 64 46M25 15Q10 35 25 55M75 15Q90 35 75 55"/></g><circle class="lt" cx="50" cy="35" r="8"/></svg>';
 
-// where visitors can get the source code. The plugin's license asks for this link, so please keep it. Not public yet: blank = no link
-const AU_SOURCE = '';
+// where visitors can get the source code. The plugin's license asks for this link, so please keep it
+const AU_SOURCE = 'https://github.com/jbonzey/aurora-weewx';
 
-// who made Aurora: a box of its own on the About page and on the phone's More screen, and a line at the bottom of every page. Please keep it
+// what this website runs on and who made it: on the About page and on the phone's More screen, and a line at the bottom of every page that opens
+// the About page of John Bonzey, who made it. Please keep it
 const AU_HOME = 'https://www.auburnweatherlive.com/';
-function au_maker(array $s): string
+function au_home(array $s): bool { return preg_match('#^https?://(www\.)?auburnweatherlive\.com(/|$)#i', $s['address']) === 1; }       // is this that station itself?
+function au_work(array $s): string
 {
-    $mine = preg_match('#^https?://(www\.)?auburnweatherlive\.com(/|$)#i', $s['address']) === 1;       // no "see his own station" on that station itself
-    return '<p>This website runs on Aurora for WeeWX, designed and created by <b>John Bonzey</b> of Auburn, Massachusetts.' . ($mine ? '' : ' See his own station at <a href="' . AU_HOME . '" rel="noopener">auburnweatherlive.com</a>.') . '</p>';
+    $c = fn(string $h, string $t, string $u, string $w): string => '<section class="wk"><h3>' . $h . '</h3>' . $t . '<a class="wb" href="' . $u . '" rel="noopener">' . $w . '</a></section>';
+    return '<div class="wks">' . $c('WeeWX: collects the weather', '<p>Free software that reads the weather station, keeps every reading, and works out the highs, lows and averages. It runs on a small computer and works with many brands of weather station.</p>', 'https://www.weewx.com/', 'Visit weewx.com')
+        . $c('Aurora: the website you are looking at', '<p>Designed and created by <b>John Bonzey</b> of Auburn, Massachusetts. It turns the readings from WeeWX into these pages with ease.' . (au_home($s) ? '' : ' See his own station at <a href="' . AU_HOME . '" rel="noopener">auburnweatherlive.com</a>.')
+            . '</p><p><b>Have a weather station of your own?</b> Aurora is free, and you can put it on your own website.</p>', AU_SOURCE, 'Get Aurora on GitHub') . '</div>';
 }
-function au_by(): string { return '<a href="' . AU_HOME . '" rel="noopener">Aurora for WeeWX by John Bonzey</a>'; }
+function au_by(): string { return '<a href="' . AU_HOME . 'aurora/more.php#t-about" rel="noopener">Aurora for WeeWX by John Bonzey</a>'; }
 
 // whose work and whose numbers this website stands on: on the About page and on the phone's More screen. The first one is about the plugin
 // this was made from; its license asks that the names stay. Please keep all of them. A source that this website does not use is left out
@@ -287,12 +307,12 @@ function au_bottom(array $s): string
         . '<br>Never base important decisions on this or any weather information from the internet.<br>' . au_by() . '</footer>';
 }
 
-// one of the inner pages: Radar, Forecast, Webcam, Graphs, Records, Station, More
+// one of the inner pages: Radar, Forecast, Graphs, Records, Webcam, NOAA Radio, More, Station
 function au_page(string $page, string $title, string $words, callable $body): void
 {
     $s = au_settings(); au_no_store(); $b = au_h($s['base']); $v = au_version();
     echo "<!doctype html>\n<html lang=\"en\">\n<head>\n", au_head($s, $title . ' - ' . $s['name'], $words, 'aurora/' . $page . '.php'),
-        '<link rel="stylesheet" href="' . $b . 'aurora/aurora-top.css?v=' . $v . '"><link rel="stylesheet" href="' . $b . 'aurora/aurora-pages.css?v=' . $v . '">' . "\n</head>\n<body data-page=\"$page\">\n",
+        au_lights($s), '<link rel="stylesheet" href="' . $b . 'aurora/aurora-top.css?v=' . $v . '"><link rel="stylesheet" href="' . $b . 'aurora/aurora-pages.css?v=' . $v . '">' . "\n</head>\n<body data-page=\"$page\">\n",
         '<div class="pg">', au_top($s, $page), "\n", '<div class="live" id="live" aria-label="Live readings">Getting the live readings...</div>', "\n<main>\n";
     $body($s);
     echo "\n</main></div>\n", au_bottom($s), "\n", '<script src="' . $b . 'aurora/aurora-pages.js?v=' . $v . '"></script>', "\n</body>\n</html>\n";

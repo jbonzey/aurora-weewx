@@ -2,8 +2,9 @@
 // aurora-data.php - hands the station's numbers to the pages as JSON.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.6.2   29-Dec-2026
+// Version 0.7.0   29-Dec-2026
 // Revision history
+//   0.7.0  29-Dec-2026  snow is compared with the average of the last 20 winters, on every page
 //   0.6.2  29-Dec-2026  a snowfall report over 24 hours is no longer called today's snow
 //   0.6.1  28-Dec-2026  heating since July 1; the newest version is never older than the one that runs; which sensors are left out, and for how long
 //   0.6.0  28-Dec-2026  snowfall for every station, from aurora-snow.php; readings that have been silent for 7 days are left out; each USA extreme has its own day, and days are in words
@@ -432,7 +433,7 @@ function aw_snow_rows(string $Mon, string $M3): array
     $a = as_all($SITE);
     if ($a === null) { return $SITE['snow'] ? [['This winter', 'Coming soon']] : []; }
     $in = fn(?float $v, string $none): string => $v === null ? $none : aw_f($v, 1, ' in');
-    $T = as_totals($a); $avg = as_average($a); $u = $a['normals']; $m = $u[(int)date('n') - 1] ?? null; $r = $a['report'];
+    $T = as_totals($a); $avg = as_average($a); $u = as_usual($a); $m = as_usual_month($a, (int)date('n')); $w = $u && $u[1] ? ' normal' : ' average'; $r = $a['report'];
     $R = [];
     $t = $a['typed'][as_day()] ?? null;
     if ($t !== null) { $R[] = ['Today', $in($t, '')]; }
@@ -440,10 +441,10 @@ function aw_snow_rows(string $Mon, string $M3): array
     elseif ($a['mode'] === 'hand' || $a['today'] !== 'nothing') { $R[] = ['Today', 'None reported']; }
     $R[] = ['Yesterday', $in($a['days'][as_day(1)] ?? null, $a['mode'] === 'hand' ? 'No report' : 'No report yet')];
     $R[] = [$Mon, $in($T['month'], '')];
-    if ($m !== null) { $R[] = [$Mon . ' normal (NOAA)', $in($m, '')]; $R[] = ['Month vs normal', aw_f($T['month'] - $m, 1, ' in', true)]; }
+    if ($m !== null) { $R[] = [$Mon . $w . ($u[1] ? ' (NOAA)' : ''), $in($m, '')]; $R[] = ['Month vs' . $w, aw_f($T['month'] - $m, 1, ' in', true)]; }
     $R[] = ['This winter', $in($T['winter'], '')];
-    if ($u) { $R[] = ['Normal winter (NOAA)', $in(array_sum($u), '')]; }
-    if ($avg && $avg[1] >= 3) { $R[] = ['Last ' . $avg[1] . ' winters', $in($avg[0], '') . ' average']; }
+    if ($u && $u[1]) { $R[] = ['Normal winter (NOAA)', $in($u[0], '')]; }
+    elseif ($avg && $avg[1] >= 3) { $R[] = ['Last ' . $avg[1] . ' winters', $in($avg[0], '') . ' average']; }
     $R[] = ['Snow days, ' . $M3, (string)$T['mdays']]; $R[] = ['Snow days, winter', (string)$T['wdays']];
     return $R;
 }
@@ -464,7 +465,7 @@ function aw_boxes(): array
     for ($i = 0; $i < 5; $i++) { $t = strtotime("+$i day", $noon); $uv[] = [$i ? date('D', $t) : 'Today', $all[date('Ymd', $t)] ?? null]; }
     $cb = aw_n('chandler');                                                // same limits as "Fire danger" in the tables
     $air = au_extra()['air'];
-    return ['season' => $snow ? 'snow' : ($air ? 'air' : 'sun'), 'air' => $air ? ['aqi' => $air['aqi'], 'v' => $air['v'], 'area' => $air['area'], 'at' => date('g a', $air['time'])] : null, 'snow' => $snow ? round(as_totals($a)['winter'], 1) : null, 'normal' => $snow ? $norm[0] : null, 'noaa' => $snow && $norm[1], 'uv' => $all ? $uv : null,
+    return ['season' => $snow ? 'snow' : ($air ? 'air' : 'sun'), 'air' => $air ? ['aqi' => $air['aqi'], 'v' => $air['v'], 'area' => $air['area'], 'at' => date('g a', $air['time'])] : null, 'snow' => $snow ? round(as_totals($a)['winter'], 1) : null, 'normal' => $snow ? $norm[0] : null, 'noaa' => $snow && $norm[1], 'winters' => $snow ? $norm[2] : null, 'uv' => $all ? $uv : null,
         'fire' => $cb === null ? null : ($cb < 50 ? 0 : ($cb < 75 ? 1 : ($cb < 90 ? 2 : ($cb <= 97.5 ? 3 : 4)))), 'dry' => aw_n('dayswithnorain'), 'hum' => aw_n('humidity'), 'gust' => aw_n('gstspd')];
 }
 

@@ -21,9 +21,10 @@ You answer a few questions in your web browser. Aurora does the rest.
 - **Graphs.** The last day, month, year and two hours. Slide along any graph to read it.
 - **Record alerts.** "New station high", "New station record: wettest December day". On your front page the moment it happens, until midnight. For stations with 10 years of readings.
 - **History.** Every day since your station began, highs and lows, this date in other years, monthly reports, sun and moon.
-- **Snowfall, without a snow gauge.** Today, this winter and the last 20 winters, from an official snow station near you, with what spotters report while it is snowing. Or measure it yourself, or leave snow out.
+- **Snowfall, without a snow gauge.** Today, this winter and the last 20 winters, from an official snow station near you, with what spotters report while it is snowing. In winter a snowman grows until you reach an average winter. Or measure it yourself, or leave snow out.
 - **A real phone version.** Not a shrunken page: big numbers, big buttons, and it opens by itself on a phone.
-- **A More menu.** NOAA Weather Radio, airport weather, earthquakes, sun and moon, and ocean buoys if you want them.
+- **NOAA Weather Radio.** The station closest to you, one tap away, and every other one that is playing.
+- **A More menu.** Airport weather, earthquakes, sun and moon, ocean buoys if you want them, a page about your station, and a way to contact you.
 - **A Station page.** Shows at a glance whether everything is working, from the battery to the last upload.
 
 ### The week ahead and hour by hour

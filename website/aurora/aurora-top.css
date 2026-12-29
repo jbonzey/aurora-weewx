@@ -1,8 +1,9 @@
 /* aurora/aurora-top.css
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.6.0   28-Dec-2026
+   Version 0.7.0   29-Dec-2026
    Revision history
+     0.7.0  29-Dec-2026  northern lights (aurora-banner.css); the menu words are buttons; a line above About in the More menu
      0.6.0  28-Dec-2026  the red dot
      0.5.0  28-Dec-2026  the "More" menu
      0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
@@ -11,20 +12,27 @@
 body{margin:0;background:#04122a}h1,h2,h3,p{margin:0}.fx{display:flex;flex-wrap:wrap}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .hdr{background:#04122a}
-.bn{display:flex;align-items:center;justify-content:space-between;gap:24px;box-sizing:border-box;padding:10px 3.4vw;background:linear-gradient(100deg,#ff5a5f,#ff9f43 34%,#ffd23f 56%,#2fc48d 78%,#1c8fe0);color:#17163f;text-decoration:none;font-family:'Red Hat Display','Segoe UI',sans-serif}
+.bn{display:flex;align-items:center;justify-content:space-between;gap:24px;box-sizing:border-box;padding:10px 3.4vw;color:#fff;text-decoration:none;font-family:'Red Hat Display','Segoe UI',sans-serif}
 .bn:hover{text-decoration:none}.bn.np{padding-top:22px;padding-bottom:22px}
 .bw{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
 .b1{font-weight:800;font-size:clamp(32px,4.2vw,76px);line-height:1;letter-spacing:-.045em}
 .b2{font-weight:800;font-size:clamp(16px,1.8vw,30px);line-height:1.15;letter-spacing:-.02em;margin-top:5px}
 .b3{font-weight:700;font-size:clamp(14px,1.1vw,18px);line-height:1.3;margin-top:2px}
 .bp{flex:0 0 clamp(120px,13vw,230px);transform:rotate(3deg);background:#fff;padding:6px 6px 16px;box-shadow:0 10px 24px #0005;box-sizing:border-box}.bp img{display:block;width:100%}
-.mn{display:flex;justify-content:center;padding:6px 2vw}.n{display:flex;flex-wrap:wrap}
-.n a{padding:12px 13px;font-size:17px;font-weight:600;color:#fff;text-decoration:none;font-family:'Exo 2','Segoe UI',sans-serif}.n a:hover{text-decoration:underline}
-.n a[aria-current]{background:#19f0a0;color:#04122a;border-radius:99px}
-.md{position:relative}.md summary{list-style:none;cursor:pointer;padding:12px 13px;font:600 17px/normal 'Exo 2','Segoe UI',sans-serif;color:#fff;display:flex;align-items:center;gap:7px;user-select:none;-webkit-user-select:none}.md summary::-webkit-details-marker{display:none}.md summary:hover{text-decoration:underline}
-.md summary i{width:8px;height:8px;box-sizing:border-box;border:solid;border-width:0 2.5px 2.5px 0;transform:translateY(-2px) rotate(45deg)}.md[open] summary i{transform:translateY(2px) rotate(225deg)}.md summary.on{background:#19f0a0;color:#04122a;border-radius:99px}.md summary:focus-visible,.mp a:focus-visible{outline:3px solid #fff;outline-offset:-3px;border-radius:12px}
-.mp{position:absolute;right:0;top:calc(100% + 4px);z-index:60;min-width:225px;background:#0d2350;border:1px solid #2f4b86;border-radius:16px;padding:6px;box-shadow:0 14px 34px #000a}.n .mp a{display:flex;align-items:center;gap:10px;min-height:46px;box-sizing:border-box;padding:8px 14px;border-radius:11px;white-space:nowrap}.n .mp a:hover{background:#1b3c80;text-decoration:none}.mp img{width:24px;height:24px}
+.mn{display:flex;justify-content:center;padding:10px 2vw 8px}.n{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.n>a,.md summary{box-sizing:border-box;min-height:44px;display:flex;align-items:center;gap:7px;padding:0 14px;border:1px solid #3f62a8;border-radius:99px;background:#13306a;color:#fff;font:600 17px/1.2 'Exo 2','Segoe UI',sans-serif;text-decoration:none;white-space:nowrap}
+.n>a:hover,.md summary:hover{background:#1b4390}.n>a:focus-visible,.md summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.n>a[aria-current],.md summary.on{background:#19f0a0;border-color:#19f0a0;color:#04122a}
+.n .nr1{padding-left:9px}.nr1 .wv{stroke:#6ff5c0}.nr1 .lt{fill:#ffe07a}.nr1[aria-current] .wv{stroke:#04122a}.nr1[aria-current] .lt{fill:#04122a}
+.md{position:relative}.md summary{list-style:none;cursor:pointer;user-select:none;-webkit-user-select:none}.md summary::-webkit-details-marker{display:none}
+.md summary i{width:8px;height:8px;box-sizing:border-box;border:solid;border-width:0 2.5px 2.5px 0;transform:translateY(-2px) rotate(45deg)}.md[open] summary i{transform:translateY(2px) rotate(225deg)}.mp a:focus-visible{outline:3px solid #fff;outline-offset:-3px;border-radius:12px}
+.mp{position:absolute;right:0;top:calc(100% + 4px);z-index:60;min-width:225px;background:#0d2350;border:1px solid #2f4b86;border-radius:16px;padding:6px;box-shadow:0 14px 34px #000a}.n .mp a{color:#fff;font:600 17px/1.2 'Exo 2','Segoe UI',sans-serif;text-decoration:none;display:flex;align-items:center;gap:10px;min-height:46px;box-sizing:border-box;padding:8px 14px;border-radius:11px;white-space:nowrap}.n .mp a:hover{background:#1b3c80;text-decoration:none}.n .mp .ml{position:relative;margin-top:13px}.mp .ml::before{content:"";position:absolute;left:10px;right:10px;top:-7px;border-top:1px solid #3f62a8}.mp [aria-current]{background:#1b3c80}
+/* an iPad held upright: still one row */
+@media (min-width:701px) and (max-width:960px){.mn{padding-left:8px;padding-right:8px}.n{gap:5px}.n>a,.md summary{font-size:16px;padding:0 10px;gap:5px}.n .nr1{padding-left:6px}.nr1 svg{width:24px;height:24px}}
+@media (min-width:701px) and (max-width:810px){.n{gap:4px}.n>a,.md summary{font-size:15px;padding:0 9px}}
 @media (max-width:700px){.mn{position:relative}.md{position:static}.mp{left:2vw;right:2vw;top:100%}}
 .ftr{background:#030d1f;color:#aebfe0;font:15px/1.5 'Exo 2','Segoe UI',sans-serif;padding:18px 2vw 22px;text-align:center}.ftr a{color:#6ff5c0}
 /* something needs a look: the red dot on the Station button */
 .sdot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#ff3b52;border:2px solid #fff;box-sizing:content-box;margin-left:7px;vertical-align:1px}
+/* the full site on a phone: the name stays on one line */
+@media (max-width:480px){.bn{gap:12px}.b1{font-size:6.3vw}.b2{font-size:3.6vw}.b3{font-size:13px}.bp{flex-basis:23vw;padding:4px 4px 10px}}

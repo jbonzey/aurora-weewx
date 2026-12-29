@@ -2,8 +2,9 @@
 // now.php - the main page. index.php at the top of the website shows it
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.6.2   29-Dec-2026
+// Version 0.7.0   29-Dec-2026
 // Revision history
+//   0.7.0  29-Dec-2026  the menu is above the alerts; the snowman counts to the average of the last 20 winters
 //   0.6.2  29-Dec-2026  a snowfall report over 24 hours is no longer called today's snow
 //   0.6.0  28-Dec-2026  snowfall for every station; a reading that has been silent for 7 days is left out and the others fill the space; an older USA extreme says so
 //   0.5.0  28-Dec-2026  "New station record": a badge under the tile, and a big bar for an all-time record
@@ -24,7 +25,7 @@ au_no_store();
 <html lang="en">
 <head>
 <?= au_head($s, $s['name'] . ' - Live weather for ' . $s['place'], 'Live weather from a station in ' . $s['place'] . ': readings every few seconds, radar, watches and warnings, and the forecast.', '') ?>
-<link rel="stylesheet" href="<?= $b ?>aurora/aurora-top.css?v=<?= $v ?>">
+<?= au_lights($s) ?><link rel="stylesheet" href="<?= $b ?>aurora/aurora-top.css?v=<?= $v ?>">
 <style>
 a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
 .r{display:flex;justify-content:space-between;gap:8px;font-size:15px;line-height:1.25;padding:4px 0;border-top:1px solid #22375f}.r span{color:#aebfe0}.r b{font-weight:600;text-align:right;white-space:nowrap;letter-spacing:-.01em}
@@ -164,7 +165,7 @@ let s='<defs><clipPath id="aw-sm"><rect x="0" y="'+y+'" width="140" height="150"
 if(on(54))s+='<path d="M47 58L22 42M93 58l25-16" stroke="#9a6a3c" stroke-width="4" stroke-linecap="round"/>';for(const v of [54,66,102])if(on(v-4))s+='<circle cx="70" cy="'+v+'" r="3" fill="#24355c"/>';
 if(q>=1)s+='<circle cx="64" cy="24" r="2.4" fill="#24355c"/><circle cx="76" cy="24" r="2.4" fill="#24355c"/><path d="M70 28l16 3-16 3z" fill="#ff8a3c"/><path d="M52 14h36M58 14V2h24v12z" stroke="#e0435a" stroke-width="4" fill="#e0435a"/><path d="M53 43q17 8 34 0" stroke="#19f0a0" stroke-width="6" fill="none" stroke-linecap="round"/>';
 const P=p>0&&p<.01?'Under 1%':(p<1?Math.min(99,Math.round(p*100)):Math.round(p*100))+'%';
-put(S,'Build the snowman',t.toFixed(1)+' in','<div class="bx"><svg viewBox="0 0 140 150" role="img" aria-label="Snowman, '+P+' built">'+s+'</svg><div class="bk"><h4 style="color:#6fdcff">'+P+' <small>'+(p>=1?'done':'built')+'</small></h4>'+row('This winter',t.toFixed(1)+' in')+row(B.noaa?'Normal winter':'Average winter',n.toFixed(0)+' in')+(p<1?row('Still to come',(n-t).toFixed(0)+' in'):row('Extra snow',(t-n).toFixed(1)+' in'))+'</div></div>',p<1?(B.noaa?'Done when we get NOAA\u2019s normal winter of snow':'Done when we get an average winter of snow'):'More snow than '+(B.noaa?'a normal':'an average')+' winter');}}
+put(S,'Build the snowman',t.toFixed(1)+' in','<div class="bx"><svg viewBox="0 0 140 150" role="img" aria-label="Snowman, '+P+' built">'+s+'</svg><div class="bk"><h4 style="color:#6fdcff">'+P+' <small>'+(p>=1?'done':'built')+'</small></h4>'+row('This winter',t.toFixed(1)+' in')+row(B.noaa?'Normal winter':'Average winter',n.toFixed(0)+' in')+(p<1?row('Still to come',(n-t).toFixed(0)+' in'):row('Extra snow',(t-n).toFixed(1)+' in'))+'</div></div>',p<1?(B.noaa?'Done when we get NOAA\u2019s normal winter of snow':'Done when we get an average winter (last '+B.winters+' winters)'):'More snow than '+(B.noaa?'a normal':'an average')+' winter');}}
 else if(B.season==='air')put(S,...this.air(B.air));
 else{const M=u=>!N(u)?['--','','#5a73a6',9]:u<3?['Mild',u,'#19f0a0',9]:u<6?['Medium',u,'#ffd94a',11]:u<8?['Strong',u,'#ff9d3c',13]:u<11?['Fierce',u,'#ff6b3d',15]:['Brutal',u,'#ff4a6a',16],mn=u=>{const m=Math.floor(200/(1.5*u)/5)*5;return !N(u)?'':m>=120||u<=0?'2 hours+':Math.max(5,m)+' min';};
 const D=(B.uv||[]).slice(0,5).map(([d,u])=>{const [w,,c,r]=M(u);let s='';for(let i=0;i<12;i++){const a=i*Math.PI/6,f=k=>(30+Math.cos(a)*k).toFixed(1)+' '+(30+Math.sin(a)*k).toFixed(1);s+='<path d="M'+f(r+4)+'L'+f(r+11)+'"/>';}return '<div><b>'+d+'</b><svg viewBox="0 0 60 60" aria-hidden="true"><g stroke="'+c+'" stroke-width="4" stroke-linecap="round">'+s+'</g><circle cx="30" cy="30" r="'+r+'" fill="'+c+'"/></svg><b style="color:'+c+'">'+w+'</b><span>'+mn(u)+'</span></div>';}).join('');

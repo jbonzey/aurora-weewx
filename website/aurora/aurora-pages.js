@@ -1,8 +1,9 @@
 /* Shared script of the inner pages: Radar, Forecast, Webcam, Graphs, Records, Station. Also used by the phone version.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.6.3   29-Dec-2026
+   Version 0.7.0   29-Dec-2026
    Revision history
+     0.7.0  29-Dec-2026  the NOAA Radio page; About and Contact on the More page; snow is compared with the average of the last 20 winters
      0.6.3  29-Dec-2026  the satellite picture for Hawaii
      0.6.1  28-Dec-2026  snow and heating go by the whole winter, July 1 to June 30, on every table; snow by day goes back as far as the snow station's list; heating and cooling each have their own button; a line for a sensor that is left out
      0.6.0  28-Dec-2026  snowfall for every station: normals, missing days, days the owner measured; the Snowfall line on the Station page; readings that have been silent for 7 days are left out
@@ -95,7 +96,7 @@ if(!(R&&R[s.d])){m.hot=(m.hot||0)+(s.hi>=90?1:0);m.zero=(m.zero||0)+(s.lo!=null&
 function allYears(){var n=local().year,L=[];for(var y=Y1;y<=n;y++)L.push(y);return Promise.all(L.map(function(y){return report(y).then(function(m){return {y:y,m:m};});})).then(function(R){return R.filter(function(r){return r.m;});});}
 var hm=function(t){if(!t)return '';var h=+t.slice(0,2);return (h%12||12)+t.slice(2)+(h%24<12?' am':' pm');};
 var fold=function(M,f,k){var b=null;Object.keys(M).forEach(function(i){var v=M[i][k];if(v!=null&&(b===null||f(v,b.v)))b={v:v,m:+i,r:M[i]};});return b;},more=function(a,b){return a>b;},less=function(a,b){return a<b;},sum=function(M,k){var s=0,c=0;Object.keys(M).forEach(function(i){if(M[i][k]!=null){s+=M[i][k];c++;}});return c?s:null;};
-/* the snow of every day: inches, or null when there is no number. SI = about it: the station, NOAA's normal winter, which winters are whole */
+/* the snow of every day: inches, or null when there is no number. SI = about it: the station, an ordinary winter (usual: [inches, is it NOAA's normal?, how many winters]), which winters are whole */
 var snowP,SI=null;function snow(){return snowP=snowP||(!CFG.snow?Promise.resolve(null):get(bust(ROOT+'aurora/aurora-data.php?p=snow'),'json',20000).then(function(d){if(!d||!d.ok){snowP=null;return null;}SI=d;var S={},no={},a=Date.parse(d.from+'T12:00Z'),b=Date.parse(d.to+'T12:00Z');d.none.forEach(function(k){no[k]=1;});
 for(;a<=b;a+=864e5){var k=new Date(a).toISOString().slice(0,10);S[k]=no[k]?null:d.snow[k]!=null?+d.snow[k]:d.mode==='hand'?null:0;}return S;}));}
 var off=function(k){return (CFG.off||[]).indexOf(k)>=0;};
@@ -271,11 +272,11 @@ sy.onchange=sm.onchange=month;lazy('report',month);
 lazy('snow',function(){snow().then(function(S){if(!S){sorry('snow',CFG.snow?'The snowfall numbers are not here yet, or not coming through right now. Please try again later.':'');return;}var by={};Object.keys(S).forEach(function(k){var y=+k.slice(0,4),m=+k.slice(5,7),s=m>=7?y:y-1,o=by[s]=by[s]||{y:s,t:0,m:{},max:0,first:null},v=S[k];if(v==null)return;o.t+=v;o.m[m]=(o.m[m]||0)+v;if(v>o.max){o.max=v;o.maxd=k;}if(v>=.1&&(!o.first||k<o.first))o.first=k;});
 var cs=n.month>=7?n.year:n.year-1,whole=function(x){return SI.whole.indexOf(x.y)>=0;},y0=+SI.from.slice(0,4)-(SI.from.slice(5)<'07-01'?1:0),half=SI.from.slice(5)<'07-01'&&y0!==cs;
 /* the winter that the first day on file is in the middle of only counts in the daily tables */
-var L=Object.keys(by).map(Number).sort(function(a,b){return a-b;}).map(function(k){return by[k];}).filter(function(x){return !(half&&x.y===y0);}),cur=by[cs],F=L.filter(whole),av=SI.average,nm=function(x){return x.y+'-'+String(x.y+1).slice(2);},nd=function(k){return k?M3[+k.slice(5,7)-1]+' '+ +k.slice(8):NO;},b=clear('snow');
+var L=Object.keys(by).map(Number).sort(function(a,b){return a-b;}).map(function(k){return by[k];}).filter(function(x){return !(half&&x.y===y0);}),cur=by[cs],F=L.filter(whole),av=SI.average,us=SI.usual,nm=function(x){return x.y+'-'+String(x.y+1).slice(2);},nd=function(k){return k?M3[+k.slice(5,7)-1]+' '+ +k.slice(8):NO;},b=clear('snow');
 if(!L.length){sorry('snow','There is no snow on file yet.');return;}
 var tp=F.length?F.reduce(function(a,x){return x.t>a.t?x:a;}):null,ls=F.length?F.reduce(function(a,x){return x.t<a.t?x:a;}):null,dy=L.reduce(function(a,x){return x.max>a.max?x:a;}),since=String(L[0].y);
-b.append(el('div',{cls:'big'},big('This winter so far',cur?num(cur.t,1,' in'):NO),SI.normal!=null?big('Normal winter',num(SI.normal,1,' in'),'NOAA, 1991 to 2020'):null,av?big(av[1]>1?'Last '+av[1]+' winters':'Last winter',num(av[0],1,' in'),av[1]>1?'on average':''):null,F.length>1?big('Snowiest since '+since,num(tp.t,1,' in'),nm(tp)):null,F.length>1?big('Least since '+since,num(ls.t,1,' in'),nm(ls)):null,dy.maxd?big('Biggest day since '+since,num(dy.max,1,' in'),nd(dy.maxd)+', '+dy.maxd.slice(0,4)):null));
-var gd=el('div',{cls:'gs wide',style:'padding-bottom:16px'});b.append(gd);graph(gd,{title:'Snow each winter',names:L.map(nm),ticks:L.map(function(x,i){return [i,nm(x)];}),s:[{t:'bar',c:'#c0a5ff',d:L.map(function(x){return x.t;})}].concat(SI.normal!=null?[{t:'mark',d:L.map(function(){return SI.normal;})}]:[]),dec:1,unit:' in',span:40,zero:1,h:220,sum:av?'Average '+num(av[0],1,' in'):'',note:SI.normal!=null?'The white line is NOAA\u2019s normal winter.':''});
+b.append(el('div',{cls:'big'},big('This winter so far',cur?num(cur.t,1,' in'):NO),us&&us[1]?big('Normal winter',num(us[0],1,' in'),'NOAA, 1991 to 2020'):av?big(av[1]>1?'Last '+av[1]+' winters':'Last winter',num(av[0],1,' in'),av[1]>1?'on average':''):null,F.length>1?big('Snowiest since '+since,num(tp.t,1,' in'),nm(tp)):null,F.length>1?big('Least since '+since,num(ls.t,1,' in'),nm(ls)):null,dy.maxd?big('Biggest day since '+since,num(dy.max,1,' in'),nd(dy.maxd)+', '+dy.maxd.slice(0,4)):null));
+var gd=el('div',{cls:'gs wide',style:'padding-bottom:16px'});b.append(gd);graph(gd,{title:'Snow each winter',names:L.map(nm),ticks:L.map(function(x,i){return [i,nm(x)];}),s:[{t:'bar',c:'#c0a5ff',d:L.map(function(x){return x.t;})}].concat(us?[{t:'mark',d:L.map(function(){return us[0];})}]:[]),dec:1,unit:' in',span:40,zero:1,h:220,sum:us&&!us[1]?'Average '+num(us[0],1,' in'):'',note:us?us[1]?'The white line is NOAA\u2019s normal winter.':'The white line is the average of the last '+us[2]+' winters.':''});
 var gone=function(x){return x.y!==cs&&!whole(x)&&SI.miss[x.y];},mm=[10,11,12,1,2,3,4,5];b.append(table([['Winter','l'],['Total']].concat(mm.map(function(m){return [M3[m-1]];}),[['Biggest day'],['First snow']]),L.slice().reverse().map(function(x){var tt=num(x.t,1,' in')+(gone(x)?'*':''),r=[nm(x),x===tp&&F.length>1?best(tt):tt].concat(mm.map(function(m){return x.m[m]?num(x.m[m],1):tint('q',x.m[m]===0?'0':NO);}),[x.max?[num(x.max,1,' in'),nd(x.maxd)]:NO,nd(x.first)]);r.on=x.y===cs;return r;}),'Snow by winter'));
 b.append(el('p',{cls:'note',text:(SI.mode==='hand'?'Snow is measured by the owner of this website.':'Snow is measured at '+SI.name+', a station of the National Weather Service.')+(SI.morning?' It measures in the morning, so each day covers the 24 hours before.':'')+(SI.mode==='auto'&&SI.typed.length?' Some days were measured here by the owner of this website instead.':'')+' A winter is July to June.'+(L.some(gone)?' * Many days are missing, so this winter is left out of the averages and records.':'')}));});});}
 
@@ -318,7 +319,7 @@ $('counts-s').hidden=!rows.length;if(rows.length)clear('counts').append(table([[
 $('counts-h').textContent=[d.low?'Reception':'',d.events.length?'events':'',d.qc.length?'QC Checks':''].filter(Boolean).join(', ').replace(/, ([^,]*)$/,' and $1').replace(/^e/,'E');
 $('rx-s').hidden=!d.low;if(d.low){clear('rxnow').append(rx(d.rx));$('rx').src=bust(ROOT+'rxcheck72h.png');}
 var O=d.sensors;$('sens-s').hidden=!O.length;$('pair').hidden=!d.low&&!O.length;if(O.length)clear('sens').append(table([['','l']].concat(O.map(function(s){return [s[0]];})),(O.some(function(s){return s[1]!=null;})?[['Received'].concat(O.map(function(s){return s[1]==null?NO:G(s[1]>=99,+s[1].toFixed(2)+'%');}))]:[]).concat([['Now'].concat(O.map(function(s){return s[2]==null?G(false,NO):s[2];}))]),CFG.sensors));});});
-if(CFG.form)lazy('contact',form);}
+}
 
 /* ---- the More page: weather and other things that are not about this station. Each part is only there when this website has it ---- */
 function morePage(){var n=local();
@@ -361,7 +362,9 @@ lazy('buoys',function(){get(bust(ROOT+'aurora/aurora-data.php?p=buoys'),'json',2
 var HP=(CFG.point||'0,0').split(',').map(Number);lazy('quakes',function(){var s=new Date(Date.now()-7*864e5).toISOString().slice(0,19);get('https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude='+HP[0]+'&longitude='+HP[1]+'&maxradiuskm=2414&minmagnitude=2&orderby=time&limit=30&starttime='+s).then(function(d){if(!d||!d.features){sorry('quakes','The earthquake list is not coming through right now.');return;}if(!d.features.length){sorry('quakes','No earthquakes of magnitude 2 or more within 1,500 miles in the past week.');return;}
 var ra=Math.PI/180;clear('quakes').append(table([['Where','l w'],['Magnitude'],['From here'],['When']],d.features.map(function(f){var c=f.geometry.coordinates,p=f.properties,a=Math.pow(Math.sin((c[1]-HP[0])*ra/2),2)+Math.cos(HP[0]*ra)*Math.cos(c[1]*ra)*Math.pow(Math.sin((c[0]-HP[1])*ra/2),2);
 var km=/^(\d+) km (.*)$/.exec(p.place||''),pl=km?(Math.round(km[1]*.621371)||1)+(Math.round(km[1]*.621371)>1?' miles ':' mile ')+km[2]:p.place;return [el('a',{href:/^https:/.test(p.url)?p.url:'https://earthquake.usgs.gov/',target:'_blank',rel:'noopener',text:pl||'Unknown'}),num(p.mag,1),Math.round(7918*Math.asin(Math.sqrt(a)))+' miles',when(p.time)];}),'Earthquakes in the past week'));});});
-radioPlayer('#t-radio',function(){return location.hash==='#t-radio';});}
+if(CFG.form)lazy('contact',form);}
+/* the radio page: starts when it opens. A browser that does not allow that says so, and then it takes one tap */
+function radioPage(){radioPlayer('#radio',function(){return true;});}
 /* the contact form is the owner's own page (contact_form in the settings), shown here in the new look; that page still checks and sends the message */
 function form(){get(bust(CFG.form),'text').then(function(t){var doc=t?new DOMParser().parseFromString(t,'text/html'):null,f=doc&&Array.from(doc.forms).find(function(x){return x.querySelector('textarea');});if(!f){sorry('contact','The contact form is not available right now.');return;}show(f);});
 function show(f,msg){var F=el('form',{cls:'fm'}),used=[],busy=false;Array.from(f.elements).forEach(function(q){if(!q.name||/^(submit|button|image)$/.test(q.type))return;var lab=f.querySelector('label[for="'+CSS.escape(q.id||'-')+'"]')||q.closest('label')||(q.previousElementSibling&&q.previousElementSibling.localName==='label'?q.previousElementSibling:null),tx=lab?lab.textContent.trim():'',trap=/leave this|blank/i.test(tx),id='c-'+used.length,c=el(q.localName==='textarea'?'textarea':'input',{name:q.name,id:id});if(c.localName==='input'){c.type=q.type;if(q.type==='hidden'||/check|radio/.test(q.type))c.value=q.value;}if(q.required)c.required=true;if(q.maxLength>0)c.maxLength=q.maxLength;used.push(c);
@@ -409,13 +412,13 @@ var at=/^#(sat|fronts|snow|storms)$/.test(location.hash)?location.hash.slice(1):
 function show(){B.forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.k===at));});clear('pics').append.apply($('pics'),T[at].map(function(p){var i=el('img',{alt:p[1],src:bust(p[0]),decoding:'async'}),c=el('figcaption',{text:p[1]});i.onerror=function(){i.remove();c.textContent=p[1]+': this picture is not available right now.';};return el('figure',{},i,c);}));}
 B.forEach(function(b){b.onclick=function(){at=b.dataset.k;show();};});every(6e5,show);}
 
-/* these moved from Station and Records to More in 0.5.0: old links and bookmarks go to the new place */
-(function(){var P={station:/^#t-(airports|buoys|radio|earthquakes)$/,records:/^#t-sky$/}[document.body.dataset.page],go=function(){if(P&&P.test(location.hash))location.replace(ROOT+'aurora/more.php'+location.hash);};addEventListener('hashchange',go);go();})();
-/* ---- tabs: Records, Station and More show one part at a time, picked by the buttons at the top ---- */
+/* these moved from Station and Records to More, and the radio to its own page: old links and bookmarks go to the new place */
+(function(){var g=document.body.dataset.page,P={station:/^#t-(airports|buoys|earthquakes|about|contact)$/,records:/^#t-sky$/}[g],go=function(){if((g==='station'||g==='more')&&location.hash==='#t-radio')location.replace(ROOT+'aurora/radio.php');else if(P&&P.test(location.hash))location.replace(ROOT+'aurora/more.php'+location.hash);};addEventListener('hashchange',go);go();})();
+/* ---- tabs: Records and More show one part at a time, picked by the buttons at the top ---- */
 (function(){var nav=document.querySelector('.chips[data-tabs]');if(!nav)return;var A=Array.from(nav.querySelectorAll('a')),S=Array.from(document.querySelectorAll('[data-tab]'));
 function pick(){var h=location.hash.slice(1);if(!A.some(function(a){return a.hash==='#'+h;}))h=A[0].hash.slice(1);var t=h.slice(2);A.forEach(function(a){if(a.hash==='#'+h)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});S.forEach(function(x){x.hidden=x.dataset.tab!==t;});}
 addEventListener('hashchange',pick);pick();})();
 if(document.body.dataset.page==='phone'){window.AW={versions:versions,SN:SN,B:ROOT,C:CFG,el:el,get:get,nws:nws,bust:bust,num:num,p2:p2,dir:dir,tz:function(d,o){return tz(d,Object.assign({timeZone:TZ},o));},local:local,icon:icon,say:say,clear:clear,sorry:sorry,every:every,forecast:forecast,radio:radioPlayer,MAPS:MAPS,D:D,NO:NO};return;}
 every(1e4,live);document.addEventListener('visibilitychange',function(){if(!document.hidden)live();});
-({forecast:forecast,graphs:graphs,records:records,station:station,more:morePage,webcam:webcam,radar:radar}[document.body.dataset.page]||function(){})();
+({forecast:forecast,graphs:graphs,records:records,station:station,more:morePage,radio:radioPage,webcam:webcam,radar:radar}[document.body.dataset.page]||function(){})();
 })();

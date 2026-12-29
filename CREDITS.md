@@ -2,7 +2,7 @@
 
 **Aurora for WeeWX was designed and created by John Bonzey** of Auburn, Massachusetts ([auburnweatherlive.com](https://www.auburnweatherlive.com)). It stands on the work of others:
 
-Every website made with Aurora shows these names too: on the Station page under About, and on the phone under More.
+Every website made with Aurora shows these names too: under More, About this site, and on the phone under More.
 
 - **WeeWX**, by Tom Keffer, Matthew Wall and contributors: collects the station's readings. The two report templates in `weewx/skins/Aurora/NOAA/` are WeeWX's own, unchanged.
 - **weewx-saratoga**, written by Gary Roderick and kept up by Ken True (https://github.com/ktrue/weewx-saratoga): makes most of the files these pages read. Aurora includes a changed copy. `weewx/PLUGIN-CHANGES.md` lists its files and the changes. `website/post_clientraw.php` comes from it too, with one change: it writes to a temporary file first.

@@ -1,0 +1,14 @@
+/* aurora/aurora-banner.css
+   Copyright (c) 2026 John Bonzey
+   Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
+   Version 0.7.0   29-Dec-2026
+   Revision history
+     0.7.0  29-Dec-2026  first version */
+/* The northern lights behind the station's name: full pages, phone version and the private snow page. The two light pictures only slide a little, which costs a computer or iPad next to nothing. */
+.nl{position:relative;isolation:isolate;overflow:hidden;color:#fff;background:linear-gradient(#070a2b,#0d3352);text-shadow:0 1px 10px #050b24,0 0 3px #050b24}
+.nl::before,.nl::after{content:"";position:absolute;z-index:-2;top:0;bottom:0;left:-30px;right:-30px;background:url(banner-lights-1.webp?v=1) 0 0/100% 100% no-repeat;animation:nl 13s ease-in-out infinite alternate-reverse}
+.nl::after{background-image:url(banner-lights-2.webp?v=1);animation-duration:9s;animation-direction:alternate}
+.nl .nh{position:absolute;z-index:-1;inset:0;background:url(banner-hills.svg?v=1) 0 100%/auto 100% repeat-x,linear-gradient(90deg,#050b24b3,#050b2459 38%,#050b2400 62%)}
+.nl em{font-style:normal;color:#6ff5c0}
+@keyframes nl{from{transform:translateX(-26px)}to{transform:translateX(26px)}}
+@media (prefers-reduced-motion:reduce){.nl::before,.nl::after{animation:none}}
