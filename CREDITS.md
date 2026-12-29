@@ -4,14 +4,14 @@
 
 Every website made with Aurora shows these names too: under More, About this site, and on the phone under More.
 
-- **WeeWX**, by Tom Keffer, Matthew Wall and contributors: collects the station's readings. The two report templates in `weewx/skins/Aurora/NOAA/` are WeeWX's own, unchanged.
-- **weewx-saratoga**, written by Gary Roderick and kept up by Ken True (https://github.com/ktrue/weewx-saratoga): makes most of the files these pages read. Aurora includes a changed copy. `weewx/PLUGIN-CHANGES.md` lists its files and the changes. `website/post_clientraw.php` comes from it too, with one change: it writes to a temporary file first.
+- **WeeWX**, by Tom Keffer, Matthew Wall and contributors: collects the station's readings. The two report templates in `weewx/skins/AuroraExtra/NOAA/` are WeeWX's own, unchanged.
+- **weewx-saratoga**, written by Gary Roderick and kept up by Ken True (https://github.com/ktrue/weewx-saratoga): makes most of the files these pages read. Aurora includes a changed copy. `weewx/PLUGIN-CHANGES.md` lists its files and the changes. `website/post_clientraw.php` comes from it too, changed so that it only takes readings that come with the secret code of the station, and never leaves half a file.
 - **MapLibre GL JS**: draws the moving map. Its license is in `website/aurora-radar/maplibre-LICENSE.txt`.
 - **NOAA MRMS** (National Severe Storms Laboratory): the radar pictures.
 - **OpenFreeMap**, **OpenMapTiles** and **OpenStreetMap** contributors: the map under the radar.
 - **[wxradio.org](https://wxradio.org/)** and its volunteers: the sound of NOAA Weather Radio.
 - **Ken True** and **Chappelleweather.com**: the idea of a page with every weather radio station, from their [radio player](https://github.com/ktrue/Weather-radio-player). The code here is new.
-- **US Census Bureau** and Mike Bostock's [us-atlas](https://github.com/topojson/us-atlas) (ISC license): the outline of the states on the radio map.
+- **US Census Bureau** and Mike Bostock's [us-atlas](https://github.com/topojson/us-atlas) (ISC license, in `website/aurora/us-atlas-LICENSE.txt`): the outline of the states on the radio map.
 - **National Weather Service** and **NOAA**: forecasts, alerts, the shapes of the counties and forecast zones, the backup radar loop, satellite pictures and the daily extremes for the USA. The daily records it checks those against come from the Regional Climate Centers (ACIS).
 - **Regional Climate Centers** (ACIS, https://www.rcc-acis.org/): NOAA's 1991-2020 normals, and the snowfall of the official stations. Each website names its own stations.
 - **Spotters of the National Weather Service**, **CoCoRaHS** and the volunteers of the Cooperative Observer Program: the snow of today. The storm reports come through the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) of Iowa State University.
@@ -19,4 +19,4 @@ Every website made with Aurora shows these names too: under More, About this sit
 - **EPA AirNow** and the state and local agencies that measure: the air quality. Each website names its own agency. AirNow asks for credit, for the readings to be shown unchanged, and for them to be called preliminary ([guidelines](https://docs.airnowapi.org/docs/DataUseGuidelines.pdf)).
 - **[TEMIS](https://www.temis.nl/)**, the Netherlands: the UV forecast. Copyright © KNMI/ESA; https://www.temis.nl/. Each website asks for it once a day.
 - **U.S. Geological Survey**: the earthquakes. **National Data Buoy Center**: the buoys.
-- Fonts: Exo 2 and Red Hat Display, from Google Fonts.
+- Fonts: Exo 2 and Red Hat Display, from Google Fonts. Open Sans, on the wind roses and graphs of the plugin; its license (Apache 2.0) is in `weewx/skins/AuroraTags/font/LICENSE.txt`.

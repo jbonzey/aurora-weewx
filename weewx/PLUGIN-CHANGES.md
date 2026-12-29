@@ -45,5 +45,7 @@ Only in Aurora:
 - The storm total is worked out from WeeWX's own records.
 - Optional tags for extra sensors, status counts, disk space and snowfall.
 - US dates, and one decimal for the average gust.
+- Two graphs of the reception, for stations that count it.
+- The clientraw files are made again sooner, and end with a line end.
 
 The Open Sans fonts in `skins/AuroraTags/font/` are under the license in that folder.

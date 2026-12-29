@@ -1,5 +1,10 @@
 # aurora_push.py - WeeWX add-on: sends the website files in ONE push after each report run.
-# Copyright (c) 2026 John Bonzey. Distributed under the terms of the GNU General Public License v3 (GPLv3).
+# Copyright (c) 2026 John Bonzey
+# Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
+# Version 0.7.1   29-Dec-2026
+# Revision history
+#   0.7.1  29-Dec-2026  works as before; it has a version up here now, numbered like the rest of Aurora
+#   0.2.2  27-Dec-2026  first version in Aurora
 """
 One connection per round, only what changed, every file under a temporary name first and then renamed,
 one second try after a dropped connection, and then nothing until the next round. Whatever missed a round goes with the next one.
@@ -46,7 +51,7 @@ import urllib.request
 import weewx.reportengine
 from weeutil.weeutil import option_as_list, to_bool
 
-VERSION = '0.2.2'
+VERSION = '0.7.1'
 log = logging.getLogger(__name__)
 NEVER = ('#*', '.*', '*~', '*.bak', '*.bak-*', '*.tmp', '*.new', '*.swp')      # never worth sending
 TIMEOUT = 20

@@ -302,7 +302,7 @@ except ImportError:
 
 
 # version number of this script
-RTCR_VERSION = '0.3.9'
+RTCR_VERSION = '0.3.10'
 
 
 def ensure_text(value):

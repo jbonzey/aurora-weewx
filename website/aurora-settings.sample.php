@@ -1,6 +1,14 @@
 <?php
-// Settings for Aurora for WeeWX. Copy this file to the name aurora-settings.php and fill it in.
-// (A later version will ask you these questions and write the file for you.)
+// aurora-settings.sample.php - every setting of an Aurora website, explained.
+// Copyright (c) 2026 John Bonzey
+// Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
+// Version 0.7.1   29-Dec-2026
+// Revision history
+//   0.7.1  29-Dec-2026  has a version up here now; says that the setup writes the real file
+//   0.7.0  29-Dec-2026  the secret code of the live readings
+//   0.4.0  27-Dec-2026  first version
+// The setup (sudo aurora setup) asks its questions and writes aurora-settings.php for you, so you don't have to fill this in.
+// For a setting that it does not ask for, make the file own/aurora-own-settings.php. README.md tells how.
 // Keep the quotes and the commas. Leave something blank ('') and it is not shown on the website at all.
 // This file never shows anything to visitors. No passwords belong in it.
 // Updates never change this file.
