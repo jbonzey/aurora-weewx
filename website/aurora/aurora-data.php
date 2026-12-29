@@ -2,8 +2,9 @@
 // aurora-data.php - hands the station's numbers to the pages as JSON.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.6.1   28-Dec-2026
+// Version 0.6.2   29-Dec-2026
 // Revision history
+//   0.6.2  29-Dec-2026  a snowfall report over 24 hours is no longer called today's snow
 //   0.6.1  28-Dec-2026  heating since July 1; the newest version is never older than the one that runs; which sensors are left out, and for how long
 //   0.6.0  28-Dec-2026  snowfall for every station, from aurora-snow.php; readings that have been silent for 7 days are left out; each USA extreme has its own day, and days are in words
 //   0.5.0  28-Dec-2026  NOAA's normal high and low for everybody, averages and records after the 10-year rule, older reports count for the records, and the record alerts (aurora-history.php)
@@ -382,6 +383,8 @@ function aw_phone(): array
 // today, yest and total are for the three places on the page. today or yest is null when nobody has reported it yet. say = the line under them.
 // Spotters mostly report the whole storm so far, so today = the report minus the days before it. A report of half of those days or less can only be the
 // new snow, and is added to them. A report over the 24 hours up to this morning ('day') only counts beyond what yesterday had already.
+// day24 = only for a report over 24 hours that is not covered by an official number yet: its amount, and which 24 hours. Most of it can be from the
+// day before, so the pages must not call it today's snow.
 // wet = rain on the days of this storm up to yesterday, from the station's own reports. The pages put the bigger of rain and snow first.
 function aw_storm(array $daily, ?array $rep, int $now, array $rain = [], array $typed = [], string $from = '', bool $quiet = false): ?array
 {
@@ -412,13 +415,14 @@ function aw_storm(array $daily, ?array $rep, int $now, array $rain = [], array $
     for ($b = 1; $b <= $first; $b++) { $wet += $r($b); }
     for ($b = max(1, $first + 1); $b < $first + 15 && $r($b) >= 0.01; $b++) { $wet += $r($b); }
     $f = fn(?float $v): ?string => $v === null ? null : number_format($v, 1, '.', '');
-    $out = ['phase' => $phase, 'inches' => $f($total), 'today' => $f($today), 'yest' => $f($yest), 'total' => $f($total), 'wet' => round($wet, 2), 'quiet' => $quiet && $today === null];
+    $out = ['phase' => $phase, 'inches' => $f($total), 'today' => $f($today), 'yest' => $f($yest), 'total' => $f($total), 'wet' => round($wet, 2), 'quiet' => $quiet && $today === null, 'day24' => null];
     if ($phase === 'total') {
         $mine = isset($typed[$day($e)]);
         return $out + ['say' => $today === null && !$quiet ? 'No new snow reported yet today.' : ($mine ? 'Measured here, ' : 'Official, ' . $from . ', ') . ['today', 'yesterday', '2 days ago'][$e] . '.'];
     }
     $at = date('g:i', (int)$rep['t']); $where = trim((string)($rep['town'] ?? '')); $half = date('a', (int)$rep['t']);
     $late = $phase === 'wait' ? 'yesterday' : (date('G', (int)$rep['t']) < 12 ? 'this morning' : (date('G', (int)$rep['t']) < 18 ? 'this afternoon' : 'this evening'));
+    if ($h24) { $out['day24'] = ['in' => $f($amt), 'span' => $phase === 'wait' ? 'the 24 hours up to yesterday ' . (date('G', (int)$rep['t']) < 12 ? 'morning' : (date('G', (int)$rep['t']) < 18 ? 'afternoon' : 'evening')) : 'the last 24 hours']; }
     return $out + ['say' => $h24 ? $where . ': ' . $f($amt) . ' in, in the 24 hours up to ' . $at . ($phase === 'wait' ? " $half yesterday" : " $late") . '.' : "Reported in $where, $at " . ($phase === 'wait' ? "$half yesterday" : $late) . '.'];
 }
 // the Snow table of the front page and the phone

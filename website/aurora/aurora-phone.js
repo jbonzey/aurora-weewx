@@ -1,8 +1,9 @@
 /* The phone version. Uses the shared parts of aurora-pages.js (window.AW). Reads only.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.6.1   28-Dec-2026
+   Version 0.6.2   29-Dec-2026
    Revision history
+     0.6.2  29-Dec-2026  the radar map no longer shakes and its list is never cut off; a snowfall report over 24 hours is no longer called today's snow
      0.6.1  28-Dec-2026  a line on Station Status for a sensor that is left out
      0.6.0  28-Dec-2026  snowfall for every station; readings that have been silent for 7 days are left out; an older USA extreme says so
      0.5.0  28-Dec-2026  "New station record"
@@ -36,11 +37,11 @@ function rain2(){var c=S.c;if(!c||!G)return [NO,NO,null];var R=(G.groups.filter(
 P=function(ms){return new Intl.DateTimeFormat('en-US',{timeZone:A.C.tz,month:'numeric',day:'numeric'}).format(new Date(ms));},f=function(v){return v===null?NO:Math.max(0,v).toFixed(2)+' in';},at=(G.time-1)*1e3,t=W('Today'),y=W('Yesterday'),s=V(G.phone&&G.phone.storm),o=[null,null];
 if(P(at)===c.md)o=[y,s===null?null:s+(t===null?0:Math.max(0,c.n-t))];else if(P(at+864e5)===c.md)o=[t,s===null?null:s+c.n];return [f(o[0]),f(o[1]),o[1]];}
 /* rain or snow: when there is snow from the spotters or the airport, the bigger of the two for this storm takes the three places, and the other gets a small line. A little snow melting in the rain gauge is not shown. Same rules as the tile on the main page */
-function rainRow(){var c=S.c;if(!c)return;var s=storm,r=rain2(),R=Math.max(r[2]||0,(s&&s.wet||0)+c.n),big=!!s&&+s.total>R,a=$('nn').parentNode,x='',i=function(v){return v===null?NO:v+' in';};
-a.firstChild.textContent=big?'Snow today ':'Rain today ';a.setAttribute('href',big?'#snow':'#rain');a.classList.toggle('snowy',big);$('rainbar').setAttribute('href',big?'#snow':'#rain');$('rnl').textContent=big?'Snow yesterday ':'Rain yesterday ';
-put('nn',big?(s.today===null?(s.quiet?NO:'none'):i(s.today)):num(c.n,2,' in'));put('rnyest',big?i(s.yest):r[0]);put('rnstorm',big?i(s.total):r[1]);
+function rainRow(){var c=S.c;if(!c)return;var s=storm,r=rain2(),R=Math.max(r[2]||0,(s&&s.wet||0)+c.n),big=!!s&&+s.total>R,h=s&&s.day24||null,wt=!!s&&s.phase==='wait',/* h = a report over 24 hours: never called today's or yesterday's snow */a=$('nn').parentNode,x='',i=function(v){return v===null?NO:v+' in';};
+a.firstChild.textContent=big?(h&&!wt?'Snow 24 hr ':'Snow today '):'Rain today ';a.setAttribute('href',big?'#snow':'#rain');a.classList.toggle('snowy',big);$('rainbar').setAttribute('href',big?'#snow':'#rain');$('rnl').textContent=big?(h&&wt?'Snow, 24 h to yesterday ':'Snow yesterday '):'Rain yesterday ';
+put('nn',big?(h&&!wt?i(h.in):s.today===null?(s.quiet?NO:'none'):i(s.today)):num(c.n,2,' in'));put('rnyest',big?i(h&&wt?h.in:s.yest):r[0]);put('rnstorm',big?i(s.total):r[1]);
 if(big)x=s.say+(R-s.total/10>=.25?' Rain gauge this storm '+R.toFixed(2)+' in.':'');
-if(s&&!big)x='\u2744\uFE0E Also snow '+(+s.today>0?'today '+s.today:+s.yest>0?'yesterday '+s.yest:'this storm '+s.total)+' in';
+if(s&&!big)x='\u2744\uFE0E Also snow'+(h?', '+h.in+' in in '+h.span:(+s.today>0?' today '+s.today:+s.yest>0?' yesterday '+s.yest:' this storm '+s.total)+' in');
 $('rnx').textContent=x;$('rnx').hidden=!x;}
 /* today's station records, worked out by aurora-data.php. Gone at midnight, also when nothing new comes in */
 var RX='';function recs(){var R=G&&G.records,today=new Intl.DateTimeFormat('en-CA',{timeZone:A.C.tz,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),L=R&&R.day===today&&Array.isArray(R.list)?R.list:[],x=JSON.stringify(L);if(x===RX)return;RX=x;
@@ -97,6 +98,12 @@ A.every(3e5,function(){nums().then(function(){nums.done=1;if(!G&&!$('v-numbers')
 /* ---- radar and maps ---- */
 var map='radar';function maps(){document.querySelectorAll('#v-radar .pick button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.k===map));});var x=$('maps');
 if(map==='radar'){if(x.dataset.k!=='radar'){var f=el('iframe',{id:'bigmap',title:'Moving radar map',allow:'fullscreen; geolocation'}),lk=function(t,u){return el('a',{href:u,target:'_blank',rel:'noopener',text:t});};
+/* the map keeps one height (M), measured once when the alerts are in; only the frame grows or shrinks with the list below the map. When the list took its room from the map, the two pushed each other and the map shook */
+f.onload=function(){try{var d=f.contentDocument,w=d.defaultView,P=['al','ctl','key'].map(function(i){return d.getElementById(i);}),wr=d.getElementById('wrap'),M=0,W=0,
+grow=function(){if(!f.clientHeight)return;var h=0,c=P[1].offsetHeight,n=w.innerWidth;P.forEach(function(e){h+=e.getBoundingClientRect().height;});if(!c||n!==W)M=0;W=n;
+if(!M){f.style.height=f.style.minHeight=wr.style.flex='';if(!c)return;if(h>159)f.style.minHeight=Math.ceil(201+h)+'px';if(!P[0].textContent||P[0].textContent.indexOf('Checking for')>=0)return;M=Math.max(201,Math.floor(f.clientHeight-h));}
+wr.style.flex='0 0 '+M+'px';f.style.minHeight='0';f.style.height=Math.ceil(M+h)+'px';};
+if(w.ResizeObserver){var o=new w.ResizeObserver(grow);o.observe(P[0]);o.observe(P[1]);}grow();}catch(e){}};
 f.src=ROOT+'aurora-radar/map.php?phone=1&v='+Date.now();
 x.replaceChildren(f,el('p',{cls:'capt'},'The pink dot is '+A.C.town+'. Tap inside a colored border to see the alert.'),el('p',{cls:'capt cred'},'Radar: ',lk('NOAA','https://www.nssl.noaa.gov/projects/mrms/'),'. Map: ',lk('OpenFreeMap','https://openfreemap.org'),', © ',lk('OpenMapTiles','https://www.openmaptiles.org/'),', data from ',lk('OpenStreetMap','https://www.openstreetmap.org/copyright'),'.'));}}
 else x.replaceChildren.apply(x,A.MAPS[map].map(function(p){var u=A.bust(p[0]),i=el('img',{cls:'pic',alt:p[1],src:u}),c=el('p',{cls:'capt',text:p[1]+'. Tap the picture for a bigger one.'}),a=el('a',{href:u,target:'_blank',rel:'noopener'},i);i.style.background='#fff';i.onerror=function(){a.remove();c.textContent=p[1]+': this picture is not available right now.';};return el('div',{},a,c);}));x.dataset.k=map;}

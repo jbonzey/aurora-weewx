@@ -1,8 +1,9 @@
 # aurora_extra.py - the few numbers the website needs that aurora_search.py does not have, in aurora-extra.json.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.6.1   28-Dec-2026
+# Version 0.6.2   29-Dec-2026
 # Revision history
+#   0.6.2  29-Dec-2026  same as 0.6.1, the number goes along with the release
 #   0.6.1  28-Dec-2026  since when a sensor is silent, for the Station page
 #   0.6.0  28-Dec-2026  snowfall (aurora_snow.py); the main readings that have been silent for 7 days, so the website can leave them out
 #   0.5.0  28-Dec-2026  NOAA's normals (aurora_normals.py), and whether today's high, low, gust and rain can be believed, for the record alerts; the newest version of WeeWX and of the RTLDavis driver, and another try an hour after a look without an answer
@@ -48,7 +49,7 @@ from weeutil.weeutil import archiveDaySpan, startOfDay, to_bool, to_float
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.6.1'
+VERSION = '0.6.2'
 FILE_NAME = 'aurora-extra.json'
 FRESH = 1800                                  # a reading older than this many seconds is not sent
 LOOK_BACK = 90 * 86400                        # no storm is looked for further back than this

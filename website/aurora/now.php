@@ -2,8 +2,9 @@
 // now.php - the main page. index.php at the top of the website shows it
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.6.0   28-Dec-2026
+// Version 0.6.2   29-Dec-2026
 // Revision history
+//   0.6.2  29-Dec-2026  a snowfall report over 24 hours is no longer called today's snow
 //   0.6.0  28-Dec-2026  snowfall for every station; a reading that has been silent for 7 days is left out and the others fill the space; an older USA extreme says so
 //   0.5.0  28-Dec-2026  "New station record": a badge under the tile, and a big bar for an all-time record
 //   0.4.4  28-Dec-2026  the air quality box: hills that fade into the haze
@@ -205,8 +206,9 @@ P=x=>new Intl.DateTimeFormat('en-US',{timeZone:ZONE,month:'numeric',day:'numeric
 if(P(d)===L)return [f(t.y),f(t.s===null?null:t.s+(t.t===null?0:Math.max(0,c.n-t.t)))];
 if(P(new Date(+d+864e5))===L)return [f(t.t),f(t.s===null?null:t.s+c.n)];return [z,z];}
 snow(c){const s=this.state.st;if(!s||!c)return {};const rs=parseFloat(this.rain3(c)[1]),R=Math.max(Number.isFinite(rs)?rs:0,(s.wet||0)+c.n),T=+s.total,big=T>R;
-if(!big){const w=+s.today>0?'today '+s.today:+s.yest>0?'yesterday '+s.yest:'this storm '+s.total;return {rr:(c.x>=.0005?'Raining now, '+c.x.toFixed(2)+' in per hour':'No rain falling now')+'. ❄︎ Also snow '+w+' in'};}
-return {nt:'❄︎ Snow, inches',nk:'#e6f7ff',fn:'linear-gradient(135deg,#194b72,#28597f 55%,#346a96)',an:'',sn:'',rd:s.today===null?(s.quiet?'--':'0.0'):s.today,rm:s.yest===null?'--':s.yest,ry:s.total,
+const h=s.day24||null,wt=s.phase==='wait';/* h = a report over 24 hours: never called today's or yesterday's snow */
+if(!big){const w=h?', '+h.in+' in in '+h.span:(+s.today>0?' today '+s.today:+s.yest>0?' yesterday '+s.yest:' this storm '+s.total)+' in';return {rr:(c.x>=.0005?'Raining now, '+c.x.toFixed(2)+' in per hour':'No rain falling now')+'. ❄︎ Also snow'+w};}
+return {nt:'❄︎ Snow, inches',nk:'#e6f7ff',fn:'linear-gradient(135deg,#194b72,#28597f 55%,#346a96)',an:'',sn:'',rd:h&&!wt?h.in:s.today===null?(s.quiet?'--':'0.0'):s.today,rm:h&&wt?h.in:s.yest===null?'--':s.yest,ry:s.total,n1:h&&!wt?'last 24 hours':'today',mn:h&&wt?'24 h to yesterday':'yesterday',
 rr:s.say+(R-T/10>=.25?' Rain gauge this storm '+R.toFixed(2)+' in.':'')};}
 renderVals(){const s=this.state,c=s.c,q=s.q,k={},P={t:1,r:0,p:2,w:0,g:0,n:2};
 for(const n in P){const R=v=>+v.toFixed(P[n]),d=c&&q?+(R(c[n])-R(q[n])).toFixed(P[n]):0;k['f'+n]=s.f&&d?'#5b3fc4':'#0d2350';k['a'+n]=d?(d>0?'\u25B2 ':'\u25BC ')+Math.abs(d).toFixed(P[n]):'';

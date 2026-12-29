@@ -2,14 +2,15 @@
 // map.php - the moving radar map, centered on the station.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.4.0   27-Dec-2026
+// Version 0.6.2   29-Dec-2026
 // Revision history
+//   0.6.2  29-Dec-2026  the map no longer shakes when the list below it changes; on the phone the credits are only below the map
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
 //   0.3.0  27-Dec-2026  first version for any place
 // ?small=1 = the little one on the phone's first screen, ?phone=1 = the phone's radar screen.
 declare(strict_types=1);
 require __DIR__ . '/../aurora/setup.php';
-$s = au_settings(); $v = au_version(); $small = isset($_GET['small']);
+$s = au_settings(); $v = au_version(); $small = isset($_GET['small']); $phone = isset($_GET['phone']);
 au_no_store();
 ?>
 <!DOCTYPE html>
@@ -61,6 +62,7 @@ body{display:flex;flex-direction:column}
 button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media(max-width:480px){#time{font-size:14px;min-width:0;white-space:nowrap}#key{gap:12px}.k small{display:none}}
 <?php if ($small) { ?>#key,#play,#scrub,.maplibregl-ctrl-top-right{display:none}#al{display:none}#wrap{min-height:0}#ctl{position:absolute;left:0;top:0;z-index:2;padding:4px 9px;background:#181b20cc}#time{flex-basis:auto!important;min-width:0;font-size:14px}.maplibregl-ctrl-attrib{font-size:10px!important}<?php } ?>
+<?php if ($phone) { /* the credits are below the map on the phone's page, and that page makes the frame as high as the list needs */ ?>.maplibregl-ctrl-attrib{display:none}#ctl,#al,#key{flex:none}<?php } ?>
 </style>
 </head>
 <body>
@@ -75,7 +77,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
 (function () {
   var $ = function (i) { return document.getElementById(i); };
   var list = [], at = 0, timer = null, playing = true, map, under, ready = false, nws = false, nwsAt = 0, wait = null, want = 0, was = false;
-  var alerts = null, alertState = 'wait', moved = null, exact = false, all = true;         /* all = draw watches and advisories too, not only the warnings. On from the start; the button under the map switches */
+  var alerts = null, alertState = 'wait', moved = null, exact = false, seat = '', all = true;         /* all = draw watches and advisories too, not only the warnings. On from the start; the button under the map switches */
   function note(t) { $('note').textContent = t; $('note').style.display = t ? 'block' : 'none'; }
   var P = AURORA.point.split(',').map(Number), small = <?= $small ? 'true' : 'false' ?>;     /* rounded: about half a mile */
   $('nws').onerror = function () { this.style.visibility = 'hidden'; if (nws) { note('The radar is not available right now. This map keeps trying.'); $('al').style.display = ''; alertKey(); } };   /* the map is in sight: keep the alerts on it */
@@ -134,7 +136,9 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
   /* the weather alerts: boxes for storm warnings, plain borders for counties and zones. See alerts.js */
   function shape(type, coordinates, p) { return { type: 'Feature', geometry: { type: type, coordinates: coordinates }, properties: p }; }
   function onScreen() { var v = map.getBounds(); return [v.getWest(), v.getSouth(), v.getEast(), v.getNorth()]; }
-  function alertKey() {                          /* the key lists what can be seen in the part of the map on screen */
+  /* The key lists what can be seen in the part of the map on screen. same = the map only got another height, nobody moved it: then the key may grow but
+     not shrink, because a shorter key makes the map higher, which can bring the line back that just went, and so on: the map would shake */
+  function alertKey(same) {
     if (!ready) { return; }
     var v = onScreen(), kinds = [];
     function seen(x) {
@@ -148,7 +152,10 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
       alerts.borders.forEach(function (s) { if (s.areas.some(seen)) { kinds.push(s.kind); } });
       alerts.boxes.forEach(function (b) { if (seen(b)) { kinds.push(b.kind); } });
     }
-    ALERTS.key($('al'), kinds, alertState, !!alerts && ALERTS.inView(v).some(function (s) { return alerts.sea[s]; }), all, function () { all = !all; drawAlerts(); });
+    var el = $('al'), high = el.offsetHeight;
+    el.style.minHeight = '';
+    ALERTS.key(el, kinds, alertState, !!alerts && ALERTS.inView(v).some(function (s) { return alerts.sea[s]; }), all, function () { all = !all; drawAlerts(); });
+    if (same === true && el.offsetHeight < high) { el.style.boxSizing = 'border-box'; el.style.minHeight = high + 'px'; }
   }
   function drawAlerts() {
     if (!ready || !alerts) { return; }
@@ -276,7 +283,10 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
     new maplibregl.Marker({ element: p }).setLngLat([P[1], P[0]]).addTo(map);
     load();
     moved = ALERTS.keep(function () { return ALERTS.inView(onScreen()); }, function (a, state) { alerts = a; alertState = state; drawAlerts(); });
-    map.on('moveend', function () { moved(); if (exact !== map.getZoom() >= 8.5) { drawAlerts(); } else { alertKey(); } });
+    map.on('moveend', function () {
+      var c = map.getCenter(), was = seat; seat = [c.lng.toFixed(5), c.lat.toFixed(5), map.getZoom().toFixed(3), window.innerWidth].join();
+      moved(); if (exact !== map.getZoom() >= 8.5) { drawAlerts(); } else { alertKey(was === seat); }
+    });
   });
   RAD.keepFresh(load);
   function face() { $('play').className = playing ? '' : 'off'; $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
