@@ -1,8 +1,9 @@
 # setup_page.py - shows the setup questions on a page in the web browser, and starts the installation from there.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.6.0   28-Dec-2026
+# Version 0.7.2   29-Dec-2026
 # Revision history
+#   0.7.2  29-Dec-2026  tells the page how many files are on their way
 #   0.6.0  28-Dec-2026  snowfall: the official stations and the towns near the owner
 #   0.5.0  28-Dec-2026  checks the older monthly reports
 #   0.4.1  27-Dec-2026  the page for the list
@@ -159,7 +160,7 @@ def handler(S, names):
                 if self.path == '/questions':
                     return self.out(200, S.questions())
                 if self.path == '/progress':
-                    return self.out(200, {'state': S.state, 'lines': S.lines, 'address': S.a.get('address', '')})
+                    return self.out(200, {'state': S.state, 'lines': S.lines, 'address': S.a.get('address', ''), 'sending': S.m.sending(S.pc) if S.state == 'busy' else None})
                 if S.state == 'busy':
                     return self.out(409, {'error': 'It is busy installing.'})
                 if self.path == '/answers':

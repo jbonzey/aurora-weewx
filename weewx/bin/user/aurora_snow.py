@@ -1,8 +1,9 @@
 # aurora_snow.py - snowfall without a snow gauge: the official station's number of each day, past winters, and what spotters nearby report today.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.6.0   28-Dec-2026
+# Version 0.7.2   29-Dec-2026
 # Revision history
+#   0.7.2  29-Dec-2026  an official station that missed fewer days in the last 5 winters is suggested before one that is a little closer
 #   0.6.0  28-Dec-2026  first version
 """
 A weather station can not measure snow, so the owner picks in the setup where the numbers come from ([WeewxAurora] [[Snow]] in weewx.conf):
@@ -96,13 +97,17 @@ def around(lat, lon, today=None):
 
     def judge(s):
         try:
-            D = days_of(s['sid'], today - datetime.timedelta(730), today - datetime.timedelta(1))
+            D = days_of(s['sid'], today - datetime.timedelta(1826), today - datetime.timedelta(1))
         except Exception as e:
             log.info('aurora_snow: %s: %s', s['name'], e)
             return None
-        W = [v is not None for d, v in D[:-10] if d[5:7] in ('11', '12', '01', '02', '03')]
-        s['share'] = 100.0 * sum(W) / len(W) if W else 0
         got = [d for d, v in D if v is not None]
+
+        def share(start):                                        # percent of the winter days with a number. The last days can still come
+            W = [v is not None for d, v in D[:-10] if d >= start and d[5:7] in ('11', '12', '01', '02', '03')]
+            return 100.0 * sum(W) / len(W) if W else 0
+        s['share'] = share(str(today - datetime.timedelta(730)))
+        s['kept'] = min(s['share'], share(got[0])) if got and got[0] > str(today - datetime.timedelta(1800)) else share('')      # 5 winters; a younger station: since its first number
         s['last'] = got[-1] if got else ''
         s['late'] = (today - datetime.date.fromisoformat(s['last'])).days if got else 9999
         month = sum(v is not None for _, v in D[-32:-2])
@@ -111,8 +116,8 @@ def around(lat, lon, today=None):
         return s
     with ThreadPoolExecutor(4) as pool:
         L = [s for s in pool.map(judge, tries) if s and s['good']]
-    # an airport or weather office is worth a few more miles, and so is a station with many winters
-    return sorted(L, key=lambda s: s['miles'] + (0 if s['kind'] == OFFICE else 6) + (0 if s['since'] <= today.year - 10 else 15))
+    # an airport or weather office is worth a few more miles, and so is a station with many winters. Every percent of missing days counts as one mile more
+    return sorted(L, key=lambda s: s['miles'] + 100 - s['kept'] + (0 if s['kind'] == OFFICE else 6) + (0 if s['since'] <= today.year - 10 else 15))
 
 
 def ago(day, today=None):
@@ -123,7 +128,7 @@ def ago(day, today=None):
 
 def choices(lat, lon):
     """[(station number, words)] of the best five, for the setup"""
-    return [(s['sid'], '%s, about %d miles away%s. %sNewest number: %s' % (s['name'], max(1, round(s['miles'])), '' if s['feet'] is None else ', %s feet up' % format(int(s['feet']), ','),
+    return [(s['sid'], '%s, about %d miles away%s. Reported %d%% of winter days. %sNewest number: %s' % (s['name'], max(1, round(s['miles'])), '' if s['feet'] is None else ', %s feet up' % format(int(s['feet']), ','), int(s['kept']),
                                                                             'A volunteer measures once a day, in the morning. ' if s['kind'] == VOLUNTEER else '', ago(s['last']))) for s in around(lat, lon)[:5]]
 
 

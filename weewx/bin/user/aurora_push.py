@@ -1,8 +1,9 @@
 # aurora_push.py - WeeWX add-on: sends the website files in ONE push after each report run.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.7.1   29-Dec-2026
+# Version 0.7.2   29-Dec-2026
 # Revision history
+#   0.7.2  29-Dec-2026  notes how many files are on their way, so that the setup can show it
 #   0.7.1  29-Dec-2026  works as before; it has a version up here now, numbered like the rest of Aurora
 #   0.2.2  27-Dec-2026  first version in Aurora
 """
@@ -51,7 +52,7 @@ import urllib.request
 import weewx.reportengine
 from weeutil.weeutil import option_as_list, to_bool
 
-VERSION = '0.7.1'
+VERSION = '0.7.2'
 log = logging.getLogger(__name__)
 NEVER = ('#*', '.*', '*~', '*.bak', '*.bak-*', '*.tmp', '*.new', '*.swp')      # never worth sending
 TIMEOUT = 20
@@ -208,6 +209,7 @@ class OnePush(object):
         self.o = options
         self.state = os.path.join(options['root'], '#onepush-%s.json' % re.sub(r'\W', '_', options['name']))
         self.where = '%(method)s %(user)s@%(host)s:%(port)s%(path)s' % options
+        self.noted = 0
 
     def had(self):
         """what the web host already has: {name: [time, size]}. Another host or folder starts from nothing"""
@@ -222,6 +224,19 @@ class OnePush(object):
         with open(self.state + '.t', 'w') as f:
             json.dump({'where': self.where, 'files': had}, f)
         os.replace(self.state + '.t', self.state)
+
+    def note(self, state, sent, all_, why=''):
+        """how far it is, for the setup to show: sending, ok, busy, dropped or no. Only a help for people, so trouble with it never stops an upload"""
+        if state == 'sending' and sent and time.time() - self.noted < 1:
+            return
+        self.noted = time.time()
+        try:
+            p = self.state[:-5] + '-now.json'
+            with open(p + '.t', 'w') as f:
+                json.dump({'state': state, 'sent': sent, 'all': all_, 'why': why, 'time': self.noted}, f)
+            os.replace(p + '.t', p)
+        except OSError:
+            pass
 
     def due(self, had):
         """the files that are new or changed since they last arrived: [(name on the website, file here)]"""
@@ -263,6 +278,7 @@ class OnePush(object):
         con = (Sftp if self.o['method'] == 'sftp' else Ftp)(self.o)
         try:
             con.open()
+            self.note('sending', 0, len(todo))
             for rel, full in todo:
                 parts = rel.split('/')[:-1]
                 for i in range(len(parts)):
@@ -277,6 +293,7 @@ class OnePush(object):
                     continue
                 had[rel] = stamp
                 sent += 1
+                self.note('sending', sent, len(todo))
             done, end = True, 'ok'
             if busy:
                 why, end = '%d still being written' % busy, 'busy'
@@ -300,6 +317,7 @@ class OnePush(object):
             con.close(done)
             if sent or lost:                                # lost: somebody emptied the website? The next round makes the folders again and sends all
                 self.save({} if lost else had)
+            self.note(end, sent, len(todo), why)
         return sent, len(todo) - sent, why, end
 
     def round(self, say):

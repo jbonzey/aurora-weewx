@@ -2,8 +2,10 @@
 # aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.7.1   29-Dec-2026
+# Version 0.7.2   29-Dec-2026
 # Revision history
+#   0.7.2  29-Dec-2026  shows how many files are on their way to the website; says what undo does after a first install; when the web
+#                       host drops the first upload halfway, it waits for the rest
 #   0.7.1  29-Dec-2026  same as 0.7.0, the number goes along with the release
 #   0.7.0  29-Dec-2026  looks at the NOAA Radio page too when it checks the website; makes the secret code for the live readings by itself, and checks that it works
 #   0.6.3  29-Dec-2026  the satellite picture for Hawaii
@@ -1093,19 +1095,44 @@ def check(a, version):
     return bad
 
 
+def sending(pc):
+    """how far the upload is, while we wait for it: {state, sent, all, why, time}. None = it has not started"""
+    try:
+        d = json.loads(read(os.path.join(pc.made, '#onepush-AuroraPush-now.json')))
+        return d if d['time'] > getattr(pc, 'waiting', 9e99) else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def wait_for_site(pc, a, version, since, say, minutes=None):
+    pc.waiting = since                                           # from here on the setup page shows the upload too
+    try:
+        return wait_for_upload(pc, a, version, since, say, minutes)
+    finally:
+        pc.waiting = 9e99
+
+
+def wait_for_upload(pc, a, version, since, say, minutes):
     """wait for the normal upload of WeeWX, then look at the website"""
     minutes = minutes or float(os.environ.get('AURORA_WAIT', 40))
-    end, told, bad, again = time.time() + minutes * 60, 0, ['nothing was uploaded'], 0
+    end, told, bad, again, was, checked, trouble = time.time() + minutes * 60, 0, ['nothing was uploaded'], 0, None, False, ''
+    try:
+        usual = max(5, round(int(pc.load()['StdArchive']['archive_interval']) / 60))
+    except (KeyError, ValueError, TypeError):
+        usual = 5
     st = os.path.join(pc.made, '#onepush-AuroraPush.json')
     while time.time() < end:
-        time.sleep(NAP)
+        time.sleep(min(NAP, 3))
         if not pc.running() and time.time() - since > 60:
             return ['WeeWX does not run any more']
+        p = sending(pc)                                          # None too when a version before 0.7.2 is on its way back
         up_at = os.path.getmtime(st) if os.path.exists(st) else 0
-        if up_at > since and up_at != again:
+        if up_at > since and up_at != again and (not p or p['state'] in ('ok', 'busy')):      # after a dropped connection the rest is still to come
             code, b = web(a['address'] + '/aurora/VERSION?t=%d' % time.time())
             if code == 200 and b.strip().decode('latin-1') == version:
+                if not checked:
+                    checked = True
+                    say('The files are there. Checking that everything works...')
                 for i in range(4):
                     time.sleep(NAP)                              # the last files of the round, and the first visits of the timed pages
                     bad = check(a, version)
@@ -1115,9 +1142,20 @@ def wait_for_site(pc, a, version, since, say, minutes=None):
                     return bad
                 again = up_at                                    # just after a restart some sensors have not been heard yet
                 say('Some numbers are not there yet. Looking once more after the next upload.')
-        if time.time() - told > 45:
-            told = time.time()
-            say('Waiting for WeeWX\'s next upload. It comes by itself, every few minutes. (%s)' % time.strftime('%-I:%M %p'), True)
+        if p and p['state'] in ('dropped', 'no') and p['why'] != trouble:         # once for each kind of trouble
+            trouble = p['why']
+            bad = ['nothing was uploaded: ' + trouble] if bad[0].startswith('nothing was uploaded') else bad
+            say('The upload stopped after %d of %d files: %s. WeeWX tries again by itself.' % (p['sent'], p['all'], trouble))
+        now = (p['state'], p['sent']) if p else None
+        if time.time() - told > (45 if now == was or not p else 10):
+            told, was = time.time(), now
+            clock = time.strftime('%-I:%M %p')
+            if p and p['state'] == 'sending':
+                say('Sending your website: %d of %d files. (%s)' % (p['sent'], p['all'], clock), True)
+            elif p:
+                say('Waiting for WeeWX to send again. It does that by itself, every few minutes. (%s)' % clock, True)
+            else:
+                say('Waiting for WeeWX to start sending. That can take up to %d minutes. You don\'t have to do anything. (%s)' % (usual, clock), True)
     return bad
 
 
@@ -1228,7 +1266,8 @@ def put_in(pc, a, say, first_time_ok=True):
     say('GOOD: version %s is on your website: %s' % (version, a['address']))
     say('To change or add something later:  sudo aurora setup   (your answers are still filled in)')
     say('To update later:  sudo aurora update')
-    say('To go back to the version before:  sudo aurora undo')
+    say('To take Aurora out again:  sudo aurora undo   (WeeWX and your weather history stay)' if fresh else
+        'To go back to the version before:  sudo aurora undo' if st.get('version') != version else 'To go back to how it was before this change:  sudo aurora undo')
 
 
 def sums(pc, plugin):

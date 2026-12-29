@@ -105,7 +105,7 @@ Type your password if it asks. Nothing shows while you type, and that is normal.
 | One last thing | May we show off your station? | Your choice, yes or no |
 | Look over and install | Everything on one page | Nothing has changed until you click **Install** |
 
-**5. Click Install.** WeeWX keeps running while everything is made ready, then restarts once. Sending the website the first time takes 5 to 20 minutes. When you see **Your website is ready**, it is online.
+**5. Click Install.** WeeWX keeps running while everything is made ready, then restarts once. Sending the website the first time takes 5 to 20 minutes, and the page shows how many files are on their way. When you see **Your website is ready**, it is online.
 
 No screen on that computer? It gives you an address to open on another computer at home. Or use `sudo python3 aurora setup --text` to answer in the terminal window.
 
