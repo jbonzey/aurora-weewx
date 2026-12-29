@@ -56,6 +56,8 @@ You answer a few questions in your web browser. Aurora does the rest.
 - A Linux computer that runs **WeeWX 5**
 - A **paid web host** with PHP 8.3 or newer, an address that starts with https, and its FTP login. A cheap plan is fine. Free web hosts are not supported.
 
+  *I use [Hetzner](https://www.hetzner.com/webhosting/) for auburnweatherlive.com and pay about $2 a month (December 2026). A web address of your own costs extra, from Hetzner or anywhere else. They don't pay me to say this.*
+
 Aurora gets its numbers from WeeWX, so it is not tied to one brand of station.
 
 ## Will it slow my computer down?
