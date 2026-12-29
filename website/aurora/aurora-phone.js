@@ -1,8 +1,9 @@
 /* The phone version. Uses the shared parts of aurora-pages.js (window.AW). Reads only.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.6.2   29-Dec-2026
+   Version 0.6.3   29-Dec-2026
    Revision history
+     0.6.3  29-Dec-2026  a long list of alerts below the radar map stays in view: the map gets lower once, and then keeps still
      0.6.2  29-Dec-2026  the radar map no longer shakes and its list is never cut off; a snowfall report over 24 hours is no longer called today's snow
      0.6.1  28-Dec-2026  a line on Station Status for a sensor that is left out
      0.6.0  28-Dec-2026  snowfall for every station; readings that have been silent for 7 days are left out; an older USA extreme says so
@@ -98,10 +99,10 @@ A.every(3e5,function(){nums().then(function(){nums.done=1;if(!G&&!$('v-numbers')
 /* ---- radar and maps ---- */
 var map='radar';function maps(){document.querySelectorAll('#v-radar .pick button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.k===map));});var x=$('maps');
 if(map==='radar'){if(x.dataset.k!=='radar'){var f=el('iframe',{id:'bigmap',title:'Moving radar map',allow:'fullscreen; geolocation'}),lk=function(t,u){return el('a',{href:u,target:'_blank',rel:'noopener',text:t});};
-/* the map keeps one height (M), measured once when the alerts are in; only the frame grows or shrinks with the list below the map. When the list took its room from the map, the two pushed each other and the map shook */
-f.onload=function(){try{var d=f.contentDocument,w=d.defaultView,P=['al','ctl','key'].map(function(i){return d.getElementById(i);}),wr=d.getElementById('wrap'),M=0,W=0,
+/* the map keeps one height (M), measured once when the alerts are in; only the frame grows or shrinks with the list below the map. A list that would run past the room there was (C) gets it from the map, but the map never takes it back, so this can't go to and fro. When the list took its room from the map, the two pushed each other and the map shook */
+f.onload=function(){try{var d=f.contentDocument,w=d.defaultView,P=['al','ctl','key'].map(function(i){return d.getElementById(i);}),wr=d.getElementById('wrap'),M=0,W=0,C=0,
 grow=function(){if(!f.clientHeight)return;var h=0,c=P[1].offsetHeight,n=w.innerWidth;P.forEach(function(e){h+=e.getBoundingClientRect().height;});if(!c||n!==W)M=0;W=n;
-if(!M){f.style.height=f.style.minHeight=wr.style.flex='';if(!c)return;if(h>159)f.style.minHeight=Math.ceil(201+h)+'px';if(!P[0].textContent||P[0].textContent.indexOf('Checking for')>=0)return;M=Math.max(201,Math.floor(f.clientHeight-h));}
+if(!M){f.style.height=f.style.minHeight=wr.style.flex='';if(!c)return;if(h>159)f.style.minHeight=Math.ceil(201+h)+'px';if(!P[0].textContent||P[0].textContent.indexOf('Checking for')>=0)return;C=f.clientHeight;M=Math.max(201,Math.floor(C-h));}else if(M+h>C)M=Math.min(M,Math.max(201,Math.floor(C-h)));
 wr.style.flex='0 0 '+M+'px';f.style.minHeight='0';f.style.height=Math.ceil(M+h)+'px';};
 if(w.ResizeObserver){var o=new w.ResizeObserver(grow);o.observe(P[0]);o.observe(P[1]);}grow();}catch(e){}};
 f.src=ROOT+'aurora-radar/map.php?phone=1&v='+Date.now();

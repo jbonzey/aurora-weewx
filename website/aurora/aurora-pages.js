@@ -1,8 +1,9 @@
 /* Shared script of the inner pages: Radar, Forecast, Webcam, Graphs, Records, Station. Also used by the phone version.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.6.1   28-Dec-2026
+   Version 0.6.3   29-Dec-2026
    Revision history
+     0.6.3  29-Dec-2026  the satellite picture for Hawaii
      0.6.1  28-Dec-2026  snow and heating go by the whole winter, July 1 to June 30, on every table; snow by day goes back as far as the snow station's list; heating and cooling each have their own button; a line for a sensor that is left out
      0.6.0  28-Dec-2026  snowfall for every station: normals, missing days, days the owner measured; the Snowfall line on the Station page; readings that have been silent for 7 days are left out
      0.5.0  28-Dec-2026  the More page: radio, airport weather, buoys, earthquakes, sun and moon. Says whether an average is the station's own or NOAA's normal. No records by month under 10 years. A red version number means that an update is available
@@ -399,7 +400,7 @@ var go=function(){if(!document.hidden)c.src=bust(CFG.webcam);};go();setInterval(
 
 /* ================= RADAR ================= */
 /* the satellite picture for the owner's part of the country: the West is seen by the other satellite */
-var MAPS=(function(){var S='https://cdn.star.nesdis.noaa.gov/',N='https://www.nhc.noaa.gov/xgtwo/',Z='https://www.weather.gov/images/nerfc/ops/',W={pnw:1,psw:1,ak:1},R={ne:'the Northeast',se:'the Southeast',cgl:'the Great Lakes',umv:'the Upper Mississippi Valley',smv:'the Lower Mississippi Valley',sp:'the Southern Plains',nr:'the Northern Rockies',sr:'the Southern Rockies',pnw:'the Pacific Northwest',psw:'the Pacific Southwest',ak:'Alaska'},k=CFG.sat,g=W[k]?'GOES18':'GOES19',sat=[];
+var MAPS=(function(){var S='https://cdn.star.nesdis.noaa.gov/',N='https://www.nhc.noaa.gov/xgtwo/',Z='https://www.weather.gov/images/nerfc/ops/',W={pnw:1,psw:1,ak:1,hi:1},R={ne:'the Northeast',se:'the Southeast',cgl:'the Great Lakes',umv:'the Upper Mississippi Valley',smv:'the Lower Mississippi Valley',sp:'the Southern Plains',nr:'the Northern Rockies',sr:'the Southern Rockies',pnw:'the Pacific Northwest',psw:'the Pacific Southwest',ak:'Alaska',hi:'Hawaii'},k=CFG.sat,g=W[k]?'GOES18':'GOES19',sat=[];
 if(R[k])sat.push([S+g+'/ABI/SECTOR/'+k+'/GEOCOLOR/'+(k==='ak'?'1000x1000.jpg':g+'-'+k.toUpperCase()+'-GEOCOLOR-600x600.gif'),'Clouds over '+R[k]+(k==='ak'?'':', last few hours')]);
 sat.push([S+'GOES19/ABI/CONUS/GEOCOLOR/1250x750.jpg','Clouds over the United States']);
 return {sat:sat,fronts:[['https://www.wpc.ncep.noaa.gov/sfc/radsfcus_exp_new.gif','Fronts, highs, lows and radar across the country']],snow:[[Z+'nohrsc_full_sd.png','Snow on the ground, light amounts in detail'],[Z+'NOHRSC_SD_highcontrast.png','Snow on the ground, all depths']],storms:[[N+'two_atl_7d0.png','Atlantic, next 7 days'],[N+'two_pac_7d0.png','Eastern Pacific, next 7 days']]};})();

@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.6.2   29-Dec-2026
+// Version 0.6.3   29-Dec-2026
 // Revision history
+//   0.6.3  29-Dec-2026  same as 0.6.2, the number goes along with the release
 //   0.6.2  29-Dec-2026  same as 0.6.1, the number goes along with the release
 //   0.6.1  28-Dec-2026  since when a sensor is silent
 //   0.6.0  28-Dec-2026  snowfall for every station (aurora-snow.php); readings that have been silent for 7 days are left out
