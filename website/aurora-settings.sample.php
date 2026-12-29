@@ -29,6 +29,9 @@ return [
                                              // nr (Northern Rockies), sr (Southern Rockies), pnw (Northwest), psw (Southwest), ak (Alaska), hi (Hawaii). Blank = whole country only
     'other_places' => [],                    // more towns for the Forecast page, US only, for example ['Chicago, IL' => '41.88,-87.63']. None = no menu
 
+    // ---- live readings ----
+    'post_key'     => '',                    // made by the setup: a scrambled form of the secret code that the WeeWX computer sends along. Without it no live readings are taken
+
     // ---- webcam ----
     'webcam'       => '',                    // the newest picture, for example 'webcam/latest.jpg' or a full https address. Blank = no webcam anywhere on the site
     'webcam_video' => '',                    // a time lapse video (.mp4). Blank = none

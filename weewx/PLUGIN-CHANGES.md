@@ -39,6 +39,7 @@ Fixes, also offered to weewx-saratoga (https://github.com/ktrue/weewx-saratoga/p
 
 Only in Aurora:
 
+- The live readings (`aurora_rtcr.py`, `post_clientraw.php`) carry a secret code, so a website only takes them from its own WeeWX computer.
 - Every file, setting and database has its own name, so Aurora can live beside weewx-saratoga.
 - A new installation fills its day and night history from the records WeeWX already has.
 - The storm total is worked out from WeeWX's own records.

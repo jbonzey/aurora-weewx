@@ -17,6 +17,6 @@ Every website made with Aurora shows these names too: under More, About this sit
 - **Spotters of the National Weather Service**, **CoCoRaHS** and the volunteers of the Cooperative Observer Program: the snow of today. The storm reports come through the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) of Iowa State University.
 - **[GeoNames](https://www.geonames.org/)** ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): the list of towns in the setup, `setup/us-towns.txt`, cut down to names and places in the USA. **U.S. Geological Survey**: how high they are.
 - **EPA AirNow** and the state and local agencies that measure: the air quality. Each website names its own agency. AirNow asks for credit, for the readings to be shown unchanged, and for them to be called preliminary ([guidelines](https://docs.airnowapi.org/docs/DataUseGuidelines.pdf)).
-- **[TEMIS](https://www.temis.nl/uvradiation/)**, the Netherlands: the UV forecast. Its rules for use on many websites are still to be checked.
+- **[TEMIS](https://www.temis.nl/)**, the Netherlands: the UV forecast. Copyright © KNMI/ESA; https://www.temis.nl/. Each website asks for it once a day.
 - **U.S. Geological Survey**: the earthquakes. **National Data Buoy Center**: the buoys.
 - Fonts: Exo 2 and Red Hat Display, from Google Fonts.

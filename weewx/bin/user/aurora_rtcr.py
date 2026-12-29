@@ -20,9 +20,13 @@ PARTICULAR PURPOSE.  See the GNU General Public License for more details.
 You should have received a copy of the GNU General Public License along with
 this program.  If not, see https://www.gnu.org/licenses/.
 
-Version: 0.3.9                                          Date: 23 December 2026
+Version: 0.3.10                                         Date: 29 December 2026
 
 Revision History
+    29 December 2026    v0.3.10
+        - new option 'token': a secret code that goes along with every HTTP
+          POST, so that the website can refuse everybody else. It is never
+          logged, and 'weectl debug' hides an option of this name
     23 December 2026    v0.3.9
         - six is no longer required under Python 3
         - dewpoint, heatindex, humidex, windchill and appTemp are now calculated
@@ -887,6 +891,8 @@ class RealtimeClientrawThread(threading.Thread):
                 pass
         # get the remote server URL if it exists, if it doesn't set it to None
         self.remote_server_url = rtcr_config_dict.get('remote_server_url', None)
+        # the secret code that tells the website that the data is from here
+        self.token = rtcr_config_dict.get('token', None)
         # timeout to be used for remote URL posts
         self.timeout = to_int(rtcr_config_dict.get('timeout', 2))
 
@@ -1303,12 +1309,13 @@ class RealtimeClientrawThread(threading.Thread):
         # after the data is urlencoded. So assume we are working under python3
         # and be prepared to catch the errors.
         try:
-            enc_payload = urllib.parse.urlencode({"clientraw": payload}).encode('utf-8')
+            fields = {"token": self.token} if self.token else {}
+            enc_payload = urllib.parse.urlencode(dict(fields, clientraw=payload)).encode('utf-8')
             _response = urllib.request.urlopen(request,
                                                data=enc_payload,
                                                timeout=self.timeout)
         except UnicodeEncodeError:
-            enc_payload = urllib.parse.urlencode({"clientraw": payload.encode('utf-8')})
+            enc_payload = urllib.parse.urlencode(dict(fields, clientraw=payload.encode('utf-8')))
             _response = urllib.request.urlopen(request,
                                                data=enc_payload,
                                                timeout=self.timeout)

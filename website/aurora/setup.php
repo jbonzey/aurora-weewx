@@ -4,7 +4,7 @@
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
 // Version 0.7.0   29-Dec-2026
 // Revision history
-//   0.7.0  29-Dec-2026  northern lights behind the banner; the menu in another order, with NOAA Radio as a button of its own, About and Contact under More, and above the alerts; two boxes about WeeWX and Aurora; the bottom line opens the About page of auburnweatherlive.com
+//   0.7.0  29-Dec-2026  northern lights behind the banner; the menu in another order, with NOAA Radio as a button of its own, About and Contact under More, and above the alerts; two boxes about WeeWX and Aurora; the bottom line opens the About page of auburnweatherlive.com; the credit for the UV forecast in the words its makers ask for
 //   0.6.3  29-Dec-2026  same as 0.6.2, the number goes along with the release
 //   0.6.2  29-Dec-2026  same as 0.6.1, the number goes along with the release
 //   0.6.1  28-Dec-2026  since when a sensor is silent
@@ -283,7 +283,7 @@ function au_credits(array $s): string
     if ($a) {
         $o[] = '<b>Air quality:</b> ' . $l('https://www.airnow.gov/', 'EPA AirNow') . ($a['source'] !== '' ? ' and ' . au_h($a['source']) : '') . '. Preliminary readings for ' . au_h($a['area']) . '.';
     }
-    if (is_file(dirname(__DIR__) . '/cache/uv-forecast.txt')) { $o[] = '<b>UV forecast:</b> ' . $l('https://www.temis.nl/uvradiation/', 'TEMIS') . ', the Netherlands.'; }
+    if (au_has_uv()) { $o[] = '<b>UV forecast:</b> Copyright &copy; KNMI/ESA; ' . $l('https://www.temis.nl/', 'https://www.temis.nl/'); }
     $w = is_file(__DIR__ . '/normals.json') ? json_decode((string)file_get_contents(__DIR__ . '/normals.json'), true) : null;
     if (is_string($w['name'] ?? null)) { $o[] = '<b>Normals:</b> NOAA, 1991 to 2020, for ' . au_h($w['name']) . ', about ' . (int)($w['miles'] ?? 0) . ' miles away, from the ' . $l('https://www.rcc-acis.org/', 'Regional Climate Centers') . '. Records are always this station\'s own.'; }
     $w = $s['snow'] === 'auto' ? as_all($s) : null;
@@ -295,6 +295,9 @@ function au_credits(array $s): string
     return '<p>' . implode('</p><p>', $o) . '</p>';
 }
 
+// is there a UV forecast? Those who make it, TEMIS, ask for the words "Copyright KNMI/ESA" and a link
+function au_has_uv(): bool { return is_file(dirname(__DIR__) . '/cache/uv-forecast.txt'); }
+
 // is there a weather radio page? With a station of our own (named by the owner, or found within 75 miles), or with the list of all stations to pick from
 function au_has_radio(array $s): bool { return $s['radio_link'] !== '' || ($s['radio_auto'] && is_file(__DIR__ . '/radio-stations.json')); }
 
@@ -303,7 +306,7 @@ function au_bottom(array $s): string
     $l = [];
     foreach (['contact_link' => 'Contact', 'tip_link' => 'Support this station'] as $k => $t) { if (preg_match('#^(https?://|mailto:|/)#', $s[$k])) { $l[] = '<a href="' . au_h($s[$k]) . '" rel="noopener">' . $t . '</a>'; } }
     if (AU_SOURCE !== '') { $l[] = '<a href="' . au_h(AU_SOURCE) . '" rel="noopener">Source code</a>'; }
-    return '<footer class="ftr">&copy; ' . date('Y') . ' ' . au_h($s['name']) . '. Radar: NOAA. Map: &copy; OpenStreetMap contributors. Forecasts and alerts: National Weather Service.' . (au_extra()['air'] ? ' Air quality: EPA AirNow, preliminary.' : '') . ($l ? ' ' . implode(' &middot; ', $l) : '')
+    return '<footer class="ftr">&copy; ' . date('Y') . ' ' . au_h($s['name']) . '. Radar: NOAA. Map: &copy; OpenStreetMap contributors. Forecasts and alerts: National Weather Service.' . (au_extra()['air'] ? ' Air quality: EPA AirNow, preliminary.' : '') . (au_has_uv() ? ' UV: <a href="https://www.temis.nl/" rel="noopener">&copy; KNMI/ESA</a>.' : '') . ($l ? ' ' . implode(' &middot; ', $l) : '')
         . '<br>Never base important decisions on this or any weather information from the internet.<br>' . au_by() . '</footer>';
 }
 

@@ -2,6 +2,7 @@
 // Saratoga WEEWX-plugin info for checking version information
 // Version 0.1.1 - 21 May 2021 - initial release
 // Version 0.1.2 - 23 Dec 2026 - write to temporary file then rename
+// Version 0.1.3 - 29 Dec 2026 - only takes readings that come with this station's secret code
 /*
 post_clientraw.php
 
@@ -21,9 +22,17 @@ PARTICULAR PURPOSE.  See the GNU General Public License for more details.
 You should have received a copy of the GNU General Public License along with
 this program.  If not, see http://www.gnu.org/licenses/.
 
-Version: 0.1.2                                          Date: 23 December 2026
+Version: 0.1.3                                          Date: 29 December 2026
 
 Revision History
+  29 December 2026      v0.1.3   Aurora for WeeWX 0.7.0, John Bonzey
+      - only takes readings that come with the secret code of this station.
+        Setup makes the code by itself. The WeeWX computer sends it along, and
+        aurora-settings.php holds a scrambled form of it ('post_key')
+      - refuses anything that is far too big for a clientraw.txt
+      - new return codes:
+        403 - Forbidden if the code is missing or wrong
+        413 - Content Too Large
   23 December 2026      v0.1.2
       - write to a temporary file then rename it, so that a web page never
         reads a partly written clientraw.txt
@@ -52,8 +61,23 @@ Instructions for use:
 $cr_file = "./clientraw.txt";
 // we are only interested in HTTP POST
 if($_SERVER['REQUEST_METHOD'] == 'POST') {
-  // get the data
-  $data = file_get_contents("php://input");
+  // get the data, and never more than a little. A real one is about 1,000 bytes
+  $data = (string)file_get_contents("php://input", false, null, 0, 20001);
+  if(strlen($data) > 20000) {
+    header('HTTP/1.0 413 Content Too Large');
+    exit('<h1>413 Content Too Large</h1>');
+  }
+  // only this station's own WeeWX computer knows the code. Without a code in
+  // the settings nothing is taken at all
+  // (read as text, because a web host may keep an older copy of a PHP file in
+  // its cache for a while)
+  $set = is_file(__DIR__ . '/aurora-settings.php') ? (string)file_get_contents(__DIR__ . '/aurora-settings.php') : '';
+  $key = preg_match('/[\'"]post_key[\'"]\s*=>\s*[\'"]([0-9a-f]{64})[\'"]/', $set, $m) ? $m[1] : '';
+  $sent = preg_match('/(?:^|&)token=([0-9a-f]{64})(?:&|$)/D', $data, $m) ? $m[1] : '';
+  if(strlen($key) !== 64 or $sent === '' or !hash_equals($key, hash('sha256', $sent))) {
+    header('HTTP/1.0 403 Forbidden');
+    exit('<h1>403 Forbidden</h1><p>Aurora: not from this station</p>');
+  }
   // the data should be urlencoded in key=value pairs, we want the pair whose
   // key=='clientraw'
 
@@ -62,7 +86,7 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     // split the pair into key and value
     $param = explode("=", $chunk);
     // we are interested in the 'clientraw' data
-    if (urldecode($param[0]) == 'clientraw') {
+    if (urldecode($param[0]) == 'clientraw' and isset($param[1])) {
       $CRrec = urldecode($param[1]);
       $CRarray = explode(' ',$CRrec);
       // make sure it's a clientraw.txt record we've got

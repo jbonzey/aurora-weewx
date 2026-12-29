@@ -4,7 +4,7 @@
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
 # Version 0.7.0   29-Dec-2026
 # Revision history
-#   0.7.0  29-Dec-2026  looks at the NOAA Radio page too when it checks the website
+#   0.7.0  29-Dec-2026  looks at the NOAA Radio page too when it checks the website; makes the secret code for the live readings by itself, and checks that it works
 #   0.6.3  29-Dec-2026  the satellite picture for Hawaii
 #   0.6.2  29-Dec-2026  same as 0.6.1, the number goes along with the release
 #   0.6.1  28-Dec-2026  same as 0.6.0, the number goes along with the release
@@ -105,10 +105,10 @@ def write(path, data, mode=0o644, like=None):
     os.replace(tmp, path)
 
 
-def web(url, seconds=20, limit=3000000):
+def web(url, seconds=20, limit=3000000, data=None):
     """(answer code, bytes). 0 = no answer"""
     try:
-        r = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Aurora for WeeWX setup)', 'Cache-Control': 'no-cache'})
+        r = urllib.request.Request(url, data=data, headers={'User-Agent': 'Mozilla/5.0 (Aurora for WeeWX setup)', 'Cache-Control': 'no-cache'})
         with urllib.request.urlopen(r, timeout=seconds) as f:
             return f.status, f.read(limit)
     except urllib.error.HTTPError as e:
@@ -774,7 +774,7 @@ def new_conf(pc, a):
         A.pop(k, None)
     for k, v in (('data_binding', 'aurora_binding'), ('sunshine_threshold', '120'), ('storm_dry_hours', '24')):
         A.setdefault(k, v)
-    merge(A, {'RealtimeClientraw': {'remote_server_url': a['address'] + '/post_clientraw.php', 'rtcr_path': pc.made, 'min_interval': '10', 'date_format': '%-m/%-d/%Y',
+    merge(A, {'RealtimeClientraw': {'remote_server_url': a['address'] + '/post_clientraw.php', 'token': a['post_code'], 'rtcr_path': pc.made, 'min_interval': '10', 'date_format': '%-m/%-d/%Y',
                                     'long_time_format': '%-I:%M:%S_%p', 'short_time_format': '%-I:%M_%p'},
               'Sensors': dict(a['sensors']),
               'Website': {'latitude': a['latitude'], 'longitude': a['longitude'], 'town': a['town'], 'place': a['town'] + ', ' + a['state'], 'timezone': a['timezone'], 'address': a['address'],
@@ -845,6 +845,7 @@ def settings_php(a):
          'satellite': next((k for k, v in SAT.items() if a['state'] in v.split()), ''), 'webcam': a['webcam'] if a.get('has_webcam') else '',
          'webcam_video': a['webcam_video'] if a.get('has_webcam') else ''}
     s.update({k: a[k] for k in ('madis_id', 'contact_link', 'tip_link', 'about')})
+    s['post_key'] = hashlib.sha256(a['post_code'].encode()).hexdigest()      # the web host only gets a scrambled form of the code
     if a.get('snow_mode') in ('auto', 'hand'):
         s['snow'] = a['snow_mode']
         if a.get('snow_password'):                               # only a scrambled form of it goes to the web host
@@ -1083,6 +1084,11 @@ def check(a, version):
                 raise ValueError(str(d.get('files_failed') or d.get('why'))[:120])
         except ValueError as e:
             bad.append('the numbers of %s are not there (%s)' % (p or 'the main page', str(e)[:120]))
+    if a.get('post_code'):                                       # the live readings: this computer gets in, somebody else does not. Nothing is saved by these two
+        for code, no, words in ((a['post_code'], 403, 'the live readings do not get in yet'), ('0' * 64, 400, 'the live readings are not locked yet')):
+            n, b = web(u + '/post_clientraw.php', data=b'token=' + code.encode())
+            if n == no and (b'not from this station' in b) == (no == 403):      # any other answer is the web host's own, and says nothing about the code
+                bad.append('the numbers of now: ' + words)
     return bad
 
 
@@ -1137,6 +1143,8 @@ def put_in(pc, a, say, first_time_ok=True):
     say('Making the settings...')
     if a.get('snow_password') and not a.get('snow_salt'):
         a['snow_salt'] = secrets.token_hex(8)
+    if not a.get('post_code'):                                   # the live readings carry it, so the website knows they are from this computer. New in 0.7.0; made once, never shown
+        a['post_code'] = secrets.token_hex(32)
     p = os.path.join(pc.notes, 'begun')                          # a reading without a sensor stays on the website for 7 days from here
     if not os.path.exists(p):
         older = [] if fresh else sorted(os.listdir(os.path.join(pc.base, 'before')))
