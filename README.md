@@ -54,7 +54,7 @@ You answer a few questions in your web browser. Aurora does the rest.
 
 - A weather station in the **United States**, because the forecast, radar and alerts come from the National Weather Service
 - A Linux computer that runs **WeeWX 5**
-- A **web host** with PHP 8.3 or newer, and its FTP login
+- A **paid web host** with PHP 8.3 or newer, an address that starts with https, and its FTP login. A cheap plan is fine. Free web hosts are not supported.
 
 Aurora gets its numbers from WeeWX, so it is not tied to one brand of station.
 
