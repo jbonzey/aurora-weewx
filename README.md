@@ -37,9 +37,9 @@ You answer a few questions in your web browser. Aurora does the rest.
 ![The records page, a table with the high and low of every day in color](docs/records.jpg)
 
 ### On a phone
-<img src="docs/phone.jpg" width="390" alt="The first page of the phone version: alerts, the temperature in big numbers, the headline, radar, the next five days and the buttons">
+<img src="docs/phones.webp" width="880" alt="Three screens of the phone version: the first page with the temperature in big numbers, the moving radar with a flood warning, and the satellite picture">
 
-*This is auburnweatherlive.com on an iPhone. In the two pictures of that site, the headline, the webcam and the photo in the header are John's own. Yours shows your station's name, and a headline made from the National Weather Service forecast. The graphs, records and setup pictures show a sample station, so the weather in them is made up.*
+*All of these pictures are auburnweatherlive.com on December 29, 2026, the day after a storm. The headline there and the photo in the header are John's own. Yours shows your station's name, and a headline made from the National Weather Service forecast.*
 
 ## Why owners like it
 
