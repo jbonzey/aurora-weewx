@@ -1,8 +1,9 @@
 /* aurora/aurora-phone.css
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.7.8   30-Dec-2026
+   Version 0.7.9   30-Dec-2026
    Revision history
+     0.7.9  30-Dec-2026  a lower menu, and the five days in full view with the iPhone's big address bar
      0.7.8  30-Dec-2026  the main screen also fits while the iPhone shows its big address bar; much lower buttons All the numbers and Full site
      0.7.7  30-Dec-2026  a lower menu and smaller gaps, so that the main screen fits without sliding; one or two alerts stand on the small radar
      0.7.3  29-Dec-2026  the readings beside the temperature have a name of their own; they took the wide spacing of the NOAA Radio part
@@ -16,8 +17,8 @@
 html{-webkit-text-size-adjust:100%;scroll-behavior:auto;scroll-padding-top:60px}
 body{overflow-x:hidden;font-family:'Exo 2','Segoe UI',sans-serif;color:#fff;background:#04122a}
 h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
-/* the menu, and under it the room that the phone keeps for its own bar (68 pixels for the small one on an iPhone, 171 for the big one). It keeps more than the bar needs */
-:root{--sb:calc(env(safe-area-inset-bottom)*.86);--nav:calc(49px + var(--sb))}
+/* the menu, and under it the room that the phone asks for when its own bar is small. With the big bar an iPhone keeps that room itself, and 16 pixels more */
+:root{--sb:calc(env(safe-area-inset-bottom)*.86);--nav:calc(41px + var(--sb))}
 .app{max-width:560px;margin:0 auto;padding-bottom:var(--nav);font-size:17px;line-height:1.4}
 .app :focus-visible,.tabs :focus-visible{outline:3px solid #fff;outline-offset:2px}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -25,7 +26,7 @@ h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
 .view{padding:0 12px 20px}
 /* the main screen fills the phone; the radar takes whatever room is left */
 #v-now{min-height:calc(100vh - var(--nav));min-height:calc(100dvh - var(--nav));display:flex;flex-direction:column;gap:5px;padding:0 12px 6px}
-.ban{margin:0 -12px;padding:calc(7px + env(safe-area-inset-top)) 14px 7px;display:flex;justify-content:space-between;align-items:center;gap:10px;color:#fff}
+.ban{margin:0 -12px;padding:calc(5px + env(safe-area-inset-top)) 14px 5px;display:flex;justify-content:space-between;align-items:center;gap:10px;color:#fff}
 .ban b{display:block;font:800 clamp(23px,6.8vw,34px)/1 'Red Hat Display','Segoe UI',sans-serif;letter-spacing:-.04em;white-space:nowrap}
 .ban span{display:block;font:800 clamp(13px,3.6vw,16px)/1.25 'Red Hat Display','Segoe UI',sans-serif;white-space:nowrap}
 .ban img{display:block;width:clamp(70px,20vw,100px);height:auto;border:solid #fff;border-width:3px 3px 8px;transform:rotate(3deg);flex:none}
@@ -35,7 +36,7 @@ h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(148px,43%);gap:3px 8px;align-items:center;border-radius:18px;padding:6px 7px 6px 13px;background:linear-gradient(150deg,#12406a,#33508f 62%,#5b4a96)}
 .big1.long{font-size:clamp(38px,14vw,66px)!important}@media (max-width:349px){.big1{font-size:46px!important}.big1.long{font-size:36px!important}}
 .big1{font-size:clamp(54px,17.5vw,84px);font-weight:600;line-height:.95;letter-spacing:-.045em;margin-left:-2px;border-radius:10px}
-.sub{font-size:clamp(14px,3.8vw,16px);line-height:1.3;color:#e3ecff}
+.sub{font-size:clamp(14px,3.8vw,16px);line-height:1.26;color:#e3ecff}
 .now5 a{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:26px;border-left:3px solid var(--c);padding:0 6px 0 7px;margin:2px 0;font-size:clamp(14px,3.9vw,16px);color:#e3ecff;background:#04122a40;border-radius:0 8px 8px 0;white-space:nowrap}
 .now5 a.snowy{background:linear-gradient(90deg,#1f5a86,#3a719d);border-left-color:#fff;color:#fff}.now5 b{color:#fff;font-weight:600}
 .lit{animation:li 2.6s ease-out}@keyframes li{0%,35%{background:#8a5cff}}
@@ -50,13 +51,13 @@ h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
 .now5 a.rec{background:var(--c);color:#17163f}.now5 a.rec b{color:#17163f}
 /* rain yesterday and storm total, a plain bar below the box */
 .rainbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;background:var(--panel);border-radius:12px;padding:4px 12px;font-size:clamp(13px,4.05vw,16px);line-height:1.3;color:#e3ecff;white-space:nowrap}.rainbar b{color:#fff;font-weight:600}.rainbar i,.rainbar em{font-style:normal}.rainbar em{flex-basis:100%;white-space:normal;color:#bfe6ff}.rainbar em[hidden]{display:none}
-.hl{display:block;font-size:clamp(17px,4.8vw,21px);line-height:1.22;font-weight:700;padding:0 2px}
+.hl{display:block;font-size:clamp(17px,4.8vw,21px);line-height:1.18;font-weight:700;padding:0 2px}
 .radb{position:relative;flex:1 0 auto;display:flex;flex-direction:column}
 .rad{position:relative;flex:1 0 auto;height:clamp(190px,50vw,280px);max-height:min(75vw,420px);border-radius:16px;overflow:hidden;background:#111418}
 .rad iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
 .rad a{position:absolute;inset:0;border-radius:16px}
 .five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
-.five a{background:var(--panel);border-radius:12px;padding:4px 1px 5px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+.five a{background:var(--panel);border-radius:12px;padding:3px 1px 4px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
 .five b{font-size:clamp(12.5px,3.4vw,15px);line-height:1.1;font-weight:600;overflow-wrap:anywhere;min-height:2.2em;display:grid;place-items:center}
 .five strong{font-size:19px;font-weight:600;line-height:1.1}.five svg{display:block;margin:0 auto;width:auto;height:30px}
 /* when the phone's own bar is big there is just enough room. When it is small, the readings, the days and the buttons first get their
@@ -69,7 +70,7 @@ h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
 .hd{position:sticky;top:0;z-index:5;margin:0 -12px 12px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#04122af5;border-bottom:1px solid var(--line)}
 .hd h1{font-size:23px;font-weight:600;line-height:1.2}.hd a{font-size:15px;color:var(--soft);white-space:nowrap;min-height:32px;display:flex;align-items:center;gap:7px}.hd a b{color:#fff;font-size:19px;font-weight:600}.hd i{width:9px;height:9px;border-radius:50%;background:#19f0a0}.hd .late i{background:#ffd23f}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:9;display:flex;justify-content:center;background:#0a1b3d;border-top:1px solid #2a4478;padding:0 4px var(--sb)}
-.tabs a{flex:1;max-width:112px;height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12.5px;line-height:1.25;color:#c3d0ec}.tabs a[aria-current]{color:#19f0a0;font-weight:700}
+.tabs a{flex:1;max-width:112px;height:40px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12.5px;line-height:1.2;color:#c3d0ec}.tabs a[aria-current]{color:#19f0a0;font-weight:700}
 .tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 /* chips in rows of three so nothing slides sideways */
 .pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding-bottom:14px}
