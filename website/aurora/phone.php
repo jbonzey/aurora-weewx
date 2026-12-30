@@ -2,8 +2,9 @@
 // phone.php - the phone version. cell.php at the top of the website shows it
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.0   29-Dec-2026
+// Version 0.7.3   29-Dec-2026
 // Revision history
+//   0.7.3  29-Dec-2026  the readings beside the temperature stand close together again
 //   0.7.0  29-Dec-2026  northern lights behind the banner; the boxes about WeeWX and Aurora; About this site
 //   0.6.0  28-Dec-2026  a reading that has been silent for 7 days is left out; a red dot when the snow numbers stopped
 //   0.5.0  28-Dec-2026  "New station record", under the big temperature, and a big one for an all-time record; who made Aurora
@@ -32,7 +33,7 @@ au_no_store();
 <h1 class="ban nl"><?= AU_HILLS ?><span style="all:unset"><b><?= au_name($s['name']) ?></b><span><?= au_h($s['place']) ?></span></span><?php if ($s['banner_photo'] !== '') { ?><img src="<?= au_h(au_src($s, $s['banner_photo'])) ?>" width="200" height="106" alt="<?= au_h($s['banner_photo_words']) ?>"><?php } ?></h1>
 <div class="als" id="als"></div>
 <div class="bigr" id="bigr" role="status"></div>
-<section class="hero" aria-label="Right now"><div><div class="big1" id="nt">--</div><p class="sub" id="nhl"></p><p class="sub" id="nfl"></p></div><div class="rd"><a<?= in_array('rain', $off, true) ? ' hidden' : '' ?> href="#rain" style="--c:#6fdcff">Rain today <b id="nn">--</b></a><a<?= in_array('wind', $off, true) ? ' hidden' : '' ?> href="#wind" style="--c:#ffe07a">Wind <b id="nw">--</b></a><a<?= in_array('gust', $off, true) ? ' hidden' : '' ?> href="#wind" style="--c:#ffb27a">Gust <b id="ng">--</b></a><a<?= in_array('baro', $off, true) ? ' hidden' : '' ?> href="#baro" style="--c:#c0a5ff">Barometer <b id="np">--</b></a><a<?= in_array('hum', $off, true) ? ' hidden' : '' ?> href="#temp" style="--c:#19f0a0">Humidity <b id="nr">--</b></a></div>
+<section class="hero" aria-label="Right now"><div><div class="big1" id="nt">--</div><p class="sub" id="nhl"></p><p class="sub" id="nfl"></p></div><div class="now5"><a<?= in_array('rain', $off, true) ? ' hidden' : '' ?> href="#rain" style="--c:#6fdcff">Rain today <b id="nn">--</b></a><a<?= in_array('wind', $off, true) ? ' hidden' : '' ?> href="#wind" style="--c:#ffe07a">Wind <b id="nw">--</b></a><a<?= in_array('gust', $off, true) ? ' hidden' : '' ?> href="#wind" style="--c:#ffb27a">Gust <b id="ng">--</b></a><a<?= in_array('baro', $off, true) ? ' hidden' : '' ?> href="#baro" style="--c:#c0a5ff">Barometer <b id="np">--</b></a><a<?= in_array('hum', $off, true) ? ' hidden' : '' ?> href="#temp" style="--c:#19f0a0">Humidity <b id="nr">--</b></a></div>
 <div class="lv" id="lv"><i></i><b id="ls">Connecting</b><span id="lt"></span><u aria-hidden="true"><s id="lb" style="width:0"></s></u><span id="ln"></span></div><div class="nr" id="nrec"></div></section>
 <a<?= in_array('rain', $off, true) ? ' hidden' : '' ?> class="rainbar" id="rainbar" href="#rain"><span><i id="rnl">Rain yesterday </i><b id="rnyest">--</b></span><span>Storm total <b id="rnstorm">--</b></span><em id="rnx" hidden></em></a>
 <a class="hl" id="nh" href="#forecast">Getting the forecast</a>

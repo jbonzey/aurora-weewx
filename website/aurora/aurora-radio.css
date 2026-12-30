@@ -1,14 +1,15 @@
 /* aurora-radio.css - the NOAA Weather Radio part, for the Station page and the phone version
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.4.5   28-Dec-2026
+   Version 0.7.3   29-Dec-2026
    Revision history
+     0.7.3  29-Dec-2026  the blinking light of the tower no longer makes the temperature bars of the phone version blink
      0.4.5  28-Dec-2026  first version */
 .rd{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}.rd h3,.rd p{margin:0}.rp{background:var(--panel);border-radius:20px;overflow:hidden}
 .rs{position:relative;overflow:hidden;aspect-ratio:1000/430;min-height:400px;background:linear-gradient(#030b22,#0d2a5e 58%,#2b4f86 82%,#5b6f98)}.rs svg{position:absolute;right:0;bottom:0;width:100%;height:100%;overflow:visible}
 .rt{position:absolute;left:26px;right:26px;top:22px;z-index:1;font-size:18px;line-height:1.45;text-shadow:0 1px 6px #030b22,0 0 2px #030b22}.r1{font-weight:700;font-size:42px;line-height:1.08}.r2{font-size:21px;font-weight:600;color:var(--yellow)}.r3{font-weight:600;color:var(--mint);max-width:26em}
 .rg{fill:none;stroke:#6ff5c0;stroke-width:3;opacity:.16;transform-origin:800px 92px}.rd.on .rg{animation:rg 3.6s linear infinite}@keyframes rg{0%{transform:scale(.12);opacity:.95}100%{transform:scale(1.25);opacity:0}}
-.rb{animation:rb 2.2s infinite}@keyframes rb{0%,55%{opacity:1}75%,90%{opacity:.25}}
+.rs .rb{animation:rb 2.2s infinite}@keyframes rb{0%,55%{opacity:1}75%,90%{opacity:.25}}
 .rc{display:flex;flex-wrap:wrap;gap:10px 12px;padding:16px 18px;align-items:center}.rc select{flex:1 1 260px;min-width:0;height:50px;font:600 17px 'Exo 2','Segoe UI',sans-serif;color:#fff;background:#081a3a;border:1px solid #3a578f;border-radius:12px;padding:0 12px}
 .rc .btn{min-height:50px;font-size:17px}.rc #rbtn{min-width:132px;background:var(--green);border-color:var(--green);color:var(--bg);font-weight:700}.rc #rbtn:hover{background:var(--mint)}
 .rc label{display:flex;align-items:center;gap:10px}.rc input{width:130px;height:44px;accent-color:#19f0a0}.rd [hidden]{display:none!important}.rw{padding:0 18px 16px}.rw p+p{padding-top:8px}

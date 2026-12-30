@@ -1,8 +1,9 @@
 /* aurora/aurora-phone.css
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.7.0   29-Dec-2026
+   Version 0.7.3   29-Dec-2026
    Revision history
+     0.7.3  29-Dec-2026  the readings beside the temperature have a name of their own; they took the wide spacing of the NOAA Radio part
      0.7.0  29-Dec-2026  northern lights (aurora-banner.css); the boxes about WeeWX and Aurora
      0.6.2  29-Dec-2026  the long line about a snowfall report wraps
      0.6.0  28-Dec-2026  the red dot; readings that are left out
@@ -32,8 +33,8 @@ h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
 .big1.long{font-size:clamp(38px,14vw,66px)!important}@media (max-width:349px){.big1{font-size:46px!important}.big1.long{font-size:36px!important}}
 .big1{font-size:clamp(54px,17.5vw,84px);font-weight:600;line-height:.95;letter-spacing:-.045em;margin-left:-2px;border-radius:10px}
 .sub{font-size:clamp(14px,3.8vw,16px);line-height:1.3;color:#e3ecff}
-.rd a{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:26px;border-left:3px solid var(--c);padding:0 6px 0 7px;margin:2px 0;font-size:clamp(14px,3.9vw,16px);color:#e3ecff;background:#04122a40;border-radius:0 8px 8px 0;white-space:nowrap}
-.rd a.snowy{background:linear-gradient(90deg,#1f5a86,#3a719d);border-left-color:#fff;color:#fff}.rd b{color:#fff;font-weight:600}
+.now5 a{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:26px;border-left:3px solid var(--c);padding:0 6px 0 7px;margin:2px 0;font-size:clamp(14px,3.9vw,16px);color:#e3ecff;background:#04122a40;border-radius:0 8px 8px 0;white-space:nowrap}
+.now5 a.snowy{background:linear-gradient(90deg,#1f5a86,#3a719d);border-left-color:#fff;color:#fff}.now5 b{color:#fff;font-weight:600}
 .lit{animation:li 2.6s ease-out}@keyframes li{0%,35%{background:#8a5cff}}
 .lv{grid-column:1/-1;display:flex;align-items:center;gap:7px;font-size:14px;color:#e3ecff;font-variant-numeric:tabular-nums}
 .lv i{width:9px;height:9px;border-radius:50%;background:#19f0a0;flex:none}.lv.late i{background:#ffd23f}.lv.late b{color:#ffd23f}
@@ -43,7 +44,7 @@ h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
 .hero:has(.nr:not(:empty)){animation:nrg 2.4s ease-in-out infinite}@keyframes nrg{0%,100%{box-shadow:0 0 0 2px var(--nb)}50%{box-shadow:0 0 0 2px var(--nb),0 0 16px 2px var(--nb)}}
 .bigr{display:grid;gap:6px}.bigr>div{background:#ffb27a;color:#17163f;border-radius:18px;padding:10px 16px 12px;animation:nrp 2.6s ease-in-out infinite}.bigr b{display:block;font:800 clamp(44px,14vw,56px)/1 'Red Hat Display','Segoe UI',sans-serif;letter-spacing:-.04em}.bigr strong{display:block;font:800 clamp(19px,5.4vw,22px)/1.15 'Red Hat Display','Segoe UI',sans-serif;padding-top:4px}.bigr p{font-size:clamp(14px,4vw,16px);font-weight:600;line-height:1.3;padding-top:4px}
 @keyframes nrp{0%,100%{background:#ffb27a}50%{background:#ffe07a;box-shadow:0 0 18px 1px #ffb27a}}
-.rd a.rec{background:var(--c);color:#17163f}.rd a.rec b{color:#17163f}
+.now5 a.rec{background:var(--c);color:#17163f}.now5 a.rec b{color:#17163f}
 /* rain yesterday and storm total, a plain bar below the box */
 .rainbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;background:var(--panel);border-radius:12px;padding:6px 12px;font-size:clamp(13px,4.05vw,16px);line-height:1.3;color:#e3ecff;white-space:nowrap}.rainbar b{color:#fff;font-weight:600}.rainbar i,.rainbar em{font-style:normal}.rainbar em{flex-basis:100%;white-space:normal;color:#bfe6ff}.rainbar em[hidden]{display:none}
 .hl{display:block;font-size:clamp(17px,4.8vw,21px);line-height:1.22;font-weight:700;padding:0 2px}
@@ -90,6 +91,6 @@ h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
 #rleg{display:flex;flex-wrap:wrap;gap:2px 12px;padding:0 4px;font:13px/1.45 Arial,Helvetica,sans-serif}#rleg[hidden]{display:none}#rleg span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}#rleg i{box-sizing:border-box;width:18px;height:12px}#rleg b{color:#ffcc00}
 /* credits and sources, on the More screen */
 .cr summary{font-weight:600;min-height:30px;cursor:pointer}.cr p{padding-top:9px;font-size:16px;color:var(--soft)}.cr a{color:var(--mint);text-decoration:underline}
-.sdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff3b52;border:2px solid #fff;box-sizing:content-box;margin-left:5px;vertical-align:0}.rd a[hidden],.rainbar[hidden]{display:none}
+.sdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff3b52;border:2px solid #fff;box-sizing:content-box;margin-left:5px;vertical-align:0}.now5 a[hidden],.rainbar[hidden]{display:none}
 /* the two boxes about WeeWX and Aurora */
 .app .wks{display:block}.app .wk{display:block;border-radius:16px;padding:14px 16px 16px;margin-bottom:12px}.app .wk h3{font-size:20px}.wk p{padding-top:6px;font-size:16px}.wk p a{color:var(--mint);text-decoration:underline}.wb{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:99px;background:#19f0a0;color:#04122a;font-weight:700;margin-top:12px}
