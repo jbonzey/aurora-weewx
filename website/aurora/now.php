@@ -2,8 +2,9 @@
 // now.php - the main page. index.php at the top of the website shows it
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.5   30-Dec-2026
+// Version 0.7.6   30-Dec-2026
 // Revision history
+//   0.7.6  30-Dec-2026  the title over the USA numbers is as big as Radar and Webcam
 //   0.7.5  30-Dec-2026  no temperature box beside the headline any more (the Temp tile above it says the same); the headline is bold; the USA numbers are as big as the forecast temperatures
 //   0.7.4  30-Dec-2026  a smaller headline, temperature box and day cards, so that the radar comes sooner
 //   0.7.0  29-Dec-2026  the menu is above the alerts; the snowman counts to the average of the last 20 winters
@@ -55,7 +56,7 @@ a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
 @media (prefers-reduced-motion:reduce){.sweep{animation:none!important}}
 .ab{gap:10px;padding:10px 2vw 0}.ab:not(:has(a)){padding:0}
 .fall{animation:fa .9s linear infinite}.slow{animation-duration:7s}@keyframes fa{from{transform:translate(8px,-40px)}to{transform:translate(0,0)}}
-@media (prefers-reduced-motion:reduce){.fall{animation:none}}.us:empty{display:none}.us{padding-top:12px}.us h3{font-size:22px;font-weight:600;padding-bottom:8px;color:#fff}.us h3 small{font-size:16px;font-weight:400;color:#aebfe0;padding-left:8px;white-space:nowrap}.ut{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.ut div{background:#0e2350;border-radius:16px;padding:10px 14px 11px;border-top:4px solid var(--k);color:#fff;min-width:0}.ut span{display:block;font-size:16px;color:#d3e0f7}.ut b{display:block;font-size:36px;font-weight:600;line-height:1.15;color:var(--k);white-space:nowrap}.ut small{display:block;font-size:15px;line-height:1.25;color:#c3d1ec;overflow-wrap:break-word}
+@media (prefers-reduced-motion:reduce){.fall{animation:none}}.us:empty{display:none}.us{padding-top:12px}.us h3{font-size:28px;font-weight:600;padding-bottom:8px;color:#fff}.us h3 small{font-size:16px;font-weight:400;color:#aebfe0;padding-left:8px;white-space:nowrap}.ut{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.ut div{background:#0e2350;border-radius:16px;padding:10px 14px 11px;border-top:4px solid var(--k);color:#fff;min-width:0}.ut span{display:block;font-size:16px;color:#d3e0f7}.ut b{display:block;font-size:36px;font-weight:600;line-height:1.15;color:var(--k);white-space:nowrap}.ut small{display:block;font-size:15px;line-height:1.25;color:#c3d1ec;overflow-wrap:break-word}
 @media (min-width:655px) and (max-width:1511px){.ut b{font-size:30px}}@media (max-width:520px){.ut{grid-template-columns:1fr}}
 .rw{gap:18px;padding-bottom:22px;align-items:flex-start}.ra{flex:1 1 480px;min-width:0}.wc{flex:1.2 1 440px;min-width:0}.hh{font-size:28px;font-weight:600;padding:6px 0 8px}.cc{font-size:16px;color:#aebfe0;padding-top:8px}
 .ra iframe{display:block;width:100%;height:clamp(500px,34vw,700px);border:0;border-radius:20px;background:#181b20}.wc img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;border-radius:20px;background:#0d0d0d}

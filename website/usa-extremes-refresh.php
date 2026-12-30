@@ -2,8 +2,9 @@
 // usa-extremes-refresh.php - the warmest, coldest and wettest place in the USA, for the front page.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.6.0   28-Dec-2026
+// Version 0.7.6   30-Dec-2026
 // Revision history
+//   0.7.6  30-Dec-2026  leaves out a broken thermometer that got through: far from every place around it, or standing still all day
 //   0.6.0  28-Dec-2026  the old numbers stay up, with their own day, until the new ones have passed their checks
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
 //   0.3.0  27-Dec-2026  first version for any place
@@ -91,6 +92,8 @@ function curl_get_contents($url) {
 # Warmest, coldest and wettest place in the USA (the lower 48 and Puerto Rico), picked from NOAA's list. Nothing is shown that has not passed a check (broken sensors have
 # put -37 in Virginia and 100 in San Juan in this list).
 # Each is taken from the top of its own order, going to the next place in line when one fails:
+#   warmest, coldest   first of all it may not be 40 degrees colder or 25 degrees warmer than the places around it, and the
+#                      thermometer has to have moved at least 3 degrees that day (-38 all day long in Virginia, December 2026)
 #   warmest, coldest   the place's own daily record (Regional Climate Centers, ACIS) has to agree within
 #                      4 degrees. No daily record: two readings that the Weather Service itself accepted
 #                      have to be within 4 degrees of it. It leaves bad readings empty, but some real extremes
@@ -114,7 +117,7 @@ function usa_pick(string $data, string $file): void {
             if ($name === '' || $name[0] === '-') { continue; }
             $date = $v[5];
             $ok = is_numeric($v[9]) && is_numeric($v[10]) && $v[9] > -90 && $v[10] > -90 && $v[9] < 70 && $v[9] > $v[10] && $v[9] - $v[10] <= 40;
-            $all[] = ['id' => preg_match('/^[A-Z][A-Z0-9]{3}$/', $v[1]) ? $v[1] : '', 'where' => $name . ($v[3] === '' || $v[3][0] === '-' ? '' : ', ' . $v[3]),
+            $all[] = ['id' => preg_match('/^[A-Z][A-Z0-9]{3}$/', $v[1]) ? $v[1] : '', 'at' => is_numeric($v[6]) && is_numeric($v[7]) ? [(float)$v[6], (float)$v[7]] : null, 'where' => $name . ($v[3] === '' || $v[3][0] === '-' ? '' : ', ' . $v[3]),
                 'hi' => $ok ? 1.8 * $v[9] + 32 : null, 'lo' => $ok ? 1.8 * $v[10] + 32 : null, 'rain' => is_numeric($v[12]) && $v[12] > 0 ? round($v[12] / 25.4, 2) : null];
         }
         if (!$all) { echo "USA CHECK: no places in the USA in this list, nothing changed\n"; return; }
@@ -123,6 +126,8 @@ function usa_pick(string $data, string $file): void {
             usort($a, fn($x, $y) => $k === 'lo' ? $x[$k] <=> $y[$k] : $y[$k] <=> $x[$k]);
             return array_slice($a, 0, $n);
         };
+        $near = [];                                                         // the ones that can be compared with others
+        foreach ($all as $x) { if ($x['lo'] !== null && $x['at'] !== null) { $near[] = $x; } }
         $line = ['hi' => $line('hi', 30), 'lo' => $line('lo', 30), 'rain' => $line('rain', 60)];
         $ids = array_values(array_unique(array_column(array_merge(...array_values($line)), 'id')));
         $day = (int)strtotime(substr($date, 0, 4) . '-' . substr($date, 4, 2) . '-' . substr($date, 6, 2) . ' 12:00 UTC');
@@ -155,11 +160,12 @@ function usa_pick(string $data, string $file): void {
         foreach (['hi', 'lo', 'rain'] as $k) { if (isset($old[$k])) { $old[$k][3] ??= $old['date']; } }      // before 0.6.0 there was one date for all
         if (($old['date'] ?? '') !== $date) { unset($old['seen']); }
         $seen = is_array($old['seen'] ?? null) ? $old['seen'] : [];
-        $out = ['date' => $date, 'v' => 3];
+        $out = ['date' => $date, 'v' => 3]; $broken = [];
         foreach (['hi' => ['warmest', 0, ' F'], 'lo' => ['coldest', 0, ' F'], 'rain' => ['most rain', 2, ' in']] as $k => [$word, $dec, $u]) {
             $pick = null; $cut = $k === 'rain' && !$up; $asked = 0; $mute = 0;
             foreach ($cut ? [] : $line[$k] as $t) {
                 $lim = $own[$k][$t['id']] ?? null; $say = number_format($t[$k], $dec) . "$u at {$t['where']}";
+                if ($k !== 'rain' && ($no = usa_broken($t, $k, $near)) !== '') { $broken[$k][$t['where']] = true; echo "USA CHECK: skipped $word $say, $no\n"; continue; }
                 if ($lim !== null && ($k === 'lo' ? $t[$k] < $lim : $t[$k] > $lim)) { echo "USA CHECK: skipped $word $say, its own daily record says otherwise\n"; continue; }
                 if ($k !== 'rain' && $lim !== null) { $pick = [round($t[$k], $dec) + 0, $t['where'], 'checked, daily record']; break; }
                 if ($k === 'rain' && $lim === null) { continue; }
@@ -178,6 +184,7 @@ function usa_pick(string $data, string $file): void {
                 echo "USA CHECK: skipped $word $say, {$seen[$key]}\n";
             }
             if ($pick !== null) { $pick[3] = $date; }
+            if (isset($old[$k], $broken[$k][$old[$k][1]])) { unset($old[$k]); }      // the number that is up now came from a broken one
             if (($cut || $pick === null) && isset($old[$k])) { $pick = $old[$k]; echo 'USA CHECK: kept from before (' . $old[$k][3] . '), '; } else { echo 'USA CHECK: '; }
             if ($pick === null) { echo "$word: nothing passed" . ($cut ? ' yet, the next run goes on' : '') . ", the website shows --\n"; continue; }
             $out[$k] = $pick;
@@ -187,6 +194,24 @@ function usa_pick(string $data, string $file): void {
         file_put_contents($file . '.new', json_encode($out), LOCK_EX);
         rename($file . '.new', $file);
     } catch (\Throwable $e) { echo "USA CHECK: failed, line " . $e->getLine() . "\n"; }
+}
+
+# Why a place's thermometer can not be right, or '' when it can. It is compared with the ten closest places within 200 miles; the
+# second coldest (or warmest) of them counts, because one of those can be broken too. Fewer than three around it: not compared
+function usa_broken(array $t, string $k, array $near): string {
+    if ($t['hi'] - $t['lo'] < 3) { return 'its thermometer stood still all day'; }
+    if ($t['at'] === null) { return ''; }
+    $d = [];
+    foreach ($near as $x) {
+        if ($x['where'] === $t['where'] || ($x['id'] !== '' && $x['id'] === $t['id'])) { continue; }
+        $m = 69.1 * hypot($x['at'][0] - $t['at'][0], ($x['at'][1] - $t['at'][1]) * cos(deg2rad($t['at'][0])));
+        if ($m <= 200) { $d[] = [$m, $x[$k]]; }
+    }
+    if (count($d) < 3) { return ''; }
+    usort($d, fn($a, $b) => $a[0] <=> $b[0]);
+    $v = array_column(array_slice($d, 0, 10), 1); sort($v); if ($k === 'hi') { $v = array_reverse($v); }
+    $off = $k === 'lo' ? $v[1] - $t['lo'] : $t['hi'] - $v[1];
+    return $off > ($k === 'lo' ? 40 : 25) ? 'the places around it are ' . round($off) . ' degrees ' . ($k === 'lo' ? 'warmer' : 'colder') : '';
 }
 
 # One place's own readings from the Weather Service, around NOAA's day. null = no answer
