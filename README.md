@@ -8,7 +8,7 @@ You answer a few questions in your web browser. Aurora does the rest.
 
 **See it live:** [auburnweatherlive.com](https://www.auburnweatherlive.com), the station it was made for.
 
-[![The main page of auburnweatherlive.com: weather alerts, live readings, a headline and the next five days](docs/main-page.jpg)](https://www.auburnweatherlive.com)
+[![The main page of auburnweatherlive.com: live readings, a headline and the next five days](docs/main-page.jpg)](https://www.auburnweatherlive.com)
 
 *The real thing, on auburnweatherlive.com. Click the picture to visit it.*
 
