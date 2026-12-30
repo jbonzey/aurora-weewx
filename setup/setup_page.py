@@ -3,7 +3,7 @@
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
 # Version 0.8.0   30-Dec-2026
 # Revision history
-#   0.8.0  30-Dec-2026  the backup snow station
+#   0.8.0  30-Dec-2026  the backup snow station; the page always shows what is being done right now, and for how long already
 #   0.7.2  29-Dec-2026  tells the page how many files are on their way
 #   0.6.0  28-Dec-2026  snowfall: the official stations and the towns near the owner
 #   0.5.0  28-Dec-2026  checks the older monthly reports
@@ -33,7 +33,7 @@ class Setup(object):
         self.m, self.pc, self.code, self.ticket = main, pc, '%06d' % secrets.randbelow(10 ** 6), secrets.token_urlsafe(24)
         self.wrong_codes, self.refused, self.rest = 0, 0, 0
         self.a = main.suggest(pc)
-        self.lines, self.state, self.good = [], 'asking', None      # asking, busy, done, failed
+        self.lines, self.state, self.good = [], 'asking', None      # lines: [words, job, step of that job]. state: asking, busy, done, failed
         self.seen, self.lock = time.time(), threading.Lock()
 
     def questions(self):
@@ -84,16 +84,25 @@ class Setup(object):
         return ''
 
     def say(self, text, small=False):
-        print(('  ' if small else '') + text, flush=True)
-        if small and self.lines and self.lines[-1][1]:
-            self.lines[-1] = [text, True]
-        else:
-            self.lines.append([text, small])
+        if small:                                                   # what it is doing right now
+            return self.m.FB.now(text)
+        print(text, flush=True)
+        self.lines.append([text, self.m.FB.jobs, self.m.FB.at])
+
+    def look(self, name, words, f, seconds=60):
+        with self.m.FB.look(name, words, seconds, False):
+            return f()
+
+    def progress(self):
+        F = self.m.FB
+        return {'state': self.state, 'lines': self.lines, 'address': self.a.get('address', ''), 'sending': self.m.sending(self.pc) if self.state == 'busy' else None,
+                'job': F.jobs, 'at': F.at, 'plan': [[x[1], x[2], None if x[4] is None else round(x[4])] for x in F.plan], 'now': F.view() if 0 <= F.at < len(F.plan) else None}
 
     def work(self):
         try:
             a = {k: v for k, v in self.a.items() if k != 'rain_ok'}
             self.m.put_in(self.pc, dict(a, **({'rain_ok': True} if self.a.get('rain_ok') else {})), self.say)
+            self.m.FB.finish()
             self.state = 'done'
         except self.m.Problem as e:
             self.say('STOPPED: %s' % e)
@@ -161,7 +170,9 @@ def handler(S, names):
                 if self.path == '/questions':
                     return self.out(200, S.questions())
                 if self.path == '/progress':
-                    return self.out(200, {'state': S.state, 'lines': S.lines, 'address': S.a.get('address', ''), 'sending': S.m.sending(S.pc) if S.state == 'busy' else None})
+                    return self.out(200, S.progress())
+                if self.path == '/alive':                                    # while the page waits for a list: what is being done right now
+                    return self.out(200, {'now': S.m.FB.view(str(d.get('name')))})
                 if S.state == 'busy':
                     return self.out(409, {'error': 'It is busy installing.'})
                 if self.path == '/answers':
@@ -169,14 +180,14 @@ def handler(S, names):
                 if self.path == '/place':
                     return self.out(200, {'place': S.m.place(d.get('latitude'), d.get('longitude'))})
                 if self.path == '/normals':                                  # the closest official stations, to pick one
-                    return self.out(200, {'result': S.m.normals_near(S.a)})
+                    return self.out(200, {'result': S.look('normals', 'Asking the Climate Centers for the closest official stations', lambda: S.m.normals_near(S.a), 20)})
                 if self.path == '/stations':                                 # official snow stations that are up to date. None = no answer now
-                    return self.out(200, {'result': S.m.snow_stations(S.a)})
+                    return self.out(200, {'result': S.look('stations', 'Looking in our list', lambda: S.m.snow_stations(S.a, S.m.FB.now), 45)})
                 if self.path == '/towns':
-                    return self.out(200, {'result': S.m.towns_near(S.a)})
+                    return self.out(200, {'result': S.look('towns', 'Looking how high up the towns are', lambda: S.m.towns_near(S.a), 20)})
                 if self.path == '/past':                                     # how many years there are, and whether the older reports can be read
                     e = S.take(d).get('old_reports')
-                    return self.out(200, {'result': [[False, e]] if e else S.m.past(S.pc, S.a.get('old_reports'))})
+                    return self.out(200, {'result': [[False, e]] if e else S.look('past', 'Reading these files', lambda: S.m.past(S.pc, S.a.get('old_reports')), 30)})
                 if self.path == '/replace':                                  # the owner said yes to writing over the website that is there
                     p = str(S.a.get('ftp_path', '')).strip('/')
                     S.a['replace'] = '/' + p + ('/' if p else '')
@@ -184,7 +195,7 @@ def handler(S, names):
                     return self.out(200, {})
                 if self.path == '/test':
                     e = {k: v for k, v in S.take(d).items() if k == 'address' or k.startswith('ftp_')}
-                    return self.out(200, {'wrong': e} if e else {'result': S.test()})
+                    return self.out(200, {'wrong': e} if e else {'result': S.look('test', 'Logging in to your web host', S.test, 30)})
                 if self.path == '/install':
                     return self.out(200, {'error': S.install(d.get('rain'))})
             except Exception as e:

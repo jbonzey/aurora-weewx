@@ -137,16 +137,43 @@ A weather station can't measure snow. Aurora can still show it, and you choose h
 - **I'll measure it myself.** You type it in on a private page of your website, `/snow-input.php`, with a snow password you make up. Your snow history starts then, and you can type in a day you forgot.
 - **No snow on my website.** Then nothing about snow is shown or looked up.
 
-**Which station?** Some volunteers send their numbers weeks late, all at once. The setup looks at who reports on time, how far away they are and how high up, and puts the best one for you on top. When nobody within 25 miles reports every day, it says so, and measuring it yourself is best.
+### How the automatic snowfall works
 
-- **An airport** counts from midnight to midnight, and its number comes the next day. Until then your website can show what spotters have measured during the storm, with the time: the closest report, or the towns you pick. After midnight it says TBD until the official number is in.
-- **A volunteer** measures once a day, mostly in the morning. Your website shows the number the same day, with the time. You can pick a backup for his days off. It is shown with the name of its town, and gives way when your own station sends its number later.
+A weather station has no idea that it is snowing. So Aurora finds the people near you who go outside with a ruler, checks which of them you can rely on, and puts their numbers together. You pick a station once. After that it runs by itself.
 
-**On the ground** in the snow table is how deep the snow is, from the closest volunteer within 15 miles. Many of them measure for [CoCoRaHS](https://www.cocorahs.org/).
+**1. It finds the right station for you**
+
+Aurora comes with its own list of more than 14,000 volunteers and 256 airports and weather offices in 47 states: where they are, how high up, what time they measure, and whether they report on time. We made it by checking all of them.
+
+That last part matters most. In 24 snowy states we looked at more than 2,600 places, and for half of them the closest National Weather Service volunteer was not reliable. Some fill in weeks at once, so your website would show no snow for days after a storm. That is why the setup does not simply take the closest one:
+
+- It checks live who has reported in the last days, and who fills in late.
+- On time comes first. Then how far away he is, and whether he is about as high up as you are. Snow can be very different a few hundred feet higher.
+- Up to 15 miles is best, up to 25 comes with a warning, and farther is not offered. When nobody near you is reliable, it says so and recommends measuring it yourself.
+- When a service is down, it goes by its own list, so the setup always works.
+
+**2. It knows that not everybody measures the same way**
+
+| Your station | How it counts | What your website shows |
+| --- | --- | --- |
+| An airport or weather office | Midnight to midnight. The official number comes the next day | During the storm, what spotters near you have measured: `Snow today: 1.5 in as of 2:15 pm`. After midnight `TBD`, then the official number: `Snow yesterday: 1.8 in` |
+| A volunteer | Once a day, mostly in the morning | His number the same day, with the time: `Snow: 5.0 in as of 6:00 am today` |
+
+Spotter reports are only for today. Your records get official numbers only.
+
+**3. It fills the gaps**
+
+- Volunteers have days off. A backup station steps in, shown with the name of its town. It has to measure within two hours of your station, or the same snow could count twice. When your own station sends its number late, that one takes over.
+- Your computer loads the last 20 winters once. After that it looks at the last 30 days again every day, because numbers are sometimes corrected. A day that is missing is asked for again until it is there.
+- If your station goes quiet for a week in winter, `sudo aurora status` and your private snow page tell you.
+
+**4. It shows how much is on the ground**
+
+One line in the snow table is how deep the snow is right now, from the closest reliable volunteer within 15 miles.
+
+All of this happens on your own computer, a few small questions a day. We never get your location for this. The numbers come from the National Weather Service and its volunteers, the Regional Climate Centers, the Iowa Environmental Mesonet and [CoCoRaHS](https://www.cocorahs.org/), a network of volunteers all over the country. If you own a ruler, they would love to have you.
 
 **Your own number.** With automatic numbers you can still type in snow on that private page. It shows until the official number is in. Tick **Keep my number instead of NOAA's** to keep yours, also for a storm of a few days. The page locks for 15 minutes after 5 wrong passwords.
-
-If your snow station goes quiet for a week in winter, `sudo aurora status` and your private snow page tell you.
 
 A winter is July to June. Snow is kept apart: it never touches your weather history or your monthly reports.
 

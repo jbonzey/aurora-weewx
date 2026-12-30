@@ -4,7 +4,8 @@
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
 # Version 0.8.0   30-Dec-2026
 # Revision history
-#   0.8.0  30-Dec-2026  the snow stations are sorted by who reports on time, a backup for a volunteer, and a word when nobody near reports; status says when the snow station went quiet
+#   0.8.0  30-Dec-2026  the snow stations are sorted by who reports on time, a backup for a volunteer, and a word when nobody near reports; status says when the snow station went quiet. Everything that takes a while
+#                       shows its steps, what it is doing right now, and a clock
 #   0.7.4  30-Dec-2026  the project is called weewx-aurora-website on GitHub now
 #   0.7.2  29-Dec-2026  shows how many files are on their way to the website; says what undo does after a first install; when the web
 #                       host drops the first upload halfway, it waits for the rest
@@ -32,6 +33,7 @@
 Your weather history is only read, never changed. Your answers, passwords and own files are never touched by an update.
 The web host is only logged in to by the upload that WeeWX makes after its reports, once each round, and once by the login test in setup.
 """
+import contextlib
 import datetime
 import fcntl
 import getpass
@@ -229,6 +231,137 @@ def answers(pc, new=None):
         return a
     except (OSError, ValueError):
         return {}
+
+
+# ------------------------------------------------------------------ what the owner sees while it works
+class Feedback(object):
+    """While something runs, the owner always sees what it is doing right now, for how long already, and how long it normally takes. A clock moves every
+    second, in this window and on the setup page in the browser, so nothing ever looks stuck.
+        start(steps)   the whole job: [(key, what, how long that normally takes in words, in seconds)]
+        step(key)      the next step begins
+        now(words)     what it is doing right now: words, or a function that makes them, asked again every second
+        look(name)     one thing to wait for outside of a job, for example a list that is looked up"""
+    def __init__(self):
+        self.plan, self.at, self.jobs, self.looks, self.mine = [], -1, 0, {}, threading.local()
+        self.since, self.words, self.tty, self.ticking, self.drawn, self.lock, self.told = 0, '', None, False, False, threading.RLock(), 0
+
+    # one job of several steps
+    def start(self, steps, words, print_it=True):
+        with self.lock:
+            self.plan, self.at, self.jobs, self.words, self.printing = [list(x) + [None] for x in steps], -1, self.jobs + 1, '', print_it
+        if print_it:
+            self.line(words + '\n\n' + '\n'.join('  %d. %s: %s' % (i + 1, x[1], x[2]) for i, x in enumerate(self.plan)) + '\n')
+
+    def drop(self, *keys):
+        """steps that are not needed this time"""
+        with self.lock:
+            self.plan = [x for x in self.plan if x[0] not in keys or x[4] is not None]
+
+    def step(self, key):
+        with self.lock:
+            i = next((i for i, x in enumerate(self.plan) if x[0] == key), None)
+            if i is None or i == self.at:
+                return
+            self.end()
+            self.at, self.since, self.words = i, time.time(), ''
+            x = self.plan[i]
+        if self.printing:
+            self.line('Step %d of %d: %s. Normally %s.' % (i + 1, len(self.plan), x[1], x[2]))
+            self.tick()
+
+    def end(self):
+        if 0 <= self.at < len(self.plan) and self.plan[self.at][4] is None:
+            self.plan[self.at][4] = time.time() - self.since
+
+    def finish(self):
+        with self.lock:
+            self.end()
+            self.at = len(self.plan)
+        self.stop()
+
+    # one thing to wait for
+    @contextlib.contextmanager
+    def look(self, name, words='', seconds=60, print_it=True):
+        d = self.looks[name] = {'since': time.time(), 'words': words, 'usual': seconds}
+        self.mine.d, self.printing = d, print_it
+        if print_it:
+            self.shown = d
+            self.tick()
+        try:
+            yield
+        finally:
+            self.mine.d = self.shown = None
+            self.looks.pop(name, None)
+            if print_it:
+                self.stop()
+
+    def now(self, words):
+        d = getattr(self.mine, 'd', None)
+        if d:
+            d['words'] = words
+        else:
+            self.words = words
+
+    def view(self, name=None):
+        """for the page and for the line in this window: {for, words, late}"""
+        d = self.looks.get(name) if name else getattr(self, 'shown', None)
+        if name and not d:
+            return None
+        if not d:
+            x = self.plan[self.at] if 0 <= self.at < len(self.plan) else None
+            d = {'since': self.since, 'words': self.words, 'usual': x[3] if x else 9e9}
+        try:
+            w = d['words']() if callable(d['words']) else d['words']
+        except Exception:                                        # only words. They never stop the work
+            w = ''
+        n = max(0, time.time() - d['since'])
+        return {'for': int(n), 'words': w or '', 'late': n > d['usual'] * 1.5 + 10}
+
+    # this window
+    def line(self, text):
+        with self.lock:
+            self.wipe()
+            print(text, flush=True)
+
+    def wipe(self):
+        if self.drawn:
+            sys.stdout.write('\r\033[K')
+            self.drawn = False
+
+    def tick(self):
+        if self.tty is None:
+            self.tty = sys.stdout.isatty()
+        self.told = time.time()
+        if not self.ticking:
+            self.ticking = True
+            threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        while self.ticking:
+            v = self.view()
+            t = '  %d:%02d  %s%s' % (v['for'] // 60, v['for'] % 60, v['words'], '  (longer than usual, but it is still working)' if v['late'] else '')
+            with self.lock:
+                if self.ticking and self.tty:
+                    sys.stdout.write('\r' + t[:max(20, shutil.get_terminal_size().columns - 1)] + '\033[K')
+                    sys.stdout.flush()
+                    self.drawn = True
+                elif self.ticking and time.time() - self.told >= 20:          # into a file or another program: a line every 20 seconds
+                    self.told = time.time()
+                    print(t, flush=True)
+            time.sleep(1)
+
+    def stop(self):
+        with self.lock:
+            self.ticking = False
+            self.wipe()
+            sys.stdout.flush()
+
+
+FB = Feedback()
+
+
+def mmss(n):
+    return '%d:%02d' % (max(0, n) // 60, max(0, n) % 60)
 
 
 # ------------------------------------------------------------------ the questions. The browser page and the text window both use this list
@@ -490,15 +623,15 @@ def module(name):
     return importlib.import_module(name)
 
 
-def snow_stations(a):
-    """the ones to pick from, the best one first (choices in aurora_snow.py). [] = none near. None = no answer now"""
+def snow_stations(a, tell=None):
+    """the ones to pick from, the best one first (choices in aurora_snow.py). [] = none near. None = something is wrong with our list. tell = gets what it is doing"""
     s = module('aurora_snow')
     try:
         feet = float(a['elevation_ft'])
     except (KeyError, TypeError, ValueError):
         feet = None
     try:
-        return s.choices(float(a['latitude']), float(a['longitude']), feet, s.saved_list(os.path.join(HERE, 'setup/snow-people.txt')))
+        return s.choices(float(a['latitude']), float(a['longitude']), feet, tell)
     except Exception:
         return None
 
@@ -694,6 +827,7 @@ def try_login(pc, a):
             except Exception:
                 pass
         there = {os.path.basename(x) for x in L}
+        FB.now('Putting a small test file in the folder %s' % path)
         old = sorted(there & {'index.html', 'index.htm', 'index.php', 'default.html', 'home.html', 'cell.php'})
         with tempfile.TemporaryFile() as f:
             f.write(b"<?php echo 'aurora ', PHP_VERSION;")
@@ -703,6 +837,7 @@ def try_login(pc, a):
             except Exception as e:
                 return out + [(False, 'The folder %s cannot be written to (%s). Check the folder.' % (path, str(e)[:100]))]
         out.append((True, 'The folder %s can be written to.' % path))
+        FB.now('Opening that test file at %s' % a['address'])
         code, b = web(a['address'] + '/' + name)
         if code != 200:                                          # the web server can be a moment behind the FTP server
             time.sleep(3)
@@ -717,6 +852,7 @@ def try_login(pc, a):
             out.append((False, 'No website answers at %s. Check the spelling of that address, and try it in your web browser.' % a['address']))
         else:
             out.append((False, 'The folder %s and the address %s do not belong together: a test file put in that folder was not found at that address (answer %s). Check the folder.' % (path, a['address'], code or 'none')))
+        FB.now('Looking whether there is a website already')
         mine = b'Aurora for WeeWX' in (web(a['address'] + '/aurora/aurora-top.css')[1])
         block = [x for x in old if x not in ('index.php', 'cell.php')]           # most web hosts show index.html before index.php
         if old and not block and not mine and a.get('replace') == path:
@@ -1006,6 +1142,24 @@ def fill_history(pc, conf, say):
     say('Read %s readings from your own WeeWX history. Nothing was downloaded.' % format(n, ','))
 
 
+def files_so_far(pc):
+    """words for the wait: which file of the new reports was made last"""
+    t0 = time.time() - 1
+    h = pc.history()[0]
+    months = 0 if not h else (time.localtime().tm_year - time.localtime(h).tm_year) * 12 + time.localtime().tm_mon - time.localtime(h).tm_mon + 1
+
+    def words():
+        L = [(e.stat().st_mtime, e.name) for d in (pc.made, os.path.join(pc.made, 'NOAA')) if os.path.isdir(d) for e in os.scandir(d) if e.is_file() and e.stat().st_mtime > t0]
+        n, g, last = sum(bool(re.match(r'NOAA-\d{4}-\d\d\.txt$', x[1])) for x in L), sum(x[1].endswith('.png') for x in L), max(L, default=(0, ''))[1]
+        if not L:
+            return 'WeeWX is reading your weather history'
+        m = re.match(r'NOAA-(\d{4})(?:-(\d\d))?\.txt$', last)
+        if m:
+            return 'Making the monthly reports: %d of %d, just now %s' % (n, max(n, months), time.strftime('%B %Y', (int(m[1]), int(m[2]), 1, 0, 0, 0, 0, 1, 0)) if m[2] else 'the year ' + m[1])
+        return 'Drawing the graphs: %d so far' % g if last.endswith('.png') else 'Working out the numbers. Files made so far: %d' % len(L)
+    return words
+
+
 def first_files(pc, conf, say):
     """let the new reports make their files once, before anything is switched over"""
     with tempfile.TemporaryDirectory() as T:
@@ -1016,10 +1170,12 @@ def first_files(pc, conf, say):
         p = os.path.join(T, 'weewx.conf')
         write(p, conf_bytes(pc, c), 0o600)
         os.chown(p, pc.uid, pc.gid)
+        FB.now('Looking whether the new parts load on this computer')
         names = ', '.join('user.' + f[:-3] for f in sorted(os.listdir(os.path.join(HERE, 'weewx/bin/user'))) if f.endswith('.py'))
         r = pc.as_weewx(sys.executable, '-c', 'import sys; sys.path[:0] = %r; import %s' % ([os.path.dirname(pc.user)] + [p for p in sys.path if p], names))
         if r.returncode:
             raise Problem('The plugin does not load on this computer (%s). WeeWX was not restarted.' % (r.stderr.strip().splitlines() or ['no reason given'])[-1][:200])
+        FB.now(files_so_far(pc))
         exe = shutil.which('weectl') or os.path.join(os.path.dirname(sys.executable), 'weectl')
         r = pc.as_weewx(exe, 'report', 'run', *REPORTS[:3], '--config=' + p)
     t = os.path.join(pc.made, 'WEEWXtags.php')
@@ -1029,7 +1185,7 @@ def first_files(pc, conf, say):
         if not os.path.exists(os.path.join(pc.made, f)):
             raise Problem('%s was not made. %s' % (f, (r.stdout + r.stderr).strip()[-600:]))
     n = len([f for f in os.listdir(os.path.join(pc.made, 'NOAA')) if re.match(r'NOAA-\d{4}-\d\d\.txt$', f)]) if os.path.isdir(os.path.join(pc.made, 'NOAA')) else 0
-    say('The numbers, the graphs and %d monthly reports are made.' % n)
+    say('The numbers, the graphs and %d monthly report%s are made.' % (n, '' if n == 1 else 's'))
 
 
 def own_headline(pc):
@@ -1042,6 +1198,7 @@ def first_normals(pc, a, say):
     from user import aurora_normals as n
     had = os.path.exists(os.path.join(pc.notes, n.FILE_NAME))
     was = read(os.path.join(pc.notes, n.FILE_NAME)) if had else ''
+    FB.now('Asking the Climate Centers for the normal highs and lows near you')
     d = n.keep({'notes': pc.notes, 'latitude': a['latitude'], 'longitude': a['longitude'], 'normals': a.get('normals_from') or ''}, os.path.join(pc.made, 'aurora'), True)
     if d and read(os.path.join(pc.notes, n.FILE_NAME)) != was:
         say('Normals: NOAA, from %s, about %d miles away.' % (d['name'], d['miles']))
@@ -1059,11 +1216,13 @@ def first_snow(pc, a, say):
         s.keep({}, None, folder)
         return
     new = S['mode'] == 'auto' and not os.path.exists(s.history_file(pc.notes, S['station']))
-    if new:
-        say('Loading the snowfall of the last %d winters...' % s.WINTERS)
-    d = s.keep({'notes': pc.notes, 'latitude': a['latitude'], 'longitude': a['longitude'], 'address': a['address']}, S, folder, True)
+    s.TELL = FB.now
+    try:
+        d = s.keep({'notes': pc.notes, 'latitude': a['latitude'], 'longitude': a['longitude'], 'address': a['address']}, S, folder, True)
+    finally:
+        s.TELL = None
     if S['mode'] == 'auto' and not d:
-        say('The snow numbers are not there yet. WeeWX tries again by itself.')
+        say('The snow numbers can\'t be loaded now, because the Climate Centers do not answer. That is not your computer. They come in by themselves later, there is nothing for you to do.')
     elif new:
         say('Snow: %s, since %s.' % (d['name'], spell(d['from'][:7])))
     pc.folders()
@@ -1074,6 +1233,7 @@ def first_headline(pc, a, say):
         return
     try:
         from user import aurora_forecast as f
+        FB.now('Asking the National Weather Service for your forecast')
         f.configure(a['latitude'], a['longitude'], a['town'], a['town'] + ', ' + a['state'], a['timezone'], '', os.path.join(pc.made, 'aurora'), pc.notes)
         h = f.once()
         say('Headline: ' + h if h else 'The forecast is not there yet. WeeWX tries again after its next reports.')
@@ -1083,22 +1243,26 @@ def first_headline(pc, a, say):
 
 
 # ------------------------------------------------------------------ looking whether the website is right
-def check(a, version):
+def check(a, version, tell=lambda w: None):
     """[] when all is well, else what is wrong"""
     bad, t, u = [], '?t=%d' % time.time(), a['address']
+    tell('Looking which version is on your website')
     code, b = web(u + '/aurora/VERSION' + t)
     if code != 200 or b.strip().decode('latin-1') != version:
         bad.append('the website still says version %s' % (b.strip()[:12].decode('latin-1') if code == 200 else 'nothing (%s)' % code))
     for p in ('index.php', 'cell.php'):
+        tell('Opening the %s' % ('main page' if p == 'index.php' else 'phone page'))
         code, b = web(u + '/' + p + t)
         if code != 200 or b'PAGE-RENDER-COMPLETE' not in b:
             m = re.search(rb'<h1[^>]*>([^<]*)</h1><p>([^<]*)', b)
             bad.append('%s does not come through whole (%s%s)' % (p, code or 'no answer', ', ' + b' '.join(m.groups()).decode('utf-8', 'replace')[:200] if m else ''))
     for p in ('radar', 'forecast', 'graphs', 'records', 'station') + (('more',) if version_key(version) >= (0, 5) else ()) + (('radio',) if version_key(version) >= (0, 7) else ()):
+        tell('Opening the page %s' % p.capitalize())
         code, b = web(u + '/aurora/%s.php' % p + t)
         if code != 200 or not b.rstrip().endswith(b'</html>') or re.search(rb'(Fatal|Parse) error', b):
             bad.append('the page %s does not come through whole (%s)' % (p, code or 'no answer'))
     for p in ('', '?p=records', '?p=station'):
+        tell('Looking at the numbers of the %s' % {'': 'main page', '?p=records': 'Records page', '?p=station': 'Station page'}[p])
         code, b = web(u + '/aurora/aurora-data.php' + (p + '&' if p else '?') + t[1:])
         try:
             d = json.loads(b)
@@ -1107,6 +1271,7 @@ def check(a, version):
         except ValueError as e:
             bad.append('the numbers of %s are not there (%s)' % (p or 'the main page', str(e)[:120]))
     if a.get('post_code'):                                       # the live readings: this computer gets in, somebody else does not. Nothing is saved by these two
+        tell('Looking whether the live readings get in')
         for code, no, words in ((a['post_code'], 403, 'the live readings do not get in yet'), ('0' * 64, 400, 'the live readings are not locked yet')):
             n, b = web(u + '/post_clientraw.php', data=b'token=' + code.encode())
             if n == no and (b'not from this station' in b) == (no == 403):      # any other answer is the web host's own, and says nothing about the code
@@ -1134,48 +1299,58 @@ def wait_for_site(pc, a, version, since, say, minutes=None):
 def wait_for_upload(pc, a, version, since, say, minutes):
     """wait for the normal upload of WeeWX, then look at the website"""
     minutes = minutes or float(os.environ.get('AURORA_WAIT', 40))
-    end, told, bad, again, was, checked, trouble = time.time() + minutes * 60, 0, ['nothing was uploaded'], 0, None, False, ''
-    try:
-        usual = max(5, round(int(pc.load()['StdArchive']['archive_interval']) / 60))
-    except (KeyError, ValueError, TypeError):
-        usual = 5
+    end, bad, again, checked, trouble = time.time() + minutes * 60, ['nothing was uploaded'], 0, False, ''
+    every = interval(pc)
+    FB.step('send')
+
+    def words():
+        """how far the upload is, or when the next one is due: just after WeeWX saves its next record"""
+        p = sending(pc)                                          # None too when a version before 0.7.2 is on its way back
+        if p and p['state'] == 'sending':
+            return 'Sending your website: %d of %d files' % (p['sent'], p['all'])
+        if p and p['state'] in ('ok', 'busy') and not again:
+            return 'The files are sent. Waiting for the last ones to arrive'
+        n = every - (time.time() - 20) % every
+        return 'WeeWX sends every %s. The next time is in about %s' % ('minute' if every <= 60 else '%d minutes' % round(every / 60), mmss(n)) if n < every - 25 else 'WeeWX starts sending any moment now'
+    FB.now(words)
     st = os.path.join(pc.made, '#onepush-AuroraPush.json')
     while time.time() < end:
         time.sleep(min(NAP, 3))
         if not pc.running() and time.time() - since > 60:
             return ['WeeWX does not run any more']
-        p = sending(pc)                                          # None too when a version before 0.7.2 is on its way back
+        p = sending(pc)
         up_at = os.path.getmtime(st) if os.path.exists(st) else 0
         if up_at > since and up_at != again and (not p or p['state'] in ('ok', 'busy')):      # after a dropped connection the rest is still to come
             code, b = web(a['address'] + '/aurora/VERSION?t=%d' % time.time())
             if code == 200 and b.strip().decode('latin-1') == version:
                 if not checked:
                     checked = True
-                    say('The files are there. Checking that everything works...')
+                    say('The files are there.')
+                    FB.step('check')
                 for i in range(4):
+                    FB.now('Giving the web host a few seconds' + (' and looking again' if i else ''))
                     time.sleep(NAP)                              # the last files of the round, and the first visits of the timed pages
-                    bad = check(a, version)
+                    bad = check(a, version, FB.now)
                     if not bad:
                         return []
                 if again or any(not x.startswith('the numbers of') for x in bad):
                     return bad
                 again = up_at                                    # just after a restart some sensors have not been heard yet
-                say('Some numbers are not there yet. Looking once more after the next upload.')
+                say('Some numbers are not there yet. That is normal just after a restart. Looking once more after the next upload.')
+                FB.now(words)
         if p and p['state'] in ('dropped', 'no') and p['why'] != trouble:         # once for each kind of trouble
             trouble = p['why']
             bad = ['nothing was uploaded: ' + trouble] if bad[0].startswith('nothing was uploaded') else bad
             say('The upload stopped after %d of %d files: %s. WeeWX tries again by itself.' % (p['sent'], p['all'], trouble))
-        now = (p['state'], p['sent']) if p else None
-        if time.time() - told > (45 if now == was or not p else 10):
-            told, was = time.time(), now
-            clock = time.strftime('%-I:%M %p')
-            if p and p['state'] == 'sending':
-                say('Sending your website: %d of %d files. (%s)' % (p['sent'], p['all'], clock), True)
-            elif p:
-                say('Waiting for WeeWX to send again. It does that by itself, every few minutes. (%s)' % clock, True)
-            else:
-                say('Waiting for WeeWX to start sending. That can take up to %d minutes. You don\'t have to do anything. (%s)' % (usual, clock), True)
     return bad
+
+
+def interval(pc):
+    """seconds between two records of WeeWX. It sends after each one"""
+    try:
+        return max(60, int(pc.load()['StdArchive']['archive_interval']))
+    except (KeyError, ValueError, TypeError):
+        return 300
 
 
 # ------------------------------------------------------------------ putting a release in
@@ -1196,9 +1371,17 @@ def put_in(pc, a, say, first_time_ok=True):
     if mine and '--anyway' not in sys.argv:
         raise Problem('Somebody changed these files of Aurora by hand: %s. An update would write over them. Nothing was changed. Put your own version of a website file in %s, that one always wins and '
                       'no update touches it. To go on and lose the changes, add --anyway to the command.' % (', '.join(sorted(mine)[:5]), pc.own))
-    say('Saving a copy of everything that will change...')
+    more = 'about %d minutes' % (round(interval(pc) / 60) + 1)
+    snow = 'the snow, ' if a.get('snow_mode') in ('auto', 'hand') else ''
+    FB.start([('copy', 'Save a copy of everything that will change', 'a few seconds', 20)] + ([('history', 'Read your weather history', 'a minute or two, longer with many years', 180)] if fresh else []) + [
+        ('files', 'Make the first files', 'about a minute, longer with many years of history', 120), ('look', 'Look up %sthe normals and the forecast' % snow if fresh else 'Look up the snow and the normals' if snow else 'Look up the normals', 'under a minute', 60),
+        ('restart', 'Restart WeeWX', 'a few seconds', 30), ('send', 'WeeWX sends your website', '5 to 20 minutes the first time' if fresh else more, 1200 if fresh else interval(pc) + 120),
+        ('check', 'Check that everything works', 'under a minute', 60)],
+        'This takes about %s. You don\'t have to do anything.' % ('10 minutes, sometimes 25' if fresh else '5 minutes, sometimes 15'), say is say_here)
+    FB.step('copy')
+    FB.now('Copying')
     B = keep(pc)
-    say('Making the settings...')
+    FB.now('Making the settings')
     if a.get('snow_password') and not a.get('snow_salt'):
         a['snow_salt'] = secrets.token_hex(8)
     if not a.get('post_code'):                                   # the live readings carry it, so the website knows they are from this computer. New in 0.7.0; made once, never shown
@@ -1217,7 +1400,10 @@ def put_in(pc, a, say, first_time_ok=True):
     changed = [t for t, s in plugin.items() if not same(s, t)]
     restart = bool(changed) or text != read(pc.conf, 'rb')
     ok = a.pop('rain_ok', False)
+    if not restart:
+        FB.drop('files', 'restart')
     if restart and rain and not ok and say is say_here and sys.stdin.isatty():
+        FB.stop()
         print('\nIt rained in the last hour. WeeWX has to restart once, and rain that falls in those seconds is not counted.')
         while not ok:
             t = input('Restart WeeWX anyway? (yes/no): ').strip().lower()
@@ -1231,10 +1417,14 @@ def put_in(pc, a, say, first_time_ok=True):
     put_plugin(pc, plugin, changed)
     try:
         if fresh:
+            FB.step('history')
+            FB.now('Opening your history. It is only read, never changed')
             fill_history(pc, conf, say)
         if restart:
-            say('Making the first files. With many years of history this takes some minutes...')
+            FB.step('files')
             first_files(pc, conf, say)
+        FB.step('look')
+        FB.now('Putting the pages together')
         added = put_site(pc, HERE, a)
         w = json.loads(read(os.path.join(B, 'what.json')))
         w['reports'] = added
@@ -1263,12 +1453,13 @@ def put_in(pc, a, say, first_time_ok=True):
     write(os.path.join(B, 'what.json'), json.dumps(w), 0o600)
     state(pc, {'version': version, 'at': since, 'before': B, 'plugin': sorted(plugin), 'sums': sums(pc, plugin)})
     if restart:
-        say('Restarting WeeWX once...')
+        FB.step('restart')
+        FB.now('Stopping WeeWX')
         pc.service('stop')
         write(pc.conf, text, like=os.stat(pc.conf))
+        FB.now('Starting WeeWX again')
         pc.service('start')
     remember_program(pc)
-    say('Now WeeWX sends the website. The first time this takes 5 to 20 minutes.' if fresh else 'Now WeeWX sends what changed.')
     bad = wait_for_site(pc, a, version, since, say)
     if bad:
         say('Not right: ' + '; '.join(bad))
@@ -1282,6 +1473,7 @@ def put_in(pc, a, say, first_time_ok=True):
     for d in sorted(os.listdir(os.path.join(pc.base, 'before')))[:-4]:           # the last four copies are kept
         shutil.rmtree(os.path.join(pc.base, 'before', d), ignore_errors=True)
     tell_list(pc, a, say)
+    FB.finish()
     say('GOOD: version %s is on your website: %s' % (version, a['address']))
     say('To change or add something later:  sudo aurora setup   (your answers are still filled in)')
     say('To update later:  sudo aurora update')
@@ -1351,12 +1543,19 @@ def go_back(pc, say, wait=True):
         text = conf_bytes(pc, without(pc, pc.load()))            # you changed weewx.conf since: only our parts go out
     else:
         text = now
+    FB.start([('restart', 'Put the files of %s back and restart WeeWX' % ('version ' + w['version'] if w['version'] else 'before Aurora'), 'a few seconds', 30)] + ([] if w['version'] is None or not wait else [
+        ('send', 'WeeWX sends your website', 'about %d minutes' % (round(interval(pc) / 60) + 1), interval(pc) + 120), ('check', 'Check that everything works', 'under a minute', 60)]),
+        'Going back. This takes %s. You don\'t have to do anything.' % ('a few seconds' if w['version'] is None or not wait else 'about 5 minutes, sometimes 10'), say is say_here)
+    FB.step('restart')
+    FB.now('Looking what has to go back')
     was = [os.path.exists(p) and hashlib.sha256(read(p, 'rb')).digest() for p in w['all']]
     if text != now or any(not same(os.path.join(B, 'plugin', w['plugin'][p]), p) if p in w['plugin'] else x for p, x in zip(w['all'], was)):
-        say('Restarting WeeWX once...')
+        FB.now('Stopping WeeWX')
         pc.service('stop')
+        FB.now('Putting the files back')
         undo_files(pc, B)
         write(pc.conf, text, like=os.stat(pc.conf))
+        FB.now('Starting WeeWX again')
         pc.service('start')
     else:
         undo_files(pc, B)
@@ -1364,6 +1563,7 @@ def go_back(pc, say, wait=True):
     older = [d for d in sorted(os.listdir(os.path.join(pc.base, 'before'))) if d < os.path.basename(B)]
     if w['version'] is None:
         state(pc, {})
+        FB.finish()
         say('GOOD: Aurora is out of WeeWX, and WeeWX works as before. Your history and your answers are still there.')
         say('The pages stay on your web host until you delete them. Pages that were there before are in %s' % os.path.join(pc.base, 'was-on-the-website') if os.path.isdir(os.path.join(pc.base, 'was-on-the-website'))
             else 'The pages stay on your web host until you delete them there.')
@@ -1376,6 +1576,7 @@ def go_back(pc, say, wait=True):
         bad = wait_for_site(pc, answers(pc), w['version'], since, say)
         if bad:
             raise Problem('The old version is back on this computer, but the website is not right yet: %s. Look again in 10 minutes with  sudo aurora status' % '; '.join(bad))
+    FB.finish()
     say('GOOD: version %s is back.' % w['version'])
 
 
@@ -1418,7 +1619,11 @@ def newest(pc):
         t = tempfile.NamedTemporaryFile(suffix='.zip', delete=False)
         r = urllib.request.Request(z['url'], headers=dict(h, Accept='application/octet-stream'))
         with urllib.request.urlopen(r, timeout=120) as f, t:
-            shutil.copyfileobj(f, t)
+            n = 0
+            for b in iter(lambda: f.read(65536), b''):
+                t.write(b)
+                n += len(b)
+                FB.now('Downloading version %s: %.1f MB so far' % (d['tag_name'].lstrip('vV'), n / 1e6))
         return d['tag_name'].lstrip('vV'), t.name
     except (OSError, KeyError, StopIteration, ValueError) as e:
         raise Problem('GitHub did not give the new release (%s). Nothing was changed. Try again later.' % str(e)[:120])
@@ -1451,11 +1656,13 @@ def update(pc, file, say):
     if not st.get('version'):
         raise Problem('Aurora is not set up yet. Start with:  sudo aurora setup')
     if not file:
-        _, file = newest(pc)
+        with FB.look('newest', 'Asking GitHub for the newest version', 30):
+            _, file = newest(pc)
     T = tempfile.mkdtemp(prefix='aurora-')
     try:
         os.chmod(T, 0o755)
-        root = unpack(file, T)
+        with FB.look('unpack', 'Checking that every file arrived whole', 30):
+            root = unpack(file, T)
         v = read(os.path.join(root, 'website/aurora/VERSION')).strip()
         if version_key(v) <= version_key(st['version']):
             say('You have version %s. %s Nothing was changed.' % (st['version'], 'GOOD: that is the newest.' if v == st['version'] else 'The file holds %s, which is older. To go back, use:  sudo aurora undo' % v))
@@ -1512,16 +1719,19 @@ def number_of(n, at):
 
 def pick_station(a, k, q, tip):
     """the snow station, or that the owner measures it himself. Hands back the list"""
-    print('\nLooking at who measures snow near you, and whether they report on time. This can take a minute...')
-    L = snow_stations(a)
+    print('\nLooking at who measures snow near you, and whether they still report. Normally under a minute.')
+    with FB.look('stations', 'Looking in our list', 45):
+        L = snow_stations(a, FB.now)
     if L is None and a.get(k):
-        print('  >> The list of snow stations does not answer now. The station you have stays.')
+        print('  >> The list of snow stations can not be read. The station you have stays.')
         return []
     bad = not any(x['level'] != 'late' for x in L or [])
     O = [(x['id'], x['title'] + (' (suggested)' if not i and not bad else '') + (' (yours now)' if x['id'] == a.get(k) else ''), ('WARNING: ' if x['level'] == 'late' else '') + x['words']) for i, x in enumerate(L or [])]
+    if a.get(k) and not any(x[0] == a[k] for x in O):            # not in our list, for example because he stopped last winter
+        O.insert(0, (a[k], 'Keep the station you have now', ''))
     at = next((i for i, x in enumerate(O) if x[0] == a.get(k)), 0)
     if bad:
-        print('\n' + (NOBODY if L is not None else 'The list of snow stations does not answer now. You can run the setup again later.'))
+        print('\n' + (NOBODY if L is not None else 'The list of snow stations can not be read. You can run the setup again later.'))
         O = [('hand', "I'll measure it myself" + (' (recommended)' if L is not None else ''), 'You type it in on a private page, and your snow history starts now, without past winters to compare with.')] + O + [('none', 'No snow on my website', '')]
         at = 0 if L is not None else len(O) - 1
     print('\n' + q + ('' if bad else '\n  ' + tip))
@@ -1532,7 +1742,7 @@ def pick_station(a, k, q, tip):
         if v in ('hand', 'none'):
             a['snow_mode'] = v
             return []
-        x = next(x for x in L if x['id'] == v)
+        x = next((x for x in L if x['id'] == v), {'id': v, 'level': '', 'kind': snow_kind(a)})
         if x['level'] != 'late' or input('  >> %s often sends its numbers many days late, so your website would often have no snow for days. Use it anyway? (yes/no): ' % x['title'].split(',')[0]).strip().lower()[:1] == 'y':
             a[k], a['snow_kind'] = v, x['kind']
             return L
@@ -1583,7 +1793,9 @@ def ask_here(pc, only=None):
                     continue
                 if kind == 'towns':
                     print('\n%s\n  %s\n\nTowns near you:' % (q, tip))
-                    for x in towns_near(a):
+                    with FB.look('towns', 'Looking how high up they are', 20):
+                        T = towns_near(a)
+                    for x in T:
                         print('  ' + x[1])
                     had = [x for x in a.get(k) or []]
                     t = input('Your towns, best one first, with commas between them%s: ' % (' [%s]' % ', '.join(had) if had else '')).strip()
@@ -1596,7 +1808,8 @@ def ask_here(pc, only=None):
                     print('  >> ' + e)
                     continue
                 if kind == 'normals':
-                    N = normals_near(a)
+                    with FB.look('normals', 'Asking the Climate Centers for the closest official stations', 20):
+                        N = normals_near(a)
                     a[k] = a.get(k) if a.get(k) in [x[0] for x in N[1:]] or not N else ''
                     if not N:
                         print('\n%s: the closest one is picked by itself.' % q)
@@ -1642,7 +1855,9 @@ def ask_here(pc, only=None):
                     a[k] = '' if t == '-' else t
                 e = wrong(a).get(k)
                 if k == 'old_reports' and not e:
-                    for good, x in past(pc, a.get(k)):
+                    with FB.look('past', 'Reading these files', 30):
+                        T = past(pc, a.get(k))
+                    for good, x in T:
                         print(('  ok    ' if good else '  LOOK  ') + x)
                 if kind == 'choice' and a.get(k) not in [x[0] for x in f[5]]:
                     e = 'Please type one of: ' + ', '.join(x[0] for x in f[5])
@@ -1652,7 +1867,8 @@ def ask_here(pc, only=None):
     if only is not None:
         return a
     print('\nTrying the login, once...')
-    R = try_login(pc, a)
+    with FB.look('test', 'Logging in to your web host', 30):
+        R = try_login(pc, a)
     for r in R:
         print(('  ok    ' if r[0] else '  LOOK  ') + r[1])
     if len(R[-1]) > 2 and input('\nOr shall Aurora replace the website that is there? A copy is kept on this computer. (yes/no): ').strip().lower() in ('y', 'yes'):
@@ -1685,7 +1901,7 @@ def tell_list(pc, a, say):
         return
     u = os.path.join(pc.notes, 'list-address')
     u = (read(u).strip() if os.path.exists(u) else LIST).rstrip('/') + '/join.php'
-    say('Telling the list on auburnweatherlive.com...' if a.get('show_off') else 'Taking your station off the list...')
+    FB.now('Telling the list on auburnweatherlive.com' if a.get('show_off') else 'Taking your station off the list')
     d = {}
     for i in range(2):
         try:
@@ -1706,7 +1922,8 @@ def tell_list(pc, a, say):
 
 
 def say_here(text, small=False):
-    print(('  ' if small else '') + text, flush=True)
+    """small = what it is doing right now, else a line that stays"""
+    FB.now(text) if small else FB.line(('  ' if FB.ticking else '') + text)
 
 
 def main():
@@ -1770,9 +1987,11 @@ if __name__ == '__main__':
         code = main()
     except Problem as e:
         code = 1
+        FB.stop()
         print('\nSTOPPED: %s' % e)
     except KeyboardInterrupt:
         code = 1
+        FB.stop()
         print('\nStopped by you.')
-    sys.stdout.flush()
+    FB.stop()
     sys.exit(code)
