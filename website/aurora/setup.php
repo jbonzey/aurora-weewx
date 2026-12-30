@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.0   29-Dec-2026
+// Version 0.7.4   30-Dec-2026
 // Revision history
+//   0.7.4  30-Dec-2026  the project is called weewx-aurora-website on GitHub now
 //   0.7.0  29-Dec-2026  northern lights behind the banner; the menu in another order, with NOAA Radio as a button of its own, About and Contact under More, and above the alerts; two boxes about WeeWX and Aurora; the bottom line opens the About page of auburnweatherlive.com; the credit for the UV forecast in the words its makers ask for
 //   0.6.3  29-Dec-2026  same as 0.6.2, the number goes along with the release
 //   0.6.2  29-Dec-2026  same as 0.6.1, the number goes along with the release
@@ -257,7 +258,7 @@ function au_top(array $s, string $page, string $extra = ''): string
 const AU_TOWER = '<svg width="27" height="27" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M50 40L36 84M50 40L64 84M41 67H59"/><path class="wv" d="M36 24Q27 35 36 46M64 24Q73 35 64 46M25 15Q10 35 25 55M75 15Q90 35 75 55"/></g><circle class="lt" cx="50" cy="35" r="8"/></svg>';
 
 // where visitors can get the source code. The plugin's license asks for this link, so please keep it
-const AU_SOURCE = 'https://github.com/jbonzey/aurora-weewx';
+const AU_SOURCE = 'https://github.com/jbonzey/weewx-aurora-website';
 
 // what this website runs on and who made it: on the About page and on the phone's More screen, and a line at the bottom of every page that opens
 // the About page of John Bonzey, who made it. Please keep it

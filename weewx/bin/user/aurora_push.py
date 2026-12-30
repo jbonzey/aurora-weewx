@@ -1,8 +1,9 @@
 # aurora_push.py - WeeWX add-on: sends the website files in ONE push after each report run.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.7.3   29-Dec-2026
+# Version 0.7.4   30-Dec-2026
 # Revision history
+#   0.7.4  30-Dec-2026  same as 0.7.3, the number goes along with the release
 #   0.7.3  29-Dec-2026  same as 0.7.2, the number goes along with the release
 #   0.7.2  29-Dec-2026  notes how many files are on their way, so that the setup can show it
 #   0.7.1  29-Dec-2026  works as before; it has a version up here now, numbered like the rest of Aurora
@@ -53,7 +54,7 @@ import urllib.request
 import weewx.reportengine
 from weeutil.weeutil import option_as_list, to_bool
 
-VERSION = '0.7.3'
+VERSION = '0.7.4'
 log = logging.getLogger(__name__)
 NEVER = ('#*', '.*', '*~', '*.bak', '*.bak-*', '*.tmp', '*.new', '*.swp')      # never worth sending
 TIMEOUT = 20
@@ -349,7 +350,7 @@ def visit(o, say):
         if url in o['visit_hourly']:
             _seen[url] = time.time()
         try:
-            urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'weewx-aurora'}), timeout=45).read(20000)
+            urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'weewx-aurora-website'}), timeout=45).read(20000)
         except Exception as e:
             say(logging.WARNING, 'could not open %s (%s)' % (url, e))
 

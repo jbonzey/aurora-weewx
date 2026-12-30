@@ -77,12 +77,12 @@ This was a small desktop computer (Intel Core i5-8259U). WeeWX receives this sta
 
 It takes about 10 minutes. Do this on the computer that runs WeeWX.
 
-**1. Download it.** Open the [newest release](https://github.com/jbonzey/aurora-weewx/releases/latest). Scroll down to **Assets** and click the file **aurora-weewx-...zip**. It goes to your Downloads folder.
+**1. Download it.** Open the [newest release](https://github.com/jbonzey/weewx-aurora-website/releases/latest). Scroll down to **Assets** and click the file **weewx-aurora-website-...zip**. It goes to your Downloads folder.
 
 **2. Start the setup.** Open a terminal window (Ctrl+Alt+T on most computers), paste this and press Enter:
 
 ```
-cd ~/Downloads && Z=$(ls -t aurora-weewx-*.zip | head -1) && unzip -qo "$Z" && sudo python3 "$(unzip -Z1 "$Z" | head -1)aurora" setup
+cd ~/Downloads && Z=$(ls -t weewx-aurora-website-*.zip | head -1) && unzip -qo "$Z" && sudo python3 "$(unzip -Z1 "$Z" | head -1)aurora" setup
 ```
 
 Type your password if it asks. Nothing shows while you type, and that is normal.
@@ -170,7 +170,7 @@ Your Station page tells you when there is a new version. Aurora never updates by
 
 ## Questions and problems
 
-Open an [issue](https://github.com/jbonzey/aurora-weewx/issues) and say what you did and what you saw. The output of `sudo aurora status` helps. Never post your password.
+Open an [issue](https://github.com/jbonzey/weewx-aurora-website/issues) and say what you did and what you saw. The output of `sudo aurora status` helps. Never post your password.
 
 ## What is in here
 

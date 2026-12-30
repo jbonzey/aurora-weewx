@@ -2,8 +2,9 @@
 # aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.7.2   29-Dec-2026
+# Version 0.7.4   30-Dec-2026
 # Revision history
+#   0.7.4  30-Dec-2026  the project is called weewx-aurora-website on GitHub now
 #   0.7.2  29-Dec-2026  shows how many files are on their way to the website; says what undo does after a first install; when the web
 #                       host drops the first upload halfway, it waits for the rest
 #   0.7.1  29-Dec-2026  same as 0.7.0, the number goes along with the release
@@ -51,7 +52,7 @@ import urllib.request
 import zipfile
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-PROJECT = 'jbonzey/aurora-weewx'   # the GitHub project
+PROJECT = 'jbonzey/weewx-aurora-website'   # the GitHub project
 LIST = 'https://www.auburnweatherlive.com/stations/'      # the list of stations, only for owners who say yes. A test list: put its address in notes/list-address
 NAP = float(os.environ.get('AURORA_NAP', 10))
 WHO = os.environ.get('SUDO_USER') or getpass.getuser()

@@ -1,4 +1,4 @@
-# aurora_xtypes.py - part of weewx-aurora. Changed by John Bonzey, December 2026:
+# aurora_xtypes.py - part of weewx-aurora-website. Changed by John Bonzey, December 2026:
 # renamed so it can live beside weewx-saratoga; the changelog tells the rest. Made from wsxtypes.py of
 # WeeWX-Saratoga by Gary Roderick and Ken True, whose own notes follow. GNU GPL version 3.
 # -*- coding: utf-8 -*-
