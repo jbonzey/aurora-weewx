@@ -1,8 +1,9 @@
 /* The phone version. Uses the shared parts of aurora-pages.js (window.AW). Reads only.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.6.3   29-Dec-2026
+   Version 0.7.7   30-Dec-2026
    Revision history
+     0.7.7  30-Dec-2026  one or two alerts stand on the small radar, more of them below it
      0.6.3  29-Dec-2026  a long list of alerts below the radar map stays in view: the map gets lower once, and then keeps still
      0.6.2  29-Dec-2026  the radar map no longer shakes and its list is never cut off; a snowfall report over 24 hours is no longer called today's snow
      0.6.1  28-Dec-2026  a line on Station Status for a sensor that is left out
@@ -125,9 +126,9 @@ d.sensors.length?el('section',{cls:'panel'},el('h2',{text:A.C.sensors}),d.sensor
 d.qc.length?el('section',{cls:'panel'},el('h2',{text:'QC Checks'}),el('p',{cls:'q',style:'font-size:15px',text:'(bad readings caught before they reach the website)'}),d.qc.map(function(e){return ev(e[0],e[1],ct);})):'');});}
 setInterval(status,6e4);
 
-/* the alerts on the small radar are listed below it, not on it: a copy of the list the map keeps, with the same colors */
+/* the alerts on the small radar: one or two stand on the map, under the time; more of them are listed below it. A copy of the list the map keeps, with the same colors */
 $('loop').onload=function(){try{var d=$('loop').contentDocument,a=d&&d.getElementById('al'),x=$('rleg');if(!a)return;
-var copy=function(){x.replaceChildren.apply(x,Array.prototype.filter.call(a.children,function(e){return e.tagName==='SPAN'||e.tagName==='B';}).map(function(e){return document.importNode(e,true);}));x.hidden=!x.childNodes.length;};
+var copy=function(){x.replaceChildren.apply(x,Array.prototype.filter.call(a.children,function(e){return e.tagName==='SPAN'||e.tagName==='B';}).map(function(e){return document.importNode(e,true);}));x.hidden=!x.childNodes.length;x.className=x.children.length<3?'on':'';};
 new MutationObserver(copy).observe(a,{childList:true,subtree:true});copy();}catch(e){}};
 
 /* ---- which screen is showing ---- */

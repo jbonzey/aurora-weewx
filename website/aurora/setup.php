@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.4   30-Dec-2026
+// Version 0.7.7   30-Dec-2026
 // Revision history
+//   0.7.7  30-Dec-2026  the makers of the map stand in the bottom line, because the credits on the map go away after 5 seconds
 //   0.7.4  30-Dec-2026  the project is called weewx-aurora-website on GitHub now
 //   0.7.0  29-Dec-2026  northern lights behind the banner; the menu in another order, with NOAA Radio as a button of its own, About and Contact under More, and above the alerts; two boxes about WeeWX and Aurora; the bottom line opens the About page of auburnweatherlive.com; the credit for the UV forecast in the words its makers ask for
 //   0.6.3  29-Dec-2026  same as 0.6.2, the number goes along with the release
@@ -307,7 +308,7 @@ function au_bottom(array $s): string
     $l = [];
     foreach (['contact_link' => 'Contact', 'tip_link' => 'Support this station'] as $k => $t) { if (preg_match('#^(https?://|mailto:|/)#', $s[$k])) { $l[] = '<a href="' . au_h($s[$k]) . '" rel="noopener">' . $t . '</a>'; } }
     if (AU_SOURCE !== '') { $l[] = '<a href="' . au_h(AU_SOURCE) . '" rel="noopener">Source code</a>'; }
-    return '<footer class="ftr">&copy; ' . date('Y') . ' ' . au_h($s['name']) . '. Radar: NOAA. Map: &copy; OpenStreetMap contributors. Forecasts and alerts: National Weather Service.' . (au_extra()['air'] ? ' Air quality: EPA AirNow, preliminary.' : '') . (au_has_uv() ? ' UV: <a href="https://www.temis.nl/" rel="noopener">&copy; KNMI/ESA</a>.' : '') . ($l ? ' ' . implode(' &middot; ', $l) : '')
+    return '<footer class="ftr">&copy; ' . date('Y') . ' ' . au_h($s['name']) . '. Radar: NOAA. Map: &copy; OpenMapTiles, &copy; OpenStreetMap contributors. Forecasts and alerts: National Weather Service.' . (au_extra()['air'] ? ' Air quality: EPA AirNow, preliminary.' : '') . (au_has_uv() ? ' UV: <a href="https://www.temis.nl/" rel="noopener">&copy; KNMI/ESA</a>.' : '') . ($l ? ' ' . implode(' &middot; ', $l) : '')
         . '<br>Never base important decisions on this or any weather information from the internet.<br>' . au_by() . '</footer>';
 }
 

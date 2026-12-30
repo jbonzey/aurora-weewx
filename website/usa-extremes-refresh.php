@@ -2,8 +2,9 @@
 // usa-extremes-refresh.php - the warmest, coldest and wettest place in the USA, for the front page.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.6   30-Dec-2026
+// Version 0.7.7   30-Dec-2026
 // Revision history
+//   0.7.7  30-Dec-2026  the places around it decide; tried on 131 days of 2026
 //   0.7.6  30-Dec-2026  leaves out a broken thermometer that got through: far from every place around it, or standing still all day
 //   0.6.0  28-Dec-2026  the old numbers stay up, with their own day, until the new ones have passed their checks
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
@@ -14,6 +15,8 @@ require __DIR__ . '/aurora/setup.php';
 $S = au_settings(true);
 if ($S === null) { http_response_code(503); echo "The website is not set up yet, or aurora-settings.php has a mistake.\n"; exit; }
 define('USA_AGENT', $S['agent']);
+const USA_STATES = ['AL', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM',
+    'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'PR', 'VI'];
 $cacheFileDir = __DIR__ . '/cache/';
 $cacheFile2 = $cacheFileDir . 'usaextremesCache4.txt';
 
@@ -89,16 +92,16 @@ function curl_get_contents($url) {
 }
 
 # ---------------------------------------------------------------------
-# Warmest, coldest and wettest place in the USA (the lower 48 and Puerto Rico), picked from NOAA's list. Nothing is shown that has not passed a check (broken sensors have
+# Warmest, coldest and wettest place in the USA (the lower 48, Puerto Rico and the Virgin Islands), picked from NOAA's list. Nothing is shown that has not passed a check (broken sensors have
 # put -37 in Virginia and 100 in San Juan in this list).
 # Each is taken from the top of its own order, going to the next place in line when one fails:
-#   warmest, coldest   first of all it may not be 40 degrees colder or 25 degrees warmer than the places around it, and the
-#                      thermometer has to have moved at least 3 degrees that day (-38 all day long in Virginia, December 2026)
-#   warmest, coldest   the place's own daily record (Regional Climate Centers, ACIS) has to agree within
-#                      4 degrees. No daily record: two readings that the Weather Service itself accepted
-#                      have to be within 4 degrees of it. It leaves bad readings empty, but some real extremes
-#                      too, so two of the airport's own reports within an hour of each other also do, if there are
-#                      two accepted readings within 3 hours of them and 15 degrees of it (a broken sensor has none)
+#   warmest, coldest   1. the thermometer has to have moved at least 3 degrees that day
+#                      2. the place's own daily record (Regional Climate Centers, ACIS) may not say otherwise
+#                      3. two places near it have to be about as cold (18 degrees) or as warm (10 degrees). Some valleys really are colder, up to
+#                         40 degrees: then its own daily record can save it, or point 4. If neither does, the next place in line
+#                      4. when the Weather Service accepted 20 or more of its readings that day, one has to be within 8 degrees. It leaves
+#                         many readings empty, real extremes too, so fewer than that say nothing. No answer does not stop anything
+#                      Tried on 131 days of 2026, against the daily records
 #   most rain          the daily record has to be in, and the day, the day before and the day after have
 #                      to add up to about as much. Then the place's hourly reports for NOAA's own day
 #                      (about 1 am to 1 am Eastern) have to add up to close to the same
@@ -111,7 +114,7 @@ function usa_pick(string $data, string $file): void {
         $all = []; $date = '';
         foreach (explode("\n", $data) as $l) {
             $v = explode(',', $l);
-            if (count($v) < 17 || strtoupper($v[4]) !== 'UNITED_STATES' || in_array($v[3], ['AK', 'HI'], true) || $v[0] === '99KLRJ') { continue; }
+            if (count($v) < 17 || strtoupper($v[4]) !== 'UNITED_STATES' || !in_array($v[3], USA_STATES, true) || $v[0] === '99KLRJ' || stripos($v[2], '_OIL_') !== false) { continue; }
             if (!preg_match('/^\d{8}$/', $v[5]) || !is_numeric($v[13]) || $v[13] <= 0) { continue; }
             $name = str_replace('/ ', '/', ucwords(str_replace(['_', '/'], [' ', '/ '], strtolower(trim($v[2])))));
             if ($name === '' || $name[0] === '-') { continue; }
@@ -165,22 +168,34 @@ function usa_pick(string $data, string $file): void {
             $pick = null; $cut = $k === 'rain' && !$up; $asked = 0; $mute = 0;
             foreach ($cut ? [] : $line[$k] as $t) {
                 $lim = $own[$k][$t['id']] ?? null; $say = number_format($t[$k], $dec) . "$u at {$t['where']}";
-                if ($k !== 'rain' && ($no = usa_broken($t, $k, $near)) !== '') { $broken[$k][$t['where']] = true; echo "USA CHECK: skipped $word $say, $no\n"; continue; }
+                if ($k !== 'rain' && $t['hi'] - $t['lo'] < 3) { $broken[$k][$t['where']] = true; echo "USA CHECK: skipped $word $say, its thermometer stood still all day\n"; continue; }
                 if ($lim !== null && ($k === 'lo' ? $t[$k] < $lim : $t[$k] > $lim)) { echo "USA CHECK: skipped $word $say, its own daily record says otherwise\n"; continue; }
-                if ($k !== 'rain' && $lim !== null) { $pick = [round($t[$k], $dec) + 0, $t['where'], 'checked, daily record']; break; }
+                if ($k !== 'rain') {
+                    $off = usa_alone($t, $k, $near); $key = 'b ' . $k . ' ' . $t['id'] . ' ' . round($t[$k], 2);
+                    $by = $off !== null && $off <= ($k === 'lo' ? 18 : 10) ? 'two places near it' : ($off !== null && $off > 40 ? '' : ($lim !== null || isset($seen[$key . ' own']) ? 'its own daily record' : '?'));
+                    if ($by === 'its own daily record') { $seen[$key . ' own'] = true; }                     // it stays saved when the records do not answer later that day
+                    $a = $by === '' ? null : ($seen[$key] ?? null);
+                    if ($by !== '' && $a === null && $asked < 8 && microtime(true) < $stop) { $asked++; $a = usa_ask($t['id'], $day, $stop); if ($a !== null) { $a = $seen[$key] = usa_temp($a, $t[$k], $k); } }
+                    if (is_string($a)) { $broken[$k][$t['where']] = true; echo "USA CHECK: skipped $word $say, $a\n"; continue; }
+                    if ($by === '' || ($by === '?' && $a !== true)) {
+                        $broken[$k][$t['where']] = true; echo "USA CHECK: skipped $word $say, " . ($off === null ? 'no two places near it' : 'the places near it are ' . round($off) . ' degrees ' . ($k === 'lo' ? 'warmer' : 'colder')) . "\n"; continue;
+                    }
+                    if ($by === '?') { $by = 'many good readings'; } elseif ($a === true) { $by .= ' and many good readings'; }
+                    $pick = [round($t[$k], $dec) + 0, $t['where'], 'checked, ' . $by]; break;
+                }
                 if ($k === 'rain' && $lim === null) { continue; }
                 $key = $k . ' ' . $t['id'] . ' ' . round($t[$k], 2);        // what the Weather Service has: true, or why not
                 if (!isset($seen[$key])) {
                     if (microtime(true) > $stop || ++$asked > 10) { $cut = true; break; }
                     $a = usa_ask($t['id'], $day, $stop) ?? usa_ask($t['id'], $day, $stop);
-                    $a = $a === null ? null : ($k === 'rain' ? usa_rain($a, $t[$k], $day) : usa_temp($a, $t[$k], $t['id'], $day, $stop));
+                    $a = $a === null ? null : usa_rain($a, $t[$k], $day);
                     if ($a === null) {                                      // the next run asks again; two = the Weather Service is down
                         $cut = true; echo "USA CHECK: no answer about $word $say\n";
                         if (++$mute >= 2) { break; } else { continue; }
                     }
                     $seen[$key] = $a;
                 }
-                if ($seen[$key] === true) { $pick = [round($t[$k], $dec) + 0, $t['where'], $k === 'rain' ? 'checked, daily record and hourly reports' : 'checked, readings and reports']; break; }
+                if ($seen[$key] === true) { $pick = [round($t[$k], $dec) + 0, $t['where'], 'checked, daily record and hourly reports']; break; }
                 echo "USA CHECK: skipped $word $say, {$seen[$key]}\n";
             }
             if ($pick !== null) { $pick[3] = $date; }
@@ -196,22 +211,19 @@ function usa_pick(string $data, string $file): void {
     } catch (\Throwable $e) { echo "USA CHECK: failed, line " . $e->getLine() . "\n"; }
 }
 
-# Why a place's thermometer can not be right, or '' when it can. It is compared with the ten closest places within 200 miles; the
-# second coldest (or warmest) of them counts, because one of those can be broken too. Fewer than three around it: not compared
-function usa_broken(array $t, string $k, array $near): string {
-    if ($t['hi'] - $t['lo'] < 3) { return 'its thermometer stood still all day'; }
-    if ($t['at'] === null) { return ''; }
-    $d = [];
-    foreach ($near as $x) {
-        if ($x['where'] === $t['where'] || ($x['id'] !== '' && $x['id'] === $t['id'])) { continue; }
-        $m = 69.1 * hypot($x['at'][0] - $t['at'][0], ($x['at'][1] - $t['at'][1]) * cos(deg2rad($t['at'][0])));
-        if ($m <= 200) { $d[] = [$m, $x[$k]]; }
+# How many degrees colder (or warmer) a place is than the second coldest (or warmest) one near it: within 75 miles, or 150 when there
+# are not two so close. The second one, because one of them can be broken too. null = there are not two
+function usa_alone(array $t, string $k, array $near): ?float {
+    if ($t['at'] === null) { return null; }
+    foreach ([75, 150] as $far) {
+        $v = [];
+        foreach ($near as $x) {
+            if ($x['where'] === $t['where'] || ($x['id'] !== '' && $x['id'] === $t['id'])) { continue; }
+            if (69.1 * hypot($x['at'][0] - $t['at'][0], ($x['at'][1] - $t['at'][1]) * cos(deg2rad($t['at'][0]))) <= $far) { $v[] = $k === 'lo' ? $x[$k] - $t[$k] : $t[$k] - $x[$k]; }
+        }
+        if (count($v) > 1) { sort($v); return $v[1]; }
     }
-    if (count($d) < 3) { return ''; }
-    usort($d, fn($a, $b) => $a[0] <=> $b[0]);
-    $v = array_column(array_slice($d, 0, 10), 1); sort($v); if ($k === 'hi') { $v = array_reverse($v); }
-    $off = $k === 'lo' ? $v[1] - $t['lo'] : $t['hi'] - $v[1];
-    return $off > ($k === 'lo' ? 40 : 25) ? 'the places around it are ' . round($off) . ' degrees ' . ($k === 'lo' ? 'warmer' : 'colder') : '';
+    return null;
 }
 
 # One place's own readings from the Weather Service, around NOAA's day. null = no answer
@@ -228,51 +240,13 @@ function usa_ask(string $id, int $day, float $stop): ?array {
     ksort($o);
     return $o;
 }
-# true if two accepted readings are within 4 degrees of it, or two of the airport's own reports that fit in with
-# accepted readings. null = the reports could not be read this time
-function usa_temp(array $obs, float $f, string $id, int $day, float $stop): bool|string|null {
-    $good = []; $raw = [];
-    foreach ($obs as $t => $p) {
-        $v = $p['temperature']['value'] ?? null; if (is_numeric($v)) { $good[$t] = 1.8 * $v + 32; }
-        $v = usa_raw((string)($p['rawMessage'] ?? '')); if ($v !== null) { $raw[$t] = $v; }
-    }
-    if (!$good) { return 'the Weather Service has no good readings from it'; }
-    $near = count(array_filter($good, fn($v) => abs($v - $f) <= 4));
-    if ($near >= 2) { return true; }
-    $fits = function (array $raw) use ($good, $f): bool {
-        $hit = array_keys(array_filter($raw, fn($v) => abs($v - $f) <= 4)); sort($hit);
-        for ($i = 1; $i < count($hit); $i++) {
-            if ($hit[$i] - $hit[$i - 1] > 4200) { continue; }               // hourly reports can be a few minutes more than an hour apart
-            $n = 0;
-            foreach ($good as $t => $v) { if ($t >= $hit[$i - 1] - 10800 && $t <= $hit[$i] + 10800 && abs($v - $f) <= 15) { $n++; } }
-            if ($n >= 2) { return true; }
-        }
-        return false;
-    };
-    if ($fits($raw)) { return true; }
-    // the Weather Service leaves out many of the reports themselves, the Aviation Weather Center has them all
-    $from = $day - 10 * 3600; $to = $day + 22 * 3600;
-    $c = curl_init('https://aviationweather.gov/api/data/metar' . '?format=raw&ids=' . $id . '&hours=' . (int)ceil((time() - $from) / 3600));
-    curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_ENCODING => '', CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_TIMEOUT => (int)max(2, min(8, ceil($stop - microtime(true)))), CURLOPT_USERAGENT => USA_AGENT]);
-    $r = curl_exec($c); $code = (int)curl_getinfo($c, CURLINFO_HTTP_CODE);
-    if (!is_string($r) || ($code !== 200 && $code !== 204)) { return null; }
-    foreach (explode("\n", $r) as $l) {
-        if (!preg_match('/\b' . $id . ' (\d\d)(\d\d)(\d\d)Z /', $l, $m) || ($v = usa_raw($l)) === null) { continue; }
-        for ($d = $from; $d <= $to + 86400; $d += 86400) {                  // a report has only the day of the month
-            if (gmdate('d', $d) !== $m[1]) { continue; }
-            $t = (int)strtotime(gmdate('Y-m-d', $d) . " $m[2]:$m[3]:00 UTC");
-            if ($t >= $from && $t <= $to) { $raw[$t] = $v; }
-        }
-    }
-    if ($fits($raw)) { return true; }
-    $n = count(array_filter($raw, fn($v) => abs($v - $f) <= 4));
-    return "$near of its " . count($good) . " good readings and $n of its " . count($raw) . ' own reports are near that';
-}
-# the temperature in an airport's own report, in F
-function usa_raw(string $m): ?float {
-    if (preg_match('/ T([01])(\d{3})[01]\d{3}\b/', $m, $x)) { return 1.8 * ($x[1] ? -1 : 1) * $x[2] / 10 + 32; }
-    if (preg_match('/ (M?)(\d\d)\/(M?\d\d)?(?= |$)/', explode(' RMK', $m)[0], $x)) { return 1.8 * ($x[1] ? -1 : 1) * $x[2] + 32; }
-    return null;
+# true if one of 20 or more readings that the Weather Service accepted comes within 8 degrees, false when there are too few to say anything
+function usa_temp(array $obs, float $f, string $k): bool|string {
+    $v = [];
+    foreach ($obs as $p) { $x = $p['temperature']['value'] ?? null; if (is_numeric($x)) { $v[] = 1.8 * $x + 32; } }
+    if (count($v) < 20) { return false; }
+    $x = $k === 'lo' ? min($v) : max($v);
+    return ($k === 'lo' ? $x - $f : $f - $x) <= 8 ? true : 'the ' . ($k === 'lo' ? 'lowest' : 'highest') . ' of its ' . count($v) . ' good readings was ' . round($x);
 }
 # true if the hourly reports add up to about as much. Amounts count up during the hour and start again after the
 # regular report near the end of it, so the most in each such hour counts. NOAA's day runs from 06 to 06 UTC;

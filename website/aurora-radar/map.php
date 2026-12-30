@@ -2,8 +2,9 @@
 // map.php - the moving radar map, centered on the station.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.6.2   29-Dec-2026
+// Version 0.7.7   30-Dec-2026
 // Revision history
+//   0.7.7  30-Dec-2026  the credits go away 5 seconds after the map is drawn; they stay in the bottom line and under About (OpenStreetMap allows this)
 //   0.6.2  29-Dec-2026  the map no longer shakes when the list below it changes; on the phone the credits are only below the map
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
 //   0.3.0  27-Dec-2026  first version for any place
@@ -58,10 +59,10 @@ body{display:flex;flex-direction:column}
 .snow{background:linear-gradient(90deg,#8feaf2,#62bff0,#3f95e6)}
 #pin{width:14px;height:14px;border-radius:50%;background:#ff3ea5;border:2px solid #fff;box-shadow:0 0 0 2px #111}
 #pin b{position:absolute;left:20px;top:0;font-size:15px;text-shadow:0 0 3px #000,0 0 3px #000,0 0 3px #000}
-.maplibregl-ctrl-attrib,.maplibregl-ctrl-attrib a{color:#111!important}
+.maplibregl-ctrl-attrib,.maplibregl-ctrl-attrib a{color:#111!important}.maplibregl-ctrl-attrib{font-size:11px!important;transition:opacity .6s,visibility .6s}.seen .maplibregl-ctrl-attrib{opacity:0;visibility:hidden}
 button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media(max-width:480px){#time{font-size:14px;min-width:0;white-space:nowrap}#key{gap:12px}.k small{display:none}}
-<?php if ($small) { ?>#key,#play,#scrub,.maplibregl-ctrl-top-right{display:none}#al{display:none}#wrap{min-height:0}#ctl{position:absolute;left:0;top:0;z-index:2;padding:4px 9px;background:#181b20cc}#time{flex-basis:auto!important;min-width:0;font-size:14px}.maplibregl-ctrl-attrib{font-size:10px!important}<?php } ?>
+<?php if ($small) { ?>#key,#play,#scrub,.maplibregl-ctrl-top-right{display:none}#al{display:none}#wrap{min-height:0}#ctl{position:absolute;left:0;top:0;z-index:2;padding:4px 9px;background:#181b20cc}#time{flex-basis:auto!important;min-width:0;font-size:14px}.maplibregl-ctrl-attrib{font-size:9px!important}<?php } ?>
 <?php if ($phone) { /* the credits are below the map on the phone's page, and that page makes the frame as high as the list needs */ ?>.maplibregl-ctrl-attrib{display:none}#ctl,#al,#key{flex:none}<?php } ?>
 </style>
 </head>
@@ -107,6 +108,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
   map.touchZoomRotate.disableRotation();
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
   map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution: 'Radar: NOAA' }), 'bottom-right');
+  map.once('load', function () { setTimeout(function () { document.body.className = 'seen'; }, 5000); });
 
   /* Make the dark map easier to read: gray land, darker water, no roads, brighter town names */
   function tone() {

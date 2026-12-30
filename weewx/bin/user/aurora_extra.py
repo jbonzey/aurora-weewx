@@ -1,8 +1,9 @@
 # aurora_extra.py - the few numbers the website needs that aurora_search.py does not have, in aurora-extra.json.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.7.6   30-Dec-2026
+# Version 0.7.7   30-Dec-2026
 # Revision history
+#   0.7.7  30-Dec-2026  same as 0.7.6, the number goes along with the release
 #   0.7.6  30-Dec-2026  same as 0.7.5, the number goes along with the release
 #   0.7.5  30-Dec-2026  same as 0.7.4, the number goes along with the release
 #   0.7.4  30-Dec-2026  same as 0.7.3, the number goes along with the release
@@ -57,7 +58,7 @@ from weeutil.weeutil import archiveDaySpan, startOfDay, to_bool, to_float
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.7.6'
+VERSION = '0.7.7'
 FILE_NAME = 'aurora-extra.json'
 FRESH = 1800                                  # a reading older than this many seconds is not sent
 LOOK_BACK = 90 * 86400                        # no storm is looked for further back than this

@@ -2,8 +2,9 @@
 // phone.php - the phone version. cell.php at the top of the website shows it
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.3   29-Dec-2026
+// Version 0.7.7   30-Dec-2026
 // Revision history
+//   0.7.7  30-Dec-2026  one or two alerts stand on the small radar
 //   0.7.3  29-Dec-2026  the readings beside the temperature stand close together again
 //   0.7.0  29-Dec-2026  northern lights behind the banner; the boxes about WeeWX and Aurora; About this site
 //   0.6.0  28-Dec-2026  a reading that has been silent for 7 days is left out; a red dot when the snow numbers stopped
@@ -37,8 +38,7 @@ au_no_store();
 <div class="lv" id="lv"><i></i><b id="ls">Connecting</b><span id="lt"></span><u aria-hidden="true"><s id="lb" style="width:0"></s></u><span id="ln"></span></div><div class="nr" id="nrec"></div></section>
 <a<?= in_array('rain', $off, true) ? ' hidden' : '' ?> class="rainbar" id="rainbar" href="#rain"><span><i id="rnl">Rain yesterday </i><b id="rnyest">--</b></span><span>Storm total <b id="rnstorm">--</b></span><em id="rnx" hidden></em></a>
 <a class="hl" id="nh" href="#forecast">Getting the forecast</a>
-<div class="rad"><iframe id="loop" title="Radar, last two hours" tabindex="-1"></iframe><a href="#radar" aria-label="Open the big radar map"></a></div>
-<div id="rleg" hidden></div>
+<div class="radb"><div class="rad"><iframe id="loop" title="Radar, last two hours" tabindex="-1"></iframe><a href="#radar" aria-label="Open the big radar map"></a></div><div id="rleg" hidden></div></div>
 <div class="five" id="five"></div>
 <div class="two"><a class="bt" href="#temp">All the numbers</a><a class="bt" href="<?= $b ?>index.php?view=full">Full site</a></div>
 </main>
