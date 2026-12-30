@@ -21,7 +21,7 @@ You answer a few questions in your web browser. Aurora does the rest.
 - **Graphs.** The last day, month, year and two hours. Slide along any graph to read it.
 - **Record alerts.** "New station high", "New station record: wettest December day". On your front page the moment it happens, until midnight. For stations with 10 years of readings.
 - **History.** Every day since your station began, highs and lows, this date in other years, monthly reports, sun and moon.
-- **Snowfall, without a snow gauge.** Today, this winter and the last 20 winters, from an official snow station near you, with what spotters report while it is snowing. In winter a snowman grows until you reach an average winter. Or measure it yourself, or leave snow out.
+- **Snowfall, without a snow gauge.** Today, this winter and the last 20 winters, from a snow station near you that reports on time, with what spotters report while it is snowing, and how much is on the ground. In winter a snowman grows until you reach an average winter. Or measure it yourself, or leave snow out.
 - **A real phone version.** Not a shrunken page: big numbers, big buttons, and it opens by itself on a phone.
 - **NOAA Weather Radio.** The station closest to you, one tap away, and every other one that is playing.
 - **A More menu.** Airport weather, earthquakes, sun and moon, ocean buoys if you want them, a page about your station, and a way to contact you.
@@ -98,7 +98,7 @@ Type your password if it asks. Nothing shows while you type, and that is normal.
 | Your station | Name, town, place on the map, time zone | Check the town. It can show a bigger town nearby. Visitors only ever get a rounded place, within about a mile |
 | Website FTP login | Your web address and the login from your web host | Click **Test this login**. The folder is often `/public_html`. If your login opens right in the folder of the website, it is just `/` |
 | Weather history | A folder with older monthly reports, if you used another weather program before WeeWX | The WeeWX history is found by itself. See [Older reports](#older-reports) |
-| Snowfall | Where the snow numbers come from: automatic, measured by you, or no snow at all | See [Snowfall](#snowfall) |
+| Snowfall | Where the snow numbers come from: automatic, measured by you, or no snow at all. Then which station, and a backup | See [Snowfall](#snowfall) |
 | Webcam | Do you have one? | No is fine. The rest fills the space |
 | Extra sensors | Which ones to show, and a name for each | For example Greenhouse or Garage |
 | Extras | CWOP number, contact, a few words about your station | Everything can stay blank |
@@ -133,13 +133,20 @@ A line looks like this:
 
 A weather station can't measure snow. Aurora can still show it, and you choose how:
 
-- **Automatic.** You pick an official snow station from a list. Your computer loads its last 20 winters once, and then its number for each new day. The last 30 days are looked at again every day, because numbers are sometimes corrected. While it is snowing, your website can show what spotters of the National Weather Service report: the closest report, or the towns you pick, in your order. Those are only for today.
-- **I'll measure it myself.** For when no snow station is close enough to be right. You type it in on a private page of your website, `/snow-input.php`, with a snow password you make up.
+- **Automatic.** You pick a snow station from a list. Your computer loads its last 20 winters once, and then its number for each new day. The last 30 days are looked at again every day, because numbers are sometimes corrected.
+- **I'll measure it myself.** You type it in on a private page of your website, `/snow-input.php`, with a snow password you make up. Your snow history starts then, and you can type in a day you forgot.
 - **No snow on my website.** Then nothing about snow is shown or looked up.
 
-With automatic numbers you can still change a day on that private page. Your number stays until you take it out. The page locks for 15 minutes after 5 wrong passwords.
+**Which station?** Some volunteers send their numbers weeks late, all at once. The setup looks at who reports on time, how far away they are and how high up, and puts the best one for you on top. When nobody within 25 miles reports every day, it says so, and measuring it yourself is best.
 
-**Rural stations:** snow can be very different a few miles away, so pick the station most like your own place. Many are volunteers who measure once a day, in the morning. Your website says so.
+- **An airport** counts from midnight to midnight, and its number comes the next day. Until then your website can show what spotters have measured during the storm, with the time: the closest report, or the towns you pick. After midnight it says TBD until the official number is in.
+- **A volunteer** measures once a day, mostly in the morning. Your website shows the number the same day, with the time. You can pick a backup for his days off. It is shown with the name of its town, and gives way when your own station sends its number later.
+
+**On the ground** in the snow table is how deep the snow is, from the closest volunteer within 15 miles. Many of them measure for [CoCoRaHS](https://www.cocorahs.org/).
+
+**Your own number.** With automatic numbers you can still type in snow on that private page. It shows until the official number is in. Tick **Keep my number instead of NOAA's** to keep yours, also for a storm of a few days. The page locks for 15 minutes after 5 wrong passwords.
+
+If your snow station goes quiet for a week in winter, `sudo aurora status` and your private snow page tell you.
 
 A winter is July to June. Snow is kept apart: it never touches your weather history or your monthly reports.
 
@@ -179,4 +186,4 @@ Open an [issue](https://github.com/jbonzey/weewx-aurora-website/issues) and say 
 
 ## License and thanks
 
-GNU General Public License, version 3 or later. See `LICENSE`, and `CREDITS.md` for everybody whose work this stands on. The plugin was made from weewx-saratoga by Gary Roderick and Ken True. Built with help from Claude.
+GNU General Public License, version 3 or later. See `LICENSE`, and `CREDITS.md` for everybody whose work this stands on. The plugin was made from weewx-saratoga by Gary Roderick and Ken True. Designed by John Bonzey, created by Claude.

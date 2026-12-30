@@ -1,8 +1,9 @@
 # aurora_forecast.py - the forecast words, the five days and the alerts at the top of the main page, for any place in the USA.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.4.1   27-Dec-2026
+# Version 0.8.0   30-Dec-2026
 # Revision history
+#   0.8.0  30-Dec-2026  the night low and a few words for each day, for the phone
 #   0.4.1  27-Dec-2026  the plain headline never jumps over a day
 #   0.4.0  27-Dec-2026  first version for any place. Made from the headline writer of auburnweatherlive.com
 """
@@ -164,7 +165,7 @@ def cards(periods):
             n = facts(night)                              # what falls at night can be the most of it
             fall = '%s of snow' % amount(n['snow']) if n['snow'] else '%s of rain' % amount(n['rain']) if n['rain'] else ''
             bits.append('Night: %s, low %d\u00b0' % (fall, night['temperature']) if fall else 'Night low %d\u00b0' % night['temperature'])
-        out.append({'name': name, 'kind': kind(p), 'temp': p['temperature'], 'text': '. '.join(bits) + '.',
+        out.append({'name': name, 'kind': kind(p), 'temp': p['temperature'], 'low': night['temperature'] if night else None, 'brief': cap(tidy(p['shortForecast'])), 'text': '. '.join(bits) + '.',
                     'src': p['name'] + ': ' + p['detailedForecast'] + (' ' + night['name'] + ': ' + night['detailedForecast'] if night else ''),
                     'wet': kind(p) in WET, 'p': p, 'night': night})
         i += 2 if night else 1
@@ -225,7 +226,7 @@ def station(st):
         was = (st.get('obs') or {}).get('phase')
         o['phase'] = 'wet' if falling or (was == 'wet' and dry < 0.5) else 'ended' if o['storm'] >= 0.10 and dry < 12 else 'dry'
         sn = d.get('storm') or {}
-        o['snow'] = float(sn.get('total') or 0) if sn.get('phase') == 'now' else 0.0
+        o['snow'] = float(sn.get('inches') or 0) if sn.get('phase') == 'now' else 0.0
         st['obs'] = o
         return o
     except Exception as e:
@@ -700,7 +701,7 @@ def once(force=False):
         x = w['cards'][i] if ok and w['cards'][i] and not check(w['cards'][i], c['src'], 150) else c['text']
         d = datetime.fromisoformat(c['p']['startTime']).astimezone(TZ)          # "Friday, Christmas": a holiday box says the day too
         hol = {'day': d.strftime('%A'), 'hol': re.sub(r"^(Christmas|New Year's) Day$", r'\1', c['name'])} if holiday(d.date()) and c['name'] == holiday(d.date()) else {}
-        out['cards'].append({**hol, 'name': c['name'], 'kind': c['kind'], 'temp': c['temp'], 'text': x})
+        out['cards'].append({**hol, 'name': c['name'], 'kind': c['kind'], 'temp': c['temp'], 'low': c['low'], 'brief': c['brief'], 'text': x})
     same = {k: v for k, v in out.items() if k not in ('checked', 'alerts_checked', 'written')}
     old = {k: v for k, v in load(OUT).items() if k not in ('checked', 'alerts_checked', 'written')}
     if force or same != old or t.timestamp() - st.get('sent_ts', 0) > 1200:

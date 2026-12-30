@@ -2,8 +2,9 @@
 // now.php - the main page. index.php at the top of the website shows it
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.6   30-Dec-2026
+// Version 0.8.0   30-Dec-2026
 // Revision history
+//   0.8.0  30-Dec-2026  the snow tile says when it was measured
 //   0.7.6  30-Dec-2026  the title over the USA numbers is as big as Radar and Webcam
 //   0.7.5  30-Dec-2026  no temperature box beside the headline any more (the Temp tile above it says the same); the headline is bold; the USA numbers are as big as the forecast temperatures
 //   0.7.4  30-Dec-2026  a smaller headline, temperature box and day cards, so that the radar comes sooner
@@ -215,10 +216,9 @@ rain3(c){const z='--',t=this.state.rt;if(!c||!t)return [z,z];const f=v=>v===null
 P=x=>new Intl.DateTimeFormat('en-US',{timeZone:ZONE,month:'numeric',day:'numeric'}).format(x),L=c.mo+'/'+c.dy;
 if(P(d)===L)return [f(t.y),f(t.s===null?null:t.s+(t.t===null?0:Math.max(0,c.n-t.t)))];
 if(P(new Date(+d+864e5))===L)return [f(t.t),f(t.s===null?null:t.s+c.n)];return [z,z];}
-snow(c){const s=this.state.st;if(!s||!c)return {};const rs=parseFloat(this.rain3(c)[1]),R=Math.max(Number.isFinite(rs)?rs:0,(s.wet||0)+c.n),T=+s.total,big=T>R;
-const h=s.day24||null,wt=s.phase==='wait';/* h = a report over 24 hours: never called today's or yesterday's snow */
-if(!big){const w=h?', '+h.in+' in in '+h.span:(+s.today>0?' today '+s.today:+s.yest>0?' yesterday '+s.yest:' this storm '+s.total)+' in';return {rr:(c.x>=.0005?'Raining now, '+c.x.toFixed(2)+' in per hour':'No rain falling now')+'. ❄︎ Also snow'+w};}
-return {nt:'❄︎ Snow, inches',nk:'#e6f7ff',fn:'linear-gradient(135deg,#194b72,#28597f 55%,#346a96)',an:'',sn:'',rd:h&&!wt?h.in:s.today===null?(s.quiet?'--':'0.0'):s.today,rm:h&&wt?h.in:s.yest===null?'--':s.yest,ry:s.total,n1:h&&!wt?'last 24 hours':'today',mn:h&&wt?'24 h to yesterday':'yesterday',
+snow(c){const s=this.state.st;if(!s||!c)return {};const rs=parseFloat(this.rain3(c)[1]),R=Math.max(Number.isFinite(rs)?rs:0,(s.wet||0)+c.n),T=+s.inches,big=T>R;
+if(!big)return {rr:(c.x>=.0005?'Raining now, '+c.x.toFixed(2)+' in per hour':'No rain falling now')+'. ❄︎ '+s.line};
+return {nt:'❄︎ Snow, inches',nk:'#e6f7ff',fn:'linear-gradient(135deg,#194b72,#28597f 55%,#346a96)',an:'',sn:'',rd:s.today===null?'--':s.today,rm:s.yest===null?'--':s.yest,ry:s.sum,n1:s.n1,mn:s.mn,
 rr:s.say+(R-T/10>=.25?' Rain gauge this storm '+R.toFixed(2)+' in.':'')};}
 renderVals(){const s=this.state,c=s.c,q=s.q,k={},P={t:1,r:0,p:2,w:0,g:0,n:2};
 for(const n in P){const R=v=>+v.toFixed(P[n]),d=c&&q?+(R(c[n])-R(q[n])).toFixed(P[n]):0;k['f'+n]=s.f&&d?'#5b3fc4':'#0d2350';k['a'+n]=d?(d>0?'\u25B2 ':'\u25BC ')+Math.abs(d).toFixed(P[n]):'';

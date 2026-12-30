@@ -2,8 +2,9 @@
 // aurora-data.php - hands the station's numbers to the pages as JSON.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.0   29-Dec-2026
+// Version 0.8.0   30-Dec-2026
 // Revision history
+//   0.8.0  30-Dec-2026  snow with the time it was measured, TBD while the official number is not in, the backup station, and the snow on the ground
 //   0.7.0  29-Dec-2026  snow is compared with the average of the last 20 winters, on every page
 //   0.6.2  29-Dec-2026  a snowfall report over 24 hours is no longer called today's snow
 //   0.6.1  28-Dec-2026  heating since July 1; the newest version is never older than the one that runs; which sensors are left out, and for how long
@@ -378,53 +379,65 @@ function aw_phone(): array
 }
 
 // Snow for the front pages (main page and phone). null = no snow around, so they show rain. It only reads; the rain records never come through here.
-//   now    a report for today: a spotter's, picked by the WeeWX computer by the owner's rules (aurora_snow.py)
-//   wait   yesterday's report, until the official number for yesterday is in
-//   total  the numbers of the days. Goes away after one full day without new snow
-// today, yest and total are for the three places on the page. today or yest is null when nobody has reported it yet. say = the line under them.
+//   now    measured during the storm today, by a spotter or by the owner himself (aurora_snow.py and snow-input.php)
+//   wait   somebody measured snow yesterday, and the number of the snow station for yesterday is not in yet: TBD
+//   total  only numbers of the snow station. Goes away after one full day without new snow
+// today, yest and total are for the three places on the page, and n1 and mn stand under the first two. null = nothing yet. line = the one short line when
+// there is more rain than snow. say = the line under the three places. inches and total = the storm so far, always a number. sum = the same for the page,
+// where it can be TBD.
+// An airport's day is midnight to midnight. A volunteer measures once a day, mostly in the morning, so nobody knows whether his snow fell today or
+// yesterday, and the pages only say when he measured it.
 // Spotters mostly report the whole storm so far, so today = the report minus the days before it. A report of half of those days or less can only be the
-// new snow, and is added to them. A report over the 24 hours up to this morning ('day') only counts beyond what yesterday had already.
-// day24 = only for a report over 24 hours that is not covered by an official number yet: its amount, and which 24 hours. Most of it can be from the
-// day before, so the pages must not call it today's snow.
+// new snow, and is added to them.
 // wet = rain on the days of this storm up to yesterday, from the station's own reports. The pages put the bigger of rain and snow first.
-function aw_storm(array $daily, ?array $rep, int $now, array $rain = [], array $typed = [], string $from = '', bool $quiet = false): ?array
+function aw_storm(array $a, int $now, array $rain = []): ?array
 {
+    $daily = $a['days']; $rep = $a['report']; $morning = $a['morning'];
     $day = fn(int $back): string => date('Y-m-d', mktime(12, 0, 0, (int)date('n', $now), (int)date('j', $now) - $back, (int)date('Y', $now)));
-    $has = fn(int $b): bool => isset($daily[$day($b)]) && is_numeric($daily[$day($b)]);
+    $has = fn(int $b): bool => isset($daily[$day($b)]);
     $snow = fn(int $b): float => $has($b) ? round((float)$daily[$day($b)], 1) : 0.0;
     $run = function (int $b) use ($snow): array { $t = 0.0; $n = 0; while ($n < 14 && $snow($b + $n) >= 0.1) { $t += $snow($b + $n); $n++; } return [round($t, 1), $n]; };
-    $amt = $rep !== null && is_numeric($rep['in'] ?? null) ? round((float)$rep['in'], 1) : 0.0;
-    $rd = (string)($rep['date'] ?? ''); $h24 = ($rep['day'] ?? false) === true;
-    $split = function (int $b) use ($run, $snow, $amt, $h24): array {       // [new snow, whole storm, first day]
+    $amt = $rep !== null ? round((float)$rep['in'], 1) : 0.0; $rd = (string)($rep['date'] ?? '');
+    $f = fn(?float $v): ?string => $v === null ? null : number_format($v, 1, '.', '');
+    $new = function (int $b) use ($run, $amt, $has, $a): array {            // [new snow, whole storm, first day]
         [$old, $n] = $run($b + 1);
-        $all = $h24 ? $old + max(0.0, $amt - $snow($b + 1)) : ($old > 0 && $amt <= $old / 2 ? $old + $amt : max($old, $amt));
+        if ($b === 0 && !$has(1) && $a['before'] !== null) { $old = $a['before']; $n = 1; }
+        $all = $old > 0 && $amt <= $old / 2 ? $old + $amt : max($old, $amt);
         return [round($all - $old, 1), round($all, 1), $b + $n];
     };
-    $today = $yest = null; $phase = 'total'; $e = 1;
-    if ($amt >= 0.1 && $rd === $day(0) && !$has(0)) {
-        $phase = 'now'; [$today, $total, $first] = $split(0); $yest = $has(1) ? $snow(1) : null;
+    $mine = ($rep['mine'] ?? false) === true; $kept = isset($a['typed'][$day(0)]); $at = $a['at'][$day(0)] ?? null; $n1 = 'today'; $mn = 'yesterday'; $phase = 'total';
+    $when = $rep !== null ? date('g:i a', (int)($rep['t'] ?? 0)) : '';
+    $by = fn(int $b): string => isset($a['back'][$day($b)]) ? ', ' . $a['backup'] : '';
+    // he only measures in the morning: what the owner typed in after that is newer
+    $later = $mine && $rd === $day(0) && $has(0) && !$kept && $morning && (int)date('G', (int)$rep['t']) * 60 + (int)date('i', (int)$rep['t']) > (int)$at;
+    if ($amt >= 0.1 && $rd === $day(0) && (!$has(0) || $later)) {
+        $phase = 'now'; [$today, $all, $first] = $new(0);
+        if ($later) { $today = $amt; $all = round($run(1)[0] + max($snow(0), $amt), 1); }
+        $yest = $has(1) ? $f($snow(1)) : ($morning ? null : 'TBD'); $total = !$has(1) && !$morning && $a['before'] !== null ? 'TBD' : $f($all);
+        $line = 'Snow today: ' . $f($today) . ' in as of ' . $when; $say = 'Today as of ' . $when . ', ' . ($mine ? 'measured here' : trim((string)($rep['town'] ?? ''))) . '.'; $today = $f($today);
+        if ($morning) { $mn = 'as of yesterday'; }
     } elseif ($snow(0) >= 0.1) {
-        $e = 0; [$total, $n] = $run(0); $first = $n - 1; $today = $snow(0); $yest = $snow(1);
-    } elseif ($amt >= 0.1 && $rd === $day(1) && !$has(1)) {
-        $phase = 'wait'; [$yest, $total, $first] = $split(1); $today = $has(0) ? 0.0 : null;
+        [$all, $n] = $run(0); $first = $n - 1; $today = $f($snow(0)); $total = $f($all); $yest = $has(1) ? $f($snow(1)) : null;
+        if ($kept || !$morning) { $line = "Snow today: $today in"; $say = $kept ? 'Measured here, today.' : 'Official, ' . $a['name'] . ', today.'; }
+        else {
+            $c = $at !== null ? as_clock($at) : 'this morning'; $n1 = "as of $c"; $mn = 'as of yesterday';
+            $line = "Snow: $today in as of " . ($at !== null ? "$c today" : $c) . $by(0); $say = 'Measured at ' . ($at !== null ? $c : 'the usual time') . ' today, ' . (isset($a['back'][$day(0)]) ? $a['backup'] : $a['name']) . '.';
+        }
+    } elseif ($amt >= 0.1 && $rd === $day(1) && !$has(1) && !$morning) {
+        $phase = 'wait'; [, $all, $first] = $new(1); $today = null; $yest = 'TBD'; $total = $run(2)[0] >= 0.1 ? $f($run(2)[0]) : 'TBD';
+        $line = 'Snow yesterday: TBD'; $say = 'Waiting for the official number for yesterday, ' . $a['name'] . '.';
     } elseif ($snow(1) >= 0.1) {
-        [$total, $n] = $run(1); $first = $n; $today = $has(0) ? 0.0 : null; $yest = $snow(1);
-    } elseif (!$has(1) && (int)date('G', $now) < 6 && $snow(2) >= 0.1) {    // yesterday's number is not in yet
-        $e = 2; [$total, $n] = $run(2); $first = $n + 1;
+        [$all, $n] = $run(1); $first = $n; $today = $has(0) ? '0.0' : null; $yest = $f($snow(1)); $total = $f($all); $k = isset($a['typed'][$day(1)]);
+        if ($k || !$morning) { $line = "Snow yesterday: $yest in"; $say = $k ? 'Measured here, yesterday.' : 'Official, ' . $a['name'] . ', yesterday.'; }
+        else {
+            $h = as_half((int)($a['at'][$day(1)] ?? 420)); $n1 = $at !== null && $has(0) ? 'as of ' . as_clock($at) : 'today'; $mn = "yesterday $h";
+            $line = "Snow: $yest in as of yesterday $h" . $by(1); $say = "Measured yesterday $h, " . (isset($a['back'][$day(1)]) ? $a['backup'] : $a['name']) . '.';
+        }
     } else { return null; }
     $wet = 0.0; $r = fn(int $b): float => (float)($rain[$day($b)] ?? 0);
     for ($b = 1; $b <= $first; $b++) { $wet += $r($b); }
     for ($b = max(1, $first + 1); $b < $first + 15 && $r($b) >= 0.01; $b++) { $wet += $r($b); }
-    $f = fn(?float $v): ?string => $v === null ? null : number_format($v, 1, '.', '');
-    $out = ['phase' => $phase, 'inches' => $f($total), 'today' => $f($today), 'yest' => $f($yest), 'total' => $f($total), 'wet' => round($wet, 2), 'quiet' => $quiet && $today === null, 'day24' => null];
-    if ($phase === 'total') {
-        $mine = isset($typed[$day($e)]);
-        return $out + ['say' => $today === null && !$quiet ? 'No new snow reported yet today.' : ($mine ? 'Measured here, ' : 'Official, ' . $from . ', ') . ['today', 'yesterday', '2 days ago'][$e] . '.'];
-    }
-    $at = date('g:i', (int)$rep['t']); $where = trim((string)($rep['town'] ?? '')); $half = date('a', (int)$rep['t']);
-    $late = $phase === 'wait' ? 'yesterday' : (date('G', (int)$rep['t']) < 12 ? 'this morning' : (date('G', (int)$rep['t']) < 18 ? 'this afternoon' : 'this evening'));
-    if ($h24) { $out['day24'] = ['in' => $f($amt), 'span' => $phase === 'wait' ? 'the 24 hours up to yesterday ' . (date('G', (int)$rep['t']) < 12 ? 'morning' : (date('G', (int)$rep['t']) < 18 ? 'afternoon' : 'evening')) : 'the last 24 hours']; }
-    return $out + ['say' => $h24 ? $where . ': ' . $f($amt) . ' in, in the 24 hours up to ' . $at . ($phase === 'wait' ? " $half yesterday" : " $late") . '.' : "Reported in $where, $at " . ($phase === 'wait' ? "$half yesterday" : $late) . '.'];
+    return ['phase' => $phase, 'inches' => $f($all), 'today' => $today, 'yest' => $yest, 'total' => $f($all), 'sum' => $total, 'wet' => round($wet, 2), 'n1' => $n1, 'mn' => $mn, 'line' => $line, 'say' => $say];
 }
 // the Snow table of the front page and the phone
 function aw_snow_rows(string $Mon, string $M3): array
@@ -434,12 +447,15 @@ function aw_snow_rows(string $Mon, string $M3): array
     if ($a === null) { return $SITE['snow'] ? [['This winter', 'Coming soon']] : []; }
     $in = fn(?float $v, string $none): string => $v === null ? $none : aw_f($v, 1, ' in');
     $T = as_totals($a); $avg = as_average($a); $u = as_usual($a); $m = as_usual_month($a, (int)date('n')); $w = $u && $u[1] ? ' normal' : ' average'; $r = $a['report'];
-    $R = [];
-    $t = $a['typed'][as_day()] ?? null;
+    $R = []; $d0 = as_day(); $d1 = as_day(1); $t = $a['typed'][$d0] ?? null; $v = $a['days'][$d1] ?? null;
+    $when = fn(string $d): string => isset($a['at'][$d]) ? ' at ' . as_clock($a['at'][$d]) : '';
+    $by = function (string $d) use (&$R, $a): void { if (isset($a['back'][$d])) { $R[] = ['', $a['backup'], 'place']; } };       // the backup stood in
     if ($t !== null) { $R[] = ['Today', $in($t, '')]; }
-    elseif ($r !== null && $r['date'] === as_day()) { $R[] = [($r['day'] ?? false) === true ? 'Last 24 hours' : 'Today so far', $in((float)$r['in'], '')]; $R[] = ['', trim((string)($r['town'] ?? '')) . ', ' . date('g:i a', (int)$r['t']), 'place']; }
+    elseif ($r !== null && $r['date'] === $d0 && (!isset($a['days'][$d0]) || ($r['mine'] ?? false))) { $st = aw_storm($a, time()); $R[] = ['Today so far', $in((float)($st !== null && $st['phase'] === 'now' ? $st['today'] : $r['in']), '')]; $R[] = ['', (($r['mine'] ?? false) ? 'Measured here' : trim((string)($r['town'] ?? ''))) . ', ' . date('g:i a', (int)$r['t']), 'place']; }
+    elseif ($a['morning']) { $R[] = ['Today', isset($a['days'][$d0]) ? $in($a['days'][$d0], '') . $when($d0) : 'No report yet']; $by($d0); }
     elseif ($a['mode'] === 'hand' || $a['today'] !== 'nothing') { $R[] = ['Today', 'None reported']; }
-    $R[] = ['Yesterday', $in($a['days'][as_day(1)] ?? null, $a['mode'] === 'hand' ? 'No report' : 'No report yet')];
+    $R[] = ['Yesterday', $v === null && $r !== null && $r['date'] === $d1 && $r['in'] >= 0.1 || $v === null && $a['before'] !== null ? 'TBD' : $in($v, $a['mode'] === 'hand' ? 'No report' : 'No report yet')]; $by($d1);
+    if ($g = $a['ground']) { $R[] = ['On the ground', $in((float)$g['in'], '') . ($g['date'] === $d0 ? ' at ' . as_clock((int)$g['at']) : ' yesterday')]; }
     $R[] = [$Mon, $in($T['month'], '')];
     if ($m !== null) { $R[] = [$Mon . $w . ($u[1] ? ' (NOAA)' : ''), $in($m, '')]; $R[] = ['Month vs' . $w, aw_f($T['month'] - $m, 1, ' in', true)]; }
     $R[] = ['This winter', $in($T['winter'], '')];
@@ -475,8 +491,7 @@ function aw_storm_now(): ?array
     $a = as_all($SITE);
     if ($a === null) { return null; }
     try {
-        $go = fn(array $rain): ?array => aw_storm($a['days'], $a['report'], time(), $rain, $a['typed'], $a['name'], $a['mode'] === 'hand' || $a['today'] === 'nothing');
-        return $go([]) === null ? null : $go(aw_rain_days());
+        return aw_storm($a, time()) === null ? null : aw_storm($a, time(), aw_rain_days());
     } catch (\Throwable $e) { return null; }
 }
 

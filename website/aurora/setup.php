@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.7   30-Dec-2026
+// Version 0.8.0   30-Dec-2026
 // Revision history
+//   0.8.0  30-Dec-2026  designed by John Bonzey, created by Claude; credits for the snow on the ground; no red dot any more
 //   0.7.7  30-Dec-2026  the makers of the map stand in the bottom line, because the credits on the map go away after 5 seconds
 //   0.7.4  30-Dec-2026  the project is called weewx-aurora-website on GitHub now
 //   0.7.0  29-Dec-2026  northern lights behind the banner; the menu in another order, with NOAA Radio as a button of its own, About and Contact under More, and above the alerts; two boxes about WeeWX and Aurora; the bottom line opens the About page of auburnweatherlive.com; the credit for the UV forecast in the words its makers ask for
@@ -253,7 +254,7 @@ function au_top(array $s, string $page, string $extra = ''): string
     if (!isset($parts['contact']) && preg_match('#^(https?://|mailto:|/)#', $s['contact_link'])) { $last .= '<a href="' . au_h($s['contact_link']) . '" rel="noopener">Contact</a>'; }
     foreach ($s['own_pages'] as $t => $h) { if (is_string($h) && $h !== '') { $on = $on || $h === $page; $m .= '<a href="' . au_h(au_src($s, $h)) . '"' . ($h === $page ? ' aria-current="page"' : '') . '>' . au_h((string)$t) . '</a>'; } }
     return $o . '<details class="md"><summary' . ($on ? ' class="on"' : '') . '>More<i aria-hidden="true"></i></summary><div class="mp">' . $m . $last . '</div></details>'
-        . '<a href="' . $b . 'aurora/station.php"' . ($page === 'station' ? ' aria-current="page"' : '') . '>Station' . as_dot($s) . '</a></nav></div>' . $extra . '</header>';
+        . '<a href="' . $b . 'aurora/station.php"' . ($page === 'station' ? ' aria-current="page"' : '') . '>Station' . '</a></nav></div>' . $extra . '</header>';
 }
 // the little radio tower on the menu button
 const AU_TOWER = '<svg width="27" height="27" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M50 40L36 84M50 40L64 84M41 67H59"/><path class="wv" d="M36 24Q27 35 36 46M64 24Q73 35 64 46M25 15Q10 35 25 55M75 15Q90 35 75 55"/></g><circle class="lt" cx="50" cy="35" r="8"/></svg>';
@@ -261,18 +262,18 @@ const AU_TOWER = '<svg width="27" height="27" viewBox="0 0 100 100" aria-hidden=
 // where visitors can get the source code. The plugin's license asks for this link, so please keep it
 const AU_SOURCE = 'https://github.com/jbonzey/weewx-aurora-website';
 
-// what this website runs on and who made it: on the About page and on the phone's More screen, and a line at the bottom of every page that opens
-// the About page of John Bonzey, who made it. Please keep it
+// what this website runs on and who it comes from: on the About page and on the phone's More screen, and a line at the bottom of every page that opens
+// the About page of John Bonzey, who designed it. Please keep it
 const AU_HOME = 'https://www.auburnweatherlive.com/';
 function au_home(array $s): bool { return preg_match('#^https?://(www\.)?auburnweatherlive\.com(/|$)#i', $s['address']) === 1; }       // is this that station itself?
 function au_work(array $s): string
 {
     $c = fn(string $h, string $t, string $u, string $w): string => '<section class="wk"><h3>' . $h . '</h3>' . $t . '<a class="wb" href="' . $u . '" rel="noopener">' . $w . '</a></section>';
     return '<div class="wks">' . $c('WeeWX: collects the weather', '<p>Free software that reads the weather station, keeps every reading, and works out the highs, lows and averages. It runs on a small computer and works with many brands of weather station.</p>', 'https://www.weewx.com/', 'Visit weewx.com')
-        . $c('Aurora: the website you are looking at', '<p>Designed and created by <b>John Bonzey</b> of Auburn, Massachusetts. It turns the readings from WeeWX into these pages with ease.' . (au_home($s) ? '' : ' See his own station at <a href="' . AU_HOME . '" rel="noopener">auburnweatherlive.com</a>.')
+        . $c('Aurora: the website you are looking at', '<p>Designed by <b>John Bonzey</b> of Auburn, Massachusetts, and created by <b>Claude</b>, the AI from Anthropic. It turns the readings from WeeWX into these pages with ease.' . (au_home($s) ? '' : ' See his own station at <a href="' . AU_HOME . '" rel="noopener">auburnweatherlive.com</a>.')
             . '</p><p><b>Have a weather station of your own?</b> Aurora is free, and you can put it on your own website.</p>', AU_SOURCE, 'Get Aurora on GitHub') . '</div>';
 }
-function au_by(): string { return '<a href="' . AU_HOME . 'aurora/more.php#t-about" rel="noopener">Aurora for WeeWX by John Bonzey</a>'; }
+function au_by(): string { return '<a href="' . AU_HOME . 'aurora/more.php#t-about" rel="noopener">Aurora for WeeWX, designed by John Bonzey, created by Claude</a>'; }
 
 // whose work and whose numbers this website stands on: on the About page and on the phone's More screen. The first one is about the plugin
 // this was made from; its license asks that the names stay. Please keep all of them. A source that this website does not use is left out
@@ -288,8 +289,9 @@ function au_credits(array $s): string
     if (au_has_uv()) { $o[] = '<b>UV forecast:</b> Copyright &copy; KNMI/ESA; ' . $l('https://www.temis.nl/', 'https://www.temis.nl/'); }
     $w = is_file(__DIR__ . '/normals.json') ? json_decode((string)file_get_contents(__DIR__ . '/normals.json'), true) : null;
     if (is_string($w['name'] ?? null)) { $o[] = '<b>Normals:</b> NOAA, 1991 to 2020, for ' . au_h($w['name']) . ', about ' . (int)($w['miles'] ?? 0) . ' miles away, from the ' . $l('https://www.rcc-acis.org/', 'Regional Climate Centers') . '. Records are always this station\'s own.'; }
-    $w = $s['snow'] === 'auto' ? as_all($s) : null;
-    if ($w) { $o[] = '<b>Snowfall:</b> ' . au_h($w['name']) . ', a station of the National Weather Service, from the ' . $l('https://www.rcc-acis.org/', 'Regional Climate Centers') . '.' . ($w['today'] !== 'nothing' ? ' Today\'s snow: spotters of the National Weather Service, partly through the ' . $l('https://mesonet.agron.iastate.edu/', 'Iowa Environmental Mesonet') . '.' : ''); }
+    $w = $s['snow'] ? as_all($s) : null; $coco = $l('https://www.cocorahs.org/', 'CoCoRaHS');
+    if ($w && $s['snow'] === 'auto') { $o[] = '<b>Snowfall:</b> ' . au_h($w['name']) . ($w['coco'] ? ', by a volunteer of ' . $coco : ($w['morning'] ? ', by a volunteer of the National Weather Service' : ', the official station of the National Weather Service')) . ', from the ' . $l('https://www.rcc-acis.org/', 'Regional Climate Centers') . '.' . ($w['backup'] !== '' ? ' Backup: ' . au_h($w['backup']) . ($w['backcoco'] ? ', by a volunteer of ' . $coco : '') . '.' : '') . ($w['today'] !== 'nothing' ? ' Today\'s snow: spotters of the National Weather Service, partly through the ' . $l('https://mesonet.agron.iastate.edu/', 'Iowa Environmental Mesonet') . '.' : ''); }
+    if ($w && $w['ground']) { $o[] = '<b>Snow on the ground:</b> a volunteer of ' . (($w['ground']['coco'] ?? false) ? $coco . ', the Community Collaborative Rain, Hail and Snow Network,' : 'the National Weather Service') . ' in ' . au_h($w['ground']['town'] ?? '') . '.'; }
     $o[] = '<b>Forecasts and alerts:</b> National Weather Service. <b>Radar and USA extremes:</b> NOAA.' . ($s['buoys'] ? ' <b>Buoys:</b> National Data Buoy Center.' : '') . ' <b>Earthquakes:</b> U.S. Geological Survey.';
     $o[] = '<b>Map:</b> &copy; ' . $l('https://www.openstreetmap.org/copyright', 'OpenStreetMap') . ' contributors, OpenMapTiles and OpenFreeMap, drawn with MapLibre.';
     if (str_starts_with($s['radio_link'], 'https://wxradio.org/') || ($s['radio_link'] === '' && au_has_radio($s))) { $o[] = '<b>NOAA Weather Radio sound:</b> the volunteers of ' . $l('https://wxradio.org/', 'wxradio.org') . '.'; }
@@ -305,10 +307,12 @@ function au_has_radio(array $s): bool { return $s['radio_link'] !== '' || ($s['r
 
 function au_bottom(array $s): string
 {
-    $l = [];
+    $l = []; $w = $s['snow'] ? as_all($s) : null; $g = $w['ground'] ?? null; $n = [];
+    if ($g) { $n[] = 'Snow on the ground: ' . au_h($g['town'] ?? '') . (($g['coco'] ?? false) ? ', CoCoRaHS' : ''); }
+    if ($w && ($w['coco'] || $w['backcoco']) && !($g['coco'] ?? false)) { $n[] = 'Snowfall: CoCoRaHS'; }
     foreach (['contact_link' => 'Contact', 'tip_link' => 'Support this station'] as $k => $t) { if (preg_match('#^(https?://|mailto:|/)#', $s[$k])) { $l[] = '<a href="' . au_h($s[$k]) . '" rel="noopener">' . $t . '</a>'; } }
     if (AU_SOURCE !== '') { $l[] = '<a href="' . au_h(AU_SOURCE) . '" rel="noopener">Source code</a>'; }
-    return '<footer class="ftr">&copy; ' . date('Y') . ' ' . au_h($s['name']) . '. Radar: NOAA. Map: &copy; OpenMapTiles, &copy; OpenStreetMap contributors. Forecasts and alerts: National Weather Service.' . (au_extra()['air'] ? ' Air quality: EPA AirNow, preliminary.' : '') . (au_has_uv() ? ' UV: <a href="https://www.temis.nl/" rel="noopener">&copy; KNMI/ESA</a>.' : '') . ($l ? ' ' . implode(' &middot; ', $l) : '')
+    return '<footer class="ftr">&copy; ' . date('Y') . ' ' . au_h($s['name']) . '. Radar: NOAA. Map: &copy; OpenMapTiles, &copy; OpenStreetMap contributors. Forecasts and alerts: National Weather Service.' . (au_extra()['air'] ? ' Air quality: EPA AirNow, preliminary.' : '') . (au_has_uv() ? ' UV: <a href="https://www.temis.nl/" rel="noopener">&copy; KNMI/ESA</a>.' : '') . ($n ? ' ' . implode('. ', $n) . '.' : '') . ($l ? ' ' . implode(' &middot; ', $l) : '')
         . '<br>Never base important decisions on this or any weather information from the internet.<br>' . au_by() . '</footer>';
 }
 

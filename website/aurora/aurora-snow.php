@@ -2,14 +2,17 @@
 // aurora-snow.php - the snowfall behind every page: the official numbers, what the owner typed in, winters, and the line on the Station page.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.0   29-Dec-2026
+// Version 0.8.0   30-Dec-2026
 // Revision history
+//   0.8.0  30-Dec-2026  a volunteer's number with its time, a backup station, the snow on the ground; what the owner types in is only for today unless he keeps it
 //   0.7.0  29-Dec-2026  an ordinary winter is the average of the last 20, and NOAA's normal only where there are fewer than 10
 //   0.6.0  28-Dec-2026  first version
 // Two small files, both in this folder:
-//   snow.json         from the WeeWX computer (aurora_snow.py): the days with snow at the official station, the days without a number, today's report
+//   snow.json         from the WeeWX computer (aurora_snow.py): the days with snow at the snow station, the days without a number, the backup's numbers for
+//                     those days, what a spotter measured today, and the snow on the ground
 //   snow-typed.json   written here by snow-input.php: the days the owner typed in. No update and no upload ever touches it
-// A typed number wins. Snow never goes into the weather history or the monthly reports.
+// With a snow station, a typed number is like a spotter's: only for today, until the station's own number is in. When the owner ticks "Keep my number" it
+// stays, and so does every number of an owner who measures himself. Snow never goes into the weather history or the monthly reports.
 // A winter is July to June, as the National Weather Service counts it. Winter 2026 is the one that starts in 2026.
 declare(strict_types=1);
 const AS_MAX = 80.0;                                                        // inches in a day. More than ever fell in one day in the USA
@@ -29,16 +32,29 @@ function as_ago(string $d): string
     return $n === 0 ? 'today' : (($n === 1 ? 'yesterday' : $n . ' days ago') . ' (' . date($n < 7 ? 'l' : 'F j', $t) . ')');
 }
 
-// the days the owner typed in: ['2026-12-28' => 3.5]
-function as_typed(): array
+// one day the owner typed in: [inches, when, keep it?, the last day of the storm when this one is only locked at 0], or null. Before 0.8.0 there were
+// only the first two, and those stayed
+function as_entry(mixed $v): ?array
+{
+    if (!is_array($v) || !is_numeric($v[0] ?? null) || $v[0] < 0 || $v[0] > AS_MAX) { return null; }
+    return [(float)$v[0], (int)($v[1] ?? 0), (bool)($v[2] ?? true), is_string($v[3] ?? null) ? $v[3] : ''];
+}
+// every day the owner typed in, up to today: ['2026-12-28' => as_entry]
+function as_entries(): array
 {
     $o = [];
-    foreach (as_file('snow-typed.json')['days'] ?? [] as $d => $v) {
-        $v = is_array($v) ? ($v[0] ?? null) : null;
-        if (is_string($d) && preg_match('/^\d{4}-\d\d-\d\d$/', $d) && is_numeric($v) && $v >= 0 && $v <= AS_MAX && $d <= as_day()) { $o[$d] = (float)$v; }
-    }
+    foreach (as_file('snow-typed.json')['days'] ?? [] as $d => $v) { $v = as_entry($v); if ($v && is_string($d) && preg_match('/^\d{4}-\d\d-\d\d$/', $d) && $d <= as_day()) { $o[$d] = $v; } }
     ksort($o);
     return $o;
+}
+// the days that stay: ['2026-12-28' => 3.5]
+function as_typed(): array { return array_map(fn(array $v): float => $v[0], array_filter(as_entries(), fn(array $v): bool => $v[2])); }
+// the owner as his own spotter: his number of today, or of yesterday while the station's is not in. The same form as a spotter's report
+function as_mine(): ?array
+{
+    $D = as_entries();
+    foreach ([0, 1] as $b) { $v = $D[as_day($b)] ?? null; if ($v && !$v[2]) { return ['date' => as_day($b), 't' => $v[1], 'in' => $v[0], 'town' => '', 'mine' => true]; } }
+    return null;
 }
 
 // everything about the snow, or null when this website has none (yet)
@@ -47,7 +63,7 @@ function as_all(array $s): ?array
     static $A = false;
     if ($A !== false) { return $A; }
     if (!$s['snow']) { return $A = null; }
-    $T = as_typed(); $f = as_file('snow.json');
+    $T = as_typed(); $f = as_file('snow.json'); $g = is_array($f['ground'] ?? null) ? $f['ground'] : null;
     if ($s['snow'] === 'hand') {
         $f = ['name' => 'this station', 'morning' => false, 'from' => $T ? (string)array_key_first($T) : as_day(), 'to' => as_day(1), 'normals' => null, 'snow' => [], 'none' => [], 'report' => null, 'today' => 'nothing'];
     } elseif ($f === null || ($f['mode'] ?? '') !== 'auto' || !is_string($f['from'] ?? null) || !is_string($f['to'] ?? null) || !is_array($f['snow'] ?? null)) { return $A = null; }
@@ -56,13 +72,20 @@ function as_all(array $s): ?array
     for ($t = (int)strtotime($f['from'] . ' 12:00'); ($d = date('Y-m-d', $t)) <= $f['to']; $t = (int)strtotime('+1 day', $t)) {
         $D[$d] = $s['snow'] === 'hand' || isset($none[$d]) ? null : (float)($f['snow'][$d] ?? 0);
     }
-    $own = $D;
+    $own = $D; $B = is_array($f['backup'] ?? null) ? $f['backup'] : []; $back = [];
+    foreach (is_array($B['days'] ?? null) ? $B['days'] : [] as $d => $v) { if (is_string($d) && is_numeric($v) && !isset($D[$d]) && $d >= $f['from']) { $D[$d] = $back[$d] = (float)$v; } }
     foreach ($T as $d => $v) { $D[$d] = $v; }
     ksort($D);
     $n = is_array($f['normals'] ?? null) && count($f['normals']) === 12 ? array_map('floatval', $f['normals']) : null;
     $r = is_array($f['report'] ?? null) && is_numeric($f['report']['in'] ?? null) && is_string($f['report']['date'] ?? null) ? $f['report'] : null;
+    $m = $s['snow'] === 'auto' ? as_mine() : null;                          // of the spotter's number and the owner's own, the newest one
+    if ($m && (!$r || $m['date'] > $r['date'] || $m['date'] === $r['date'] && $m['t'] >= (int)($r['t'] ?? 0))) { $r = $m; }
+    $at = [];                                                               // when a volunteer measured, for today and yesterday: minutes after midnight
+    foreach ([as_day(), as_day(1)] as $d) { $v = isset($back[$d]) ? ($B['at'][$d] ?? null) : ($f['at'][$d] ?? null); if (is_numeric($v) && !isset($T[$d])) { $at[$d] = (int)$v; } }
+    $g = $g && is_numeric($g['in'] ?? null) && is_numeric($g['at'] ?? null) && in_array($g['date'] ?? '', [as_day(), as_day(1)], true) ? $g : null;
     return $A = ['mode' => $s['snow'], 'name' => (string)($f['name'] ?? ''), 'morning' => ($f['morning'] ?? false) === true, 'from' => $f['from'], 'to' => $f['to'], 'today' => (string)($f['today'] ?? 'closest'),
-        'normals' => $n, 'days' => $D, 'official' => $own, 'typed' => $T, 'report' => $r];
+        'normals' => $n, 'days' => $D, 'official' => $own, 'typed' => $T, 'report' => $r,
+        'before' => is_numeric($f['before'] ?? null) ? (float)$f['before'] : null, 'coco' => ($f['coco'] ?? false) === true, 'at' => $at, 'back' => $back, 'backup' => (string)($B['name'] ?? ''), 'backcoco' => ($B['coco'] ?? false) === true, 'ground' => $g, 'silent' => is_array($f['silent'] ?? null) && is_string($f['silent'][0] ?? null) ? $f['silent'] : null];
 }
 
 // [2006 => ['sum' => 49.1, 'miss' => 0, 'whole' => true]]. miss = days from November to March without a number. whole = it is over, all of it is on file, and hardly a day is missing
@@ -114,23 +137,25 @@ function as_totals(array $a): array
     return $o;
 }
 
-// the line on the Station page: [good, wait or bad, words]. null = no snow here
+// 550 -> 9:10 am
+function as_clock(int $m): string { return date('g:i a', mktime(0, $m, 0, 1, 1, 2026)); }
+// "yesterday morning"
+function as_half(int $m): string { return $m < 720 ? 'morning' : ($m < 1080 ? 'afternoon' : 'evening'); }
+
+// the line on the Station page: [good or wait, words]. null = no snow here. Everybody sees it, so it only says how things are. What to do about a
+// station that went quiet is on the owner's own page, snow-input.php
 function as_state(array $s): ?array
 {
     if (!$s['snow']) { return null; }
     $a = as_all($s);
-    if ($s['snow'] === 'hand') { $d = $a && $a['typed'] ? (string)array_key_last($a['typed']) : null; return ['good', $d === null ? 'You type it in' : 'Typed in, last ' . as_ago($d)]; }
+    if ($s['snow'] === 'hand') { $d = $a && $a['typed'] ? (string)array_key_last($a['typed']) : null; return ['good', $d === null ? 'Measured here' : 'Measured here, last ' . as_ago($d)]; }
     if ($a === null) { return ['wait', 'Waiting for the first numbers']; }
+    if ($a['silent']) { $d = date('F j', (int)strtotime($a['silent'][0] . ' 12:00')); return ['wait', ($a['silent'][1] ?? false) ? $a['name'] . ' is reporting, but without snow numbers since ' . $d : 'No report from ' . $a['name'] . ' since ' . $d]; }
     $last = null;
     foreach (array_reverse($a['official'], true) as $d => $v) { if ($v !== null) { $last = (string)$d; break; } }
-    if ($last === null) { return ['bad', $a['name'] . ', no numbers']; }
-    if ($last >= as_day(1)) { return ['good', $a['name'] . ', last number ' . as_ago($last)]; }
-    // a volunteer station may take a week, and may take the summer off
-    $late = $last < as_day($a['morning'] ? 8 : 3) && !($a['morning'] && (int)date('n') >= 5 && (int)date('n') <= 11);
-    return [$late ? 'bad' : 'wait', $a['name'] . ($late ? ', no new number. Last one ' : ', waiting for the next number. Last one ') . as_ago($last)];
+    if ($last === null) { return ['wait', $a['name'] . ', no numbers yet']; }
+    return [$last >= as_day(1) ? 'good' : 'wait', $a['name'] . ($last >= as_day(1) ? ', last number ' : ', waiting for the next number. Last one ') . as_ago($last)];
 }
-// a small red dot on the Station button, on every page
-function as_dot(array $s): string { return (as_state($s)[0] ?? '') === 'bad' ? '<i class="sdot" role="img" aria-label="Something needs a look"></i>' : ''; }
 
 // for the scripts: aurora-data.php?p=snow
 function as_send(array $s): array
@@ -139,6 +164,8 @@ function as_send(array $s): array
     if ($a === null) { return ['ok' => false]; }
     $W = as_winters($a); $v = as_average($a);
     return ['ok' => true, 'mode' => $a['mode'], 'name' => $a['name'], 'morning' => $a['morning'], 'from' => (string)array_key_first($a['days']) ?: as_day(), 'to' => (string)array_key_last($a['days']) ?: as_day(),
-        'snow' => (object)array_filter($a['days'], fn(?float $x): bool => $x !== null && ($x > 0 || $a['mode'] === 'hand')), 'none' => array_keys(array_filter($a['days'], 'is_null')), 'typed' => array_keys($a['typed']),
+        'snow' => (object)array_filter($a['days'], fn(?float $x): bool => $x !== null && ($x > 0 || $a['mode'] === 'hand')), 'none' => array_keys(array_filter($a['days'], 'is_null')), 'typed' => array_keys($a['typed']), 'coco' => $a['coco'], 'backed' => array_keys($a['back']), 'backup' => $a['backup'], 'several' => as_several(),
         'whole' => array_keys(array_filter($W, fn(array $w): bool => $w['whole'])), 'miss' => (object)array_filter(array_map(fn(array $w): int => $w['miss'], $W)), 'usual' => as_usual($a), 'average' => $v];
 }
+// days with the snow of a storm of more than one day in one number. They count in every total, but not as the biggest day
+function as_several(): array { return array_values(array_unique(array_filter(array_map(fn(array $v): string => $v[2] ? $v[3] : '', as_entries())))); }

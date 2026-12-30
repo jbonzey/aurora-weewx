@@ -1,33 +1,44 @@
 # aurora_snow.py - snowfall without a snow gauge: the official station's number of each day, past winters, and what spotters nearby report today.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.7.2   29-Dec-2026
+# Version 0.8.0   30-Dec-2026
 # Revision history
+#   0.8.0  30-Dec-2026  who reports every day comes before who is close by; CoCoRaHS volunteers; a backup station; a volunteer's number on the same day;
+#                       the snow on the ground; spotters who measure once a day are left out; nobody farther away than 25 miles
 #   0.7.2  29-Dec-2026  an official station that missed fewer days in the last 5 winters is suggested before one that is a little closer
 #   0.6.0  28-Dec-2026  first version
 """
 A weather station can not measure snow, so the owner picks in the setup where the numbers come from ([WeewxAurora] [[Snow]] in weewx.conf):
-    mode      auto = the official station, hand = the owner types them in on the website, none = no snow anywhere; then nothing is ever looked up
-    station   the official station's number, for example "USW00094746 6"
+    mode      auto = a snow station, hand = the owner types them in on the website, none = no snow anywhere; then nothing is ever looked up
+    station   its number at the Regional Climate Centers, for example "USW00094746 6". An airport or weather office, whose day is midnight to
+              midnight, or a volunteer of the National Weather Service or of CoCoRaHS, who measures once a day, mostly in the morning
+    backup    another volunteer, for the days the first one leaves out. He has to measure within 2 hours of the first one, or snow counts twice
+  only for an airport or weather office, because its number for today does not come until tomorrow:
     today     closest = the closest spotter report, towns = the towns below, best one first, nothing = no number until the official one is in
     towns     Auburn, Oxford
     otherwise when none of the towns has reported today: nothing, or closest
 
-Official numbers come from the database of the Regional Climate Centers, data.rcc-acis.org: 20 past winters once, then the last 30 days (and every
-day of this winter that is still missing) again each day, because numbers are sometimes corrected, and volunteer stations can be late.
+Where the numbers come from:
+  data.rcc-acis.org            20 past winters once, then the last 30 days (and every day of this winter that is still missing) again each day
+  mesonet.agron.iastate.edu    the raw messages of the Weather Service's volunteers, with the time each one was typed in; spotter reports
+  data.cocorahs.org            the same for CoCoRaHS (www.cocorahs.org, Creative Commons Attribution: say where it is from)
 Spotter reports are the storm reports and snowfall lists of the National Weather Service. They are only for today and are never kept.
+The snow on the ground is one line in the Snow table: the closest volunteer within 15 miles who measured it today.
 All of it goes to the website as aurora/snow.json. What the owner types in stays in a file of its own on the website, aurora/snow-typed.json. This
 program only reads that one, to keep a copy here.
 
 It never touches the weather database or the monthly reports.
 
-To only look, without changing anything:   python3 aurora_snow.py LATITUDE LONGITUDE [TOWN TOWN ...]
+To only look, without changing anything:   python3 aurora_snow.py LATITUDE LONGITUDE [FEET]
 """
+import csv
 import datetime
 import json
 import logging
 import os
+import random
 import re
+import statistics
 import sys
 import threading
 import time
@@ -43,13 +54,19 @@ log = logging.getLogger(__name__)
 
 NWS = os.environ.get('AURORA_NWS', 'https://api.weather.gov')
 IEM = os.environ.get('AURORA_IEM', 'https://mesonet.agron.iastate.edu')
-FARTHEST = 40                                 # miles, the official station
-NEAR = 15                                     # miles, a spotter
+COCO = os.environ.get('AURORA_COCO', 'https://data.cocorahs.org/export/exportreports.aspx')
+FARTHEST = 25                                 # miles, a snow station. Farther away it can snow quite differently
+NEAR = 15                                     # miles, a spotter, the snow on the ground, and a station without a word of warning
+CLOSE = 120                                   # minutes between the times that a station and its backup measure
 NAMED = 25                                    # miles, a report from a town the owner named (another town of that name is farther away)
 FRESH = 4 * 3600                              # seconds, a spotter's report
 WINTERS = 20
 LEAP = 2024
-OFFICE, VOLUNTEER = 1, 2                      # airport or weather office (a day is midnight to midnight), volunteer station (morning to morning)
+OFFICE, VOLUNTEER = 1, 2                      # airport or weather office (a day is midnight to midnight), volunteer (from one morning to the next)
+# the volunteers' messages of a weather office are called RR3 and its letters, but not everywhere
+MESSAGES = {'FWD': ['RR3FTW'], 'EPZ': ['RR3ELP'], 'LWX': ['RR3LWX', 'RR4LWX'], 'OHX': ['RR3BNA'], 'OUN': ['RR3OKC'], 'LUB': ['RR3LBB'], 'FFC': ['RR3ATL'], 'TSA': ['RR3TUL'], 'EWX': ['RR3SAT'], 'LZK': ['RR3LIT']}
+# offices with a list each morning of who has reported by then. These are kept for years, so they show who was late last winter
+LISTS = dict([(o, 'HYD' + o) for o in 'RLX LWX CTP CLE GYX GSP BTV ILN BOX BUF MKX BGM OKX IND AKQ PBZ'.split()] + [(o, 'LCO' + o) for o in 'IWX SGF ARX PAH EWX LOT PUB SHV DVN DMX ILX PHI ICT GID LZK FSD'.split()] + [(o, 'RTP' + o) for o in 'OTX MFR FGZ PDT SEW LKN AFG PSR'.split()])
 FILE_NAME = 'snow.json'
 
 
@@ -71,29 +88,197 @@ def days_of(sid, first, last):
     return [(r[0], amount(r[1])) for r in d['data']]
 
 
-def around(lat, lon, today=None):
-    """official stations that measure snow, the most fitting one first: [{sid, name, miles, feet, kind, since, last}]. Only those that count nearly
-    every winter day and are up to date. A volunteer who stopped, or who sends the numbers once a month, would leave the website without snow for weeks"""
+def season(day):
+    """from November to April a volunteer has to send a snow number, also when it is 0. In summer any report shows that he is there"""
+    return day.month in (11, 12, 1, 2, 3, 4)
+
+
+# ------------------------------------------------------------------ the volunteers: what they sent, and when they typed it in
+def reports_of(county, first, last):
+    """CoCoRaHS, one county such as MA-WR: {volunteer: {day: {in, ground, at, typed, same}}}"""
+    state, _, c = county.partition('-')
+    day = lambda d: '%d/%d/%d' % (d.month, d.day, d.year)
+    t = page(COCO + '?' + urllib.parse.urlencode({'ReportType': 'Daily', 'dtf': 1, 'Format': 'CSV', 'State': state, 'County': c, 'ReportDateType': 'reportdate',
+                                                  'StartDate': day(first), 'EndDate': day(last), 'TimesInGMT': 'False'}, safe='/'))
+    rows = csv.reader(t.lstrip('\ufeff').splitlines(), skipinitialspace=True)
+    head = [h.strip() for h in next(rows, [])]
+    try:
+        k = [head.index(n) for n in ('ObservationDate', 'ObservationTime', 'EntryDateTime', 'StationNumber', 'NewSnowDepth', 'TotalSnowDepth')]
+    except ValueError:
+        raise ValueError('CoCoRaHS sent something else than a list')
+    out = {}
+    for r in rows:
+        try:
+            d, clock, typed, who, new, ground = (r[i].strip() for i in k)
+            o, e = datetime.datetime.strptime(d + ' ' + clock, '%Y-%m-%d %I:%M %p'), datetime.datetime.strptime(typed, '%Y-%m-%d %I:%M %p')
+        except (IndexError, ValueError):
+            continue
+        out.setdefault(who, {})[d] = seen(o, e, new, ground)
+    return out
+
+
+def seen(o, e, new, ground):
+    """one report. Typed in on the day it was measured, or within 6 hours after an evening one, is on time"""
+    v, g = number(new), number(ground)
+    return {'in': v if v is not None and 0 <= v < 100 else None, 'ground': g if g is not None and 0 <= g < 1000 else None, 'at': o.hour * 60 + o.minute, 'typed': e.hour * 60 + e.minute,
+            'same': e.date() == o.date() or datetime.timedelta(0) <= e - o <= datetime.timedelta(hours=6), 'sat': e.strftime('%Y-%m-%d %H')}
+
+
+HEAD = re.compile(r'^\.A(R?)\s+(\w+)\s+(\d{4,8})\s+(?:[A-Z]{1,2}\s+)?(.*)$')
+
+
+def messages_of(office, first, last):
+    """the Weather Service's volunteers of one office, from the raw messages of the last days (they are kept for about a week), the same way"""
+    out, recs = {}, []
+    for pil in MESSAGES.get(office, ['RR3' + office]):
+        cur = None
+        for l in page(IEM + '/cgi-bin/afos/retrieve.py?' + urllib.parse.urlencode({'pil': pil, 'fmt': 'text', 'limit': 9999, 'sdate': '%sT00:00Z' % first, 'edate': '%sT00:00Z' % (last + datetime.timedelta(2))}, safe=':')).replace('\r', '').split('\n'):
+            m = HEAD.match(l)
+            if m:
+                cur = [m[2], m[3], m[4]]
+                recs.append(cur)
+            elif cur and re.match(r'^\.AR?\d', l):
+                cur[2] += '/' + l.partition(' ')[2]
+            elif l.startswith(('.', '$$')):
+                cur = None
+    for who, day, body in recs:
+        dc, dh = re.search(r'\bDC(?:20)?(\d{10})\b', body), re.search(r'\bDH(\d{2})(\d{2})?', body)
+        sf, sd = (re.search(r'\b%s[A-Z]{0,4}\s+(-?[\d.]+|T)' % c, body) for c in ('SF', 'SD'))
+        try:
+            d = datetime.datetime.strptime(day[-6:], '%y%m%d')
+            o = d + datetime.timedelta(minutes=int(dh[1]) * 60 + int(dh[2] or 0) if dh else 420)
+            e = datetime.datetime.strptime(dc[1], '%y%m%d%H%M')
+        except (TypeError, ValueError):                                       # without the time it was typed in it says nothing about him
+            continue
+        d = str(d.date())
+        had, new = out.setdefault(who, {}).get(d), seen(o, e, sf[1] if sf else 'M', sd[1] if sd else 'M')
+        if had:                                                               # sent again with a correction: the newest numbers, but on time is what the first one was
+            new['same'], new['typed'], new['sat'] = had['same'] or new['same'], min(had['typed'], new['typed']) if had['same'] else new['typed'], had['sat']
+            new = {k: had[k] if v is None else v for k, v in new.items()}
+        out[who][d] = new
+    return out
+
+
+def lists_of(office, today):
+    """last winter, February 8 to 21: {letters of the name: [days on the morning list, days with numbers]}, or {} when this office has no such list"""
+    if office not in LISTS:
+        return {}
+    y = today.year if today.month > 5 else today.year - 1 if today.month < 3 else today.year
+    t = page(IEM + '/cgi-bin/afos/retrieve.py?' + urllib.parse.urlencode({'pil': LISTS[office], 'fmt': 'text', 'limit': 9999, 'sdate': '%d-02-08T00:00Z' % y, 'edate': '%d-02-22T00:00Z' % y}, safe=':'))
+    D, day = {}, ''
+    for l in t.replace('\r', '').split('\n'):
+        m = re.search(r'\b(?:SUN|MON|TUE|WED|THU|FRI|SAT) (JAN|FEB|MAR) +(\d{1,2}) (\d{4})\b', l.upper())
+        if m:
+            day = ''.join(m.groups())
+        m = re.match(r"^[ *]{0,3}([A-Za-z][A-Za-z .'/-]{2,24}?)(?:\s{2,}(.*))?$", l.rstrip())
+        if day and m:
+            n = D.setdefault(letters(m[1]), {})
+            n[day] = n.get(day) or len(re.findall(r'(?<!\S)(?:-?\d+(?:\.\d+)?|T)(?!\S)', m[2] or '')) >= 2
+    return {k: [len(v), sum(v.values())] for k, v in D.items() if len(k) >= 4}
+
+
+def letters(name):
+    """Highmarket and HIGH MARKET 2 W are the same place"""
+    return re.sub('[^a-z]', '', re.sub(r'\b\d+(\.\d+)?\s*[NSEW]{1,3}\b', '', name, flags=re.I).lower())
+
+
+def office_of(lat, lon):
+    return web(NWS + '/points/%.4f,%.4f' % (lat, lon))['properties']['cwa']
+
+
+def everybody(lat, lon, far, today):
+    """airports, weather offices and volunteers with a snow number in the last year, the closest one first"""
     import math
-    from concurrent.futures import ThreadPoolExecutor
-    today = today or datetime.date.today()
-    up = FARTHEST / 69.0
+    up = far / 69.0
     side = up / max(math.cos(math.radians(lat)), 0.2)
     m = ask('StnMeta', {'bbox': ','.join('%.3f' % x for x in (lon - side, lat - up, lon + side, lat + up)), 'elems': 'snow', 'sdate': str(today - datetime.timedelta(400)),
                         'edate': str(today), 'meta': 'name,sids,ll,elev,valid_daterange'}, 'meta')
     found = []
     for s in m['meta']:
         try:
-            ids = {x.rsplit(' ', 1)[1]: x for x in s['sids']}
-            span = s['valid_daterange'][0]
-            kind = OFFICE if '5' in ids or '3' in ids else VOLUNTEER if '2' in ids else 0
-            far = miles(lat, lon, float(s['ll'][1]), float(s['ll'][0]))
-            if kind and far <= FARTHEST and len(span) == 2:                # 6 = a number that belongs to one station only. Two airports can share their letters
-                found.append({'sid': ids.get('6') or ids.get('2') or ids.get('3') or ids['5'], 'name': neat(s['name']), 'miles': far, 'feet': number(s.get('elev')), 'kind': kind, 'since': int(span[0][:4])})
+            x = who(s)
+            x['miles'], span = miles(lat, lon, x['lat'], x['lon']), s['valid_daterange'][0]
+            if x['kind'] and x['miles'] <= far and len(span) == 2:
+                found.append(dict(x, since=int(span[0][:4])))
         except (KeyError, IndexError, TypeError, ValueError):
             continue
-    found.sort(key=lambda s: s['miles'])
-    tries = [s for s in found if s['kind'] == OFFICE][:4] + [s for s in found if s['kind'] == VOLUNTEER][:10]
+    return sorted(found, key=lambda s: s['miles'])
+
+
+def who(s):
+    """what the Climate Centers know about one station. 6 = a number that belongs to one station only: two airports can share their letters"""
+    ids = {}
+    for x in s['sids']:
+        ids.setdefault(x.rsplit(' ', 1)[-1], x)
+    coco = re.sub(r'^([A-Z]{2})([A-Z]{2,3}?)0*(\d+)$', r'\1-\2-\3', ids.get('10', '').partition(' ')[0])      # COLR0012 here is CO-LR-12 with CoCoRaHS
+    kind = OFFICE if '5' in ids or '3' in ids else VOLUNTEER if '2' in ids or re.match(r'[A-Z]{2}-[A-Z]{2,3}-\d+$', coco) else 0
+    name = neat(s['name'])
+    return {'sid': ids.get('6') or ids.get('2') or ids.get('3') or ids.get('10') or s['sids'][0], 'name': name if kind != VOLUNTEER else town_of(name), 'kind': kind, 'feet': number(s.get('elev')), 'lat': float(s['ll'][1]), 'lon': float(s['ll'][0]),
+            'coco': coco if kind == VOLUNTEER and '2' not in ids else '', 'li': ids.get('7', '').partition(' ')[0] if kind == VOLUNTEER else ''}
+
+
+def lately(L, today):
+    """what these volunteers sent in the last two weeks (the Weather Service's: one week). Sets s['got'], or None when that service did not answer"""
+    from concurrent.futures import ThreadPoolExecutor
+    y = today - datetime.timedelta(1)
+
+    def quiet(f, *a):
+        try:
+            return f(*a)
+        except Exception as e:
+            log.info('aurora_snow: %s %s: %s', f.__name__, a[:1], e)
+            return None
+    with ThreadPoolExecutor(3) as pool:
+        W = [s for s in L if not s['coco'] and s['li']]
+        for s, o in zip(W, pool.map(lambda s: quiet(office_of, s['lat'], s['lon']), W)):
+            s['office'] = o
+        C = sorted({s['coco'].rpartition('-')[0] for s in L if s['coco']})
+        C = dict(zip(C, pool.map(lambda c: quiet(reports_of, c, today - datetime.timedelta(14), today), C)))
+        O = sorted({s['office'] for s in W if s['office']})
+        M = dict(zip(O, pool.map(lambda o: quiet(messages_of, o, today - datetime.timedelta(7), today), O)))
+        T = dict(zip(O, pool.map(lambda o: quiet(lists_of, o, today), O)))
+    for s in L:
+        A = C.get(s['coco'].rpartition('-')[0]) if s['coco'] else M.get(s.get('office'))
+        s['got'], s['span'] = None if A is None else A.get(s['coco'] or s['li'], {}), 14 if s['coco'] else 7
+        n = letters(s['name'])
+        s['listed'] = max((v for k, v in (T.get(s.get('office')) or {}).items() if n and (k == n or len(k) >= 5 and n.startswith(k))), default=None)
+        D = [(s['got'] or {}).get(str(y - datetime.timedelta(i))) for i in range(s['span'])]
+        D = [d for d in D if d]
+        s['same'] = sum(d['same'] and (d['in'] is not None or not season(today)) for d in D)
+        s['depth'] = sum(d['same'] and d['ground'] is not None for d in D)
+        sat = {}
+        for d, v in (s['got'] or {}).items():
+            sat.setdefault(v['sat'], set()).add(d)
+        s['batch'] = max(map(len, sat.values()), default=0)
+        for k in ('at', 'typed'):
+            s[k] = statistics.median_low([d[k] for d in D]) if D else None
+    return L
+
+
+def saved_list(path):
+    """last winter's list of this release: {volunteer: [days with a number, on time, of how many, minute he measures]}"""
+    out = {}
+    try:
+        with open(path, encoding='utf-8') as f:
+            for l in f:
+                p = l.strip().split('|')
+                if len(p) == 5 and p[1].isdigit():
+                    out[p[0]] = [int(x) if x else None for x in p[1:]]
+    except OSError:
+        pass
+    return out
+
+
+def around(lat, lon, feet=None, today=None, saved=None):
+    """Who measures snow within 25 miles, the best one first: [{sid, name, miles, feet, kind, level, why, at, backups}]. level: good, far (more than 15
+    miles away) or late. The closest one is often somebody who fills in weeks at once, so being on time comes first, and then how far away he is"""
+    from concurrent.futures import ThreadPoolExecutor
+    today, saved = today or datetime.date.today(), saved or {}
+    E = everybody(lat, lon, FARTHEST, today)
+    A = [s for s in E if s['kind'] == OFFICE][:5]
+    N, C = [s for s in E if s['kind'] == VOLUNTEER and s['li'] and not s['coco']][:12], [s for s in E if s['coco']]
+    C = [s for s in C if s['coco'] in saved or not saved][:14] + [s for s in C if saved and s['coco'] not in saved][:4]
+    lately(N + C, today)
 
     def judge(s):
         try:
@@ -102,22 +287,61 @@ def around(lat, lon, today=None):
             log.info('aurora_snow: %s: %s', s['name'], e)
             return None
         got = [d for d, v in D if v is not None]
-
-        def share(start):                                        # percent of the winter days with a number. The last days can still come
-            W = [v is not None for d, v in D[:-10] if d >= start and d[5:7] in ('11', '12', '01', '02', '03')]
-            return 100.0 * sum(W) / len(W) if W else 0
-        s['share'] = share(str(today - datetime.timedelta(730)))
-        s['kept'] = min(s['share'], share(got[0])) if got and got[0] > str(today - datetime.timedelta(1800)) else share('')      # 5 winters; a younger station: since its first number
+        W = [v is not None for d, v in D[:-10] if d[5:7] in ('11', '12', '01', '02', '03') and got and d >= got[0]]
+        s['kept'] = 100.0 * sum(W) / len(W) if W else 0
         s['last'] = got[-1] if got else ''
-        s['late'] = (today - datetime.date.fromisoformat(s['last'])).days if got else 9999
-        month = sum(v is not None for _, v in D[-32:-2])
-        # in summer some volunteers take a break, so then only the winters count
-        s['good'] = s['share'] >= 90 and (s['late'] <= 7 and month >= 21 if today.month in (12, 1, 2, 3, 4) else s['late'] <= 230)
+        late = (today - datetime.date.fromisoformat(s['last'])).days if got else 9999
+        if s['kind'] == OFFICE:
+            month = sum(v is not None for _, v in D[-32:-2])
+            s['ok'] = s['kept'] >= 90 and (late <= 7 and month >= 21 if today.month in (12, 1, 2, 3, 4) else late <= 230)
+            s['why'], s['full'] = 'Official, midnight to midnight, every day by itself', True
+            return s if s['ok'] else None                                     # many airports do not measure snow. No need to list those
+        S, n = saved.get(s['coco'] or s['li']), s['span']
+        winter_ok = S[1] / S[2] >= 0.78 if S and S[2] else None
+        if s['listed'] and s['listed'][0] >= 5:
+            winter_ok = s['listed'][1] / s['listed'][0] >= 0.6
+        if s['got'] is None:                                                  # no answer about the last days: go by last winter
+            s['ok'], s['at'] = bool(winter_ok), S[3] if S else None
+        else:
+            s['ok'] = s['same'] >= (0.7 if winter_ok else 0.85 if winter_ok is None else 9) * n or bool(winter_ok) and s['same'] >= 0.4 * n and bool(s['listed'])
+        s['ok'] = s['ok'] and s['at'] is not None and s['kept'] >= 60
+        s['full'] = s['got'] is None or s['same'] >= 0.85 * n
+        if s['ok']:
+            s['why'] = 'Reports %s, measures about %s' % ('every day' if s['full'] else 'nearly every day', clock(s['at']))
+        elif s['batch'] >= 4:
+            s['why'] = 'Fills in late: %d days at once' % s['batch']
+        elif s['got'] is not None and not s['got']:
+            s['why'] = 'No reports in the last %s' % ('two weeks' if n == 14 else 'week')
+        else:
+            s['why'] = 'Often late, or leaves days out'
         return s
     with ThreadPoolExecutor(4) as pool:
-        L = [s for s in pool.map(judge, tries) if s and s['good']]
-    # an airport or weather office is worth a few more miles, and so is a station with many winters. Every percent of missing days counts as one mile more
-    return sorted(L, key=lambda s: s['miles'] + 100 - s['kept'] + (0 if s['kind'] == OFFICE else 6) + (0 if s['since'] <= today.year - 10 else 15))
+        L = [s for s in pool.map(judge, A + N + C) if s]
+
+    def fit(s):
+        """miles, and a little more for another height, for a volunteer where there is an airport, and for a short history"""
+        up = min(8.0, abs(s['feet'] - feet) / 150.0) if feet is not None and s['feet'] is not None else 0
+        return s['miles'] + up + (0 if s['kind'] == OFFICE else 6) + (0 if s['since'] <= today.year - 10 else 4) + (0 if s['full'] else 4)
+    good = sorted((s for s in L if s['ok']), key=lambda s: (s['miles'] > NEAR, fit(s)))
+    for s in good:
+        s['level'] = 'good' if s['miles'] <= NEAR else 'far'
+        s['backups'] = [] if s['kind'] == OFFICE else sorted((b for b in good if b is not s and b['kind'] == VOLUNTEER and apart(b['at'], s['at']) <= CLOSE), key=lambda b: (not b['full'], apart(b['at'], s['at']) > 60, fit(b)))[:3]
+    late = sorted((s for s in L if not s['ok'] and (s['got'] or s['batch'] or not s['coco'])), key=lambda s: s['miles'])[:3]
+    for s in late:
+        s['level'], s['backups'] = 'late', []
+    return good[:5] + late
+
+
+def apart(a, b):
+    """minutes between two times of the day"""
+    d = abs(a - b)
+    return min(d, 1440 - d)
+
+
+def clock(m):
+    """390 -> 6:30 am, 420 -> 7 am"""
+    h, m = divmod(int(m), 60)
+    return '%d%s %s' % ((h + 11) % 12 + 1, ':%02d' % m if m else '', 'am' if h < 12 else 'pm')
 
 
 def ago(day, today=None):
@@ -126,17 +350,27 @@ def ago(day, today=None):
     return 'today' if n <= 0 else 'yesterday' if n == 1 else '%d days ago' % n
 
 
-def choices(lat, lon):
-    """[(station number, words)] of the best five, for the setup"""
-    return [(s['sid'], '%s, about %d miles away%s. Reported %d%% of winter days. %sNewest number: %s' % (s['name'], max(1, round(s['miles'])), '' if s['feet'] is None else ', %s feet up' % format(int(s['feet']), ','), int(s['kept']),
-                                                                            'A volunteer measures once a day, in the morning. ' if s['kind'] == VOLUNTEER else '', ago(s['last']))) for s in around(lat, lon)[:5]]
+def title(s):
+    return '%s%s, about %d mile%s away' % ('CoCoRaHS volunteer in ' if s['coco'] else '', s['name'], max(1, round(s['miles'])), 's' if round(s['miles']) > 1 else '')
+
+
+def choices(lat, lon, feet=None, saved=None):
+    """for the setup: [{id, title, words, level, kind, backups: [[id, title, words]]}]"""
+    def words(s):
+        w = [s['why']] + (['%s feet up' % format(int(s['feet']), ',') + ('' if feet is None else ', you are at %s' % format(int(feet), ','))] if s['feet'] is not None else [])
+        n = datetime.date.today().year - s['since']
+        if s['level'] != 'late':
+            w.append('Past winters since %d' % s['since'] if n > 1 else 'Hardly any past winters to compare with')
+        if s['level'] == 'far':
+            w.append('More than %d miles away, so it can snow quite differently at your house' % NEAR)
+        return '. '.join(w) + '.'
+    return [{'id': s['sid'], 'title': title(s), 'words': words(s), 'level': s['level'], 'kind': 'airport' if s['kind'] == OFFICE else 'volunteer',
+             'backups': [[b['sid'], title(b), 'Measures about %s.' % clock(b['at'])] for b in s['backups']]} for s in around(lat, lon, feet, None, saved)]
 
 
 def about(sid):
     """name, kind and place of one station"""
-    s = ask('StnMeta', {'sids': sid, 'meta': 'name,sids,ll,elev'}, 'meta')['meta'][0]
-    ids = {x.rsplit(' ', 1)[-1] for x in s['sids']}
-    return {'name': neat(s['name']), 'kind': OFFICE if ids & {'5', '3'} else VOLUNTEER, 'lat': float(s['ll'][1]), 'lon': float(s['ll'][0])}
+    return {k: v for k, v in who(ask('StnMeta', {'sids': sid, 'meta': 'name,sids,ll,elev'}, 'meta')['meta'][0]).items() if k != 'sid'}
 
 
 def normals_of(sid):
@@ -147,10 +381,14 @@ def normals_of(sid):
 
 
 # ------------------------------------------------------------------ what spotters report today
-def web(url):
+def page(url, wait=60):
     r = urllib.request.Request(url, headers={'User-Agent': 'Aurora for WeeWX', 'Accept': 'application/geo+json, application/json, */*'})
-    with urllib.request.urlopen(r, timeout=30) as f:
-        return json.loads(f.read(8000000).decode('utf-8', 'replace'))
+    with urllib.request.urlopen(r, timeout=wait) as f:
+        return f.read(20000000).decode('utf-8', 'replace')
+
+
+def web(url):
+    return json.loads(page(url, 30))
 
 
 WAY = r'(?:\d+(?:\.\d+)?\s+[NSEW]{1,3})'
@@ -286,10 +524,10 @@ def choose(reports, today, towns, otherwise, now):
 
 
 def today_report(lat, lon, S, now=None, office=None):
-    """{date, t, in, town, miles, day} for the website, or None"""
+    """{date, t, in, town} for the website, or None"""
     now = now or time.time()
     start = datetime.datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0)
-    office = office or web(NWS + '/points/%.4f,%.4f' % (lat, lon))['properties']['cwa']
+    office = office or office_of(lat, lon)
     bad = 0
     storm = lists = []
     try:
@@ -304,11 +542,12 @@ def today_report(lat, lon, S, now=None, office=None):
         log.info('aurora_snow: the snowfall lists: %s', e)
     if bad == 2:
         raise OSError('no answer about the spotter reports')
-    R = [r for r in together(storm, lists, lat, lon) if start.timestamp() <= r['t'] <= now + 600]
+    # somebody who measures once a day covers parts of two days, so only who measured during the storm
+    R = [r for r in together(storm, lists, lat, lon) if start.timestamp() <= r['t'] <= now + 600 and not r['day']]
     r = choose(R, S.get('today', 'closest'), S.get('towns', []), S.get('otherwise', 'nothing'), now)
     if not r:
         return None
-    return {'date': start.strftime('%Y-%m-%d'), 't': int(r['t']), 'in': round(r['in'], 1), 'town': r['town'] or (r.get('county') or 'Your') + ' County', 'day': bool(r['day'])}
+    return {'date': start.strftime('%Y-%m-%d'), 't': int(r['t']), 'in': round(r['in'], 1), 'town': r['town'] or (r.get('county') or 'Your') + ' County'}
 
 
 # ------------------------------------------------------------------ keeping it, and sending it to the website
@@ -354,12 +593,16 @@ def history_file(notes, sid):
     return os.path.join(notes, 'snow-%s.json' % re.sub(r'\W+', '-', sid))
 
 
-def official(notes, sid, today=None):
+def official(notes, sid, today=None, whole=True):
     """the numbers of the official station, brought up to date. {name, kind, days: {day: inches or None}, normals}"""
     today = today or datetime.date.today()
     path = history_file(notes, sid)
     H = _read(path)
+    if whole and H.get('part'):                                               # it was only a backup until now
+        H = {}
     last = today - datetime.timedelta(1)
+    if H.get('days') and 'coco' not in H:                                     # kept by an older version
+        H.update(about(sid))
     if not H.get('days'):
         H = dict(about(sid), sid=sid)
         first = datetime.date(winter(str(today)) - WINTERS, 1, 1)             # that January too, so its year is whole in the daily tables
@@ -388,12 +631,128 @@ def official(notes, sid, today=None):
     return H
 
 
-def for_website(H, S, report, today=None):
-    """the small file: only days with snow, and the days without a number"""
-    today = today or datetime.date.today()
+def fresh(notes, sid, today):
+    """what a volunteer sent himself: his number is there the same morning, a day or more before the Climate Centers have it. True = today's is in"""
+    path = history_file(notes, sid)
+    H = _read(path)
+    if not H.get('days') or H.get('kind') != VOLUNTEER:
+        return False
+    first = today - datetime.timedelta(7)
+    if H.get('coco'):
+        G = reports_of(H['coco'].rpartition('-')[0], first, today).get(H['coco'], {})
+    elif H.get('li'):
+        if not H.get('office'):
+            H['office'] = office_of(H['lat'], H['lon'])
+        G = messages_of(H['office'], first, today).get(H['li'], {})
+    else:
+        return False
+    raw = H.setdefault('raw', {})
+    for d, v in G.items():
+        if str(first) <= d <= str(today):
+            H['seen'] = max(H.get('seen', ''), d)
+            if v['in'] is not None:
+                raw[d] = [v['in'], v['at'], v['typed']]
+                if H['days'].get(d) is None:                                  # the Climate Centers' own number, once it is there, wins
+                    H['days'][d] = v['in']
+    H['raw'] = {d: v for d, v in raw.items() if d >= str(today - datetime.timedelta(30))}
+    _write(path, H)
+    return str(today) in H['raw'] or H['days'].get(str(today)) is not None
+
+
+def usual(H, k):
+    """the minute of the day he usually measures (1) or types it in (2), or None"""
+    L = [v[k] for v in H.get('raw', {}).values()]
+    return statistics.median_low(L) if L else None
+
+
+def silent_since(H, today):
+    """(the last day with a number, was there any other report after it), when nothing came in for a week from November to April. Else None"""
+    got = [d for d, v in H['days'].items() if v is not None]
+    if not got or not season(today) or not season(today - datetime.timedelta(7)) or max(got) >= str(today - datetime.timedelta(7)):
+        return None
+    return max(got), H.get('seen', '') > max(got)
+
+
+def for_website(H, S, report, now=None, B=None, ground=None):
+    """the small file: only days with snow, and the days without a number. The backup's numbers stand apart, so the website can say where they are from"""
+    now = now or time.time()
+    today = datetime.date.fromtimestamp(now)
     D = H['days']
-    return {'v': 1, 'mode': 'auto', 'today': S.get('today', 'closest'), 'name': H['name'], 'morning': H['kind'] == VOLUNTEER, 'from': min(D), 'to': max(D), 'normals': H.get('normals'),
-            'snow': {d: v for d, v in D.items() if v}, 'none': sorted(d for d, v in D.items() if v is None), 'report': report}
+    out = {'v': 2, 'mode': 'auto', 'today': S.get('today', 'closest') if H['kind'] == OFFICE else 'nothing', 'name': H['name'], 'morning': H['kind'] == VOLUNTEER, 'coco': bool(H.get('coco')), 'from': min(D), 'to': max(D), 'normals': H.get('normals'),
+           'snow': {d: v for d, v in D.items() if v}, 'none': sorted(d for d, v in D.items() if v is None), 'report': report, 'ground': ground,
+           'at': {d: v[1] for d, v in H.get('raw', {}).items() if d >= str(today - datetime.timedelta(1))}}
+    out['silent'] = silent_since(H, today)
+    if B and B.get('days'):
+        start = '%d-07-01' % winter(str(today))
+        end = str(today if now_or_never(H, now) else today - datetime.timedelta(1))
+        gaps = {d: v for d, v in B['days'].items() if v is not None and start <= d <= end and D.get(d) is None}
+        out['backup'] = {'name': B['name'], 'coco': bool(B.get('coco')), 'days': gaps, 'at': {d: v[1] for d, v in B.get('raw', {}).items() if d >= str(today - datetime.timedelta(1))}}
+    return out
+
+
+def now_or_never(H, now):
+    """is it 3 hours after the time he usually types it in? Then his backup's number for today may stand in"""
+    t, u = datetime.datetime.fromtimestamp(now), usual(H, 2)
+    return t.hour * 60 + t.minute >= min((480 if u is None else u) + 180, 1380)
+
+
+# ------------------------------------------------------------------ the snow on the ground
+def on_the_ground(lat, lon, today, mine=''):
+    """who measures it every day within 15 miles, the closest one first, at most four. mine = the owner's own snow station, that one comes before all"""
+    L = [s for s in everybody(lat, lon, NEAR, today) if s['kind'] == VOLUNTEER and (s['coco'] or s['li'])][:25]
+    lately(L, today)
+    if L and all(s['got'] is None for s in L):
+        raise OSError('no answer about who measures the snow on the ground')
+    L.sort(key=lambda s: s['sid'] != mine)                                    # the others stay in their order
+    return [{k: s.get(k) for k in ('name', 'coco', 'li', 'office', 'typed')} for s in L if s['got'] and s['depth'] >= 0.7 * s['span']][:4]
+
+
+def look_ground(P, lat, lon, now, off, mine=''):
+    """once a day, a little after the closest one usually has it typed in, and at most three times again while he does not. P = the plan, kept between rounds"""
+    today = datetime.date.fromtimestamp(now)
+    if today.month in (6, 7, 8, 9) or now < P.get('ground_next', 0):
+        return
+    P['ground_next'] = now + 5400
+    G = P.get('ground_who')
+    if G is None or now >= P.get('ground_new', 0):
+        G = P['ground_who'] = on_the_ground(lat, lon, today, mine)
+        P['ground_new'] = now + (30 if G else 7) * 86400                      # people start and stop: look again once a month
+    if not G:
+        P['ground_next'] = now + 86400
+        return
+    if P.get('ground_day') != str(today):
+        P['ground_day'], P['ground_try'] = str(today), 0
+        due = datetime.datetime.combine(today, datetime.time()).timestamp() + 60 * min((G[0]['typed'] or 480) + 20 + off, 1320)
+        if now < due:
+            P['ground_next'] = due
+            return
+    P['ground_try'] += 1
+    C, found = {}, []
+    for i, g in enumerate(G):
+        k = g['coco'].rpartition('-')[0] if g['coco'] else g['office']
+        if k not in C:
+            try:
+                C[k] = reports_of(k, today - datetime.timedelta(1), today) if g['coco'] else messages_of(k, today - datetime.timedelta(1), today)
+            except Exception as e:
+                log.info('aurora_snow: the snow on the ground, %s: %s', k, e)
+                C[k] = {}
+        for back in (0, 1):
+            d = str(today - datetime.timedelta(back))
+            v = C[k].get(g['coco'] or g['li'], {}).get(d)
+            if v and v['ground'] is not None:
+                found.append((back, i, {'date': d, 'in': round(v['ground'], 1), 'at': v['at'], 'town': g['name'], 'coco': bool(g['coco'])}))
+                break
+        if found and found[0][:2] == (0, 0):
+            break                                                             # the closest one has reported today
+    mine, now_in = next((f for f in found if f[1] == 0), None), [f for f in found if f[0] == 0]
+    if mine and (mine[0] == 0 or P['ground_try'] < 3):                        # he can still report: his number of yesterday stays until then
+        best = mine
+    else:
+        best = (now_in or found or [None])[0]
+    if best:
+        P['ground'] = best[2]
+    if best and best[:2] == (0, 0) or P['ground_try'] >= 4:
+        P['ground_next'] = datetime.datetime.combine(today + datetime.timedelta(1), datetime.time(0, 5)).timestamp()
 
 
 def copy_typed(address, notes):
@@ -418,19 +777,28 @@ def refresh(site, S, folder, now=None):
     today = datetime.date.fromtimestamp(now)
     path, plan = os.path.join(folder, FILE_NAME), os.path.join(notes, 'snow-plan.json')
     P = _read(plan)
-    here = json.dumps([S.get(k) for k in ('mode', 'station', 'today', 'towns', 'otherwise')] + ['%.4f,%.4f' % (lat, lon)])
+    here = json.dumps([S.get(k) for k in ('mode', 'station', 'backup', 'today', 'towns', 'otherwise')] + ['%.4f,%.4f' % (lat, lon)])
     if P.get('here') != here:                                                 # another choice in the setup
-        P = {'here': here}
+        P = {'here': here, 'off': P.get('off')}
+    if P.get('off') is None:
+        P['off'] = random.randint(0, 60)                                      # minutes. Every website has its own, so they don't all ask at the same moment
     if now >= P.get('copy', 0):
         P['copy'] = now + 86400
         copy_typed(site.get('address', ''), notes)
+    try:
+        look_ground(P, lat, lon, now, P['off'], S.get('station', '') if S['mode'] == 'auto' else '')
+    except Exception as e:
+        log.info('aurora_snow: the snow on the ground: %s', e)
+    yesterday = str(today - datetime.timedelta(1))
+    ground = P.get('ground')
+    if ground and ground['date'] < yesterday:
+        ground = P['ground'] = None
     if S['mode'] == 'hand':
-        out = {'v': 1, 'mode': 'hand'}
+        out = {'v': 2, 'mode': 'hand', 'ground': ground}
         _write(path, out)
         _write(plan, P)
         return out
-    H = _read(history_file(notes, S['station']))
-    yesterday = str(today - datetime.timedelta(1))
+    H, B = _read(history_file(notes, S['station'])), {}
     if P.get('day') != str(today) or now >= P.get('official', 0):
         P['day'] = str(today)
         try:
@@ -443,8 +811,38 @@ def refresh(site, S, folder, now=None):
         except Exception as e:
             P['official'] = now + 3600
             log.info('aurora_snow: the official numbers: %s', e)
+    if H.get('kind') == VOLUNTEER and spotting(now):
+        if P.get('mine_day') != str(today):                                   # today's, a little after he usually has it typed in
+            P['mine_day'], P['mine'] = str(today), 0
+            P['mine_next'] = datetime.datetime.combine(today, datetime.time()).timestamp() + 60 * min((usual(H, 2) or 420) + 20 + P['off'], 1320)
+            if not H.get('raw'):
+                P['mine_next'] = now
+        if not P['mine'] and now >= P['mine_next']:
+            P['mine_next'] = now + 5400
+            try:
+                P['mine'] = int(fresh(notes, S['station'], today))
+                H = _read(history_file(notes, S['station']))
+            except Exception as e:
+                log.info('aurora_snow: what he sent today: %s', e)
+        if S.get('backup'):
+            B = _read(history_file(notes, S['backup']))
+            gap = H['days'].get(yesterday) is None or not P['mine'] and now_or_never(H, now)
+            if P.get('back_day') != str(today) or gap and now >= P.get('back_next', 0):
+                P['back_day'], P['back_next'] = str(today), now + 7200
+                try:
+                    if not B.get('days'):
+                        B = about(S['backup'])
+                        first = datetime.date(winter(str(today)), 7, 1)       # only this winter: he stands in for days that are missing now
+                        B.update(sid=S['backup'], part=True, days=dict(days_of(S['backup'], first, today - datetime.timedelta(1))), normals=None)
+                        _write(history_file(notes, S['backup']), B)
+                    else:
+                        official(notes, S['backup'], today, False)
+                    fresh(notes, S['backup'], today)
+                except Exception as e:
+                    log.info('aurora_snow: the backup: %s', e)
+                B = _read(history_file(notes, S['backup']))
     report = P.get('report')
-    if S.get('today', 'closest') == 'nothing':
+    if S.get('today', 'closest') == 'nothing' or H.get('kind') == VOLUNTEER:
         report = None
     elif now >= P.get('spotters', 0) and spotting(now):
         P['spotters'] = now + 3500                                            # once an hour
@@ -454,16 +852,21 @@ def refresh(site, S, folder, now=None):
             log.info('aurora_snow: %s', e)
         if not P.get('office'):
             try:
-                P['office'] = web(NWS + '/points/%.4f,%.4f' % (lat, lon))['properties']['cwa']
+                P['office'] = office_of(lat, lon)
             except Exception:
                 pass
+    had = P.get('report')
+    if had and report and had['date'] == yesterday and report['date'] > yesterday:
+        P['before'] = had                                                     # so the website can tell new snow from the storm so far
     if report and report['date'] < yesterday:
         report = None
     P['report'] = report
     _write(plan, P)
     if not H.get('days'):
         return None
-    out = for_website(H, S, report, today)
+    out = for_website(H, S, report, now, B, ground)
+    if report and P.get('before', {}).get('date') == yesterday and report['date'] > yesterday:
+        out['before'] = P['before']['in']
     _write(path, out)
     return out
 
@@ -492,26 +895,22 @@ def keep(site, S, folder, wait=False):
 def main():
     try:
         lat, lon = float(sys.argv[1]), float(sys.argv[2])
+        feet = float(sys.argv[3]) if sys.argv[3:] else None
     except (IndexError, ValueError):
-        sys.exit('Usage: python3 aurora_snow.py LATITUDE LONGITUDE [TOWN TOWN ...]     for example 43.73 -75.71')
+        sys.exit('Usage: python3 aurora_snow.py LATITUDE LONGITUDE [FEET]     for example 43.73 -75.71 1804')
+    here = os.path.dirname(os.path.abspath(__file__))
     try:
-        L = around(lat, lon)
-        for i, s in enumerate(L[:5]):
-            print('%s %-36s %4.1f miles, %5s feet up, since %d, newest number %-12s %s' % ('->' if not i else '  ', s['name'], s['miles'], '--' if s['feet'] is None else format(int(s['feet']), ','), s['since'], ago(s['last']), s['sid']))
-        if not L:
-            print('There is no official snow station within %d miles that is up to date. The owner would have to measure.' % FARTHEST)
-        else:
-            sid, y = L[0]['sid'], datetime.date.today() - datetime.timedelta(1)
-            D = days_of(sid, datetime.date(winter(str(y)) - WINTERS, 1, 1), y)
-            T = {}
-            for d, v in D:
-                T[winter(d)] = T.get(winter(d), 0) + (v or 0)
-            F = [T[k] for k in sorted(T)[1:-1]]
-            print('   %d days read. Last %d winters: %.1f inches on average. This winter so far: %.1f' % (len(D), len(F), sum(F) / max(1, len(F)), T[max(T)]))
-            n = normals_of(sid)
-            print('   NOAA normal winter: %s' % ('%.1f inches (%s)' % (sum(n), ', '.join('%.1f' % x for x in n)) if n else 'none for this station'))
-        r = today_report(lat, lon, {'today': 'towns' if sys.argv[3:] else 'closest', 'towns': sys.argv[3:], 'otherwise': 'nothing'})
-        print('Today: %s' % ('%.1f inches%s, %s, %s' % (r['in'], ' in the 24 hours before' if r['day'] else ' so far', r['town'], time.strftime('%-I:%M %p', time.localtime(r['t']))) if r else 'no spotter report'))
+        L = around(lat, lon, feet, None, saved_list(os.path.join(here, '../../../setup/snow-people.txt')))
+        for s in L:
+            print('%-5s %-46s %s.  %s' % ({'good': 'GOOD', 'far': 'FAR', 'late': 'LATE'}[s['level']], title(s), s['why'], s['sid']))
+            for b in s['backups'][:1]:
+                print('        backup: %s, measures about %s' % (title(b), clock(b['at'])))
+        if not any(s['level'] != 'late' for s in L):
+            print('Nobody within %d miles reports every day. The owner would have to measure it himself.' % FARTHEST)
+        G = on_the_ground(lat, lon, datetime.date.today())
+        print('Snow on the ground from: %s' % (', '.join(g['name'] for g in G) or 'nobody within %d miles' % NEAR))
+        r = today_report(lat, lon, {'today': 'closest', 'otherwise': 'nothing'})
+        print('Spotters today: %s' % ('%.1f inches, %s, %s' % (r['in'], r['town'], time.strftime('%-I:%M %p', time.localtime(r['t']))) if r else 'no report'))
     except Exception as e:
         sys.exit('PROBLEM: %s: %s' % (type(e).__name__, e))
     print('GOOD: everything answered. Nothing was changed.')

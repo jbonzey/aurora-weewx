@@ -1,8 +1,9 @@
 /* aurora/aurora-phone.css
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.7.9   30-Dec-2026
+   Version 0.8.0   30-Dec-2026
    Revision history
+     0.8.0  30-Dec-2026  the main screen has a line for each day and more room, without the small radar
      0.7.9  30-Dec-2026  a lower menu, and the five days in full view with the iPhone's big address bar
      0.7.8  30-Dec-2026  the main screen also fits while the iPhone shows its big address bar; much lower buttons All the numbers and Full site
      0.7.7  30-Dec-2026  a lower menu and smaller gaps, so that the main screen fits without sliding; one or two alerts stand on the small radar
@@ -25,7 +26,7 @@ h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
 .view[hidden]{display:none!important}
 .view{padding:0 12px 20px}
 /* the main screen fills the phone; the radar takes whatever room is left */
-#v-now{min-height:calc(100vh - var(--nav));min-height:calc(100dvh - var(--nav));display:flex;flex-direction:column;gap:5px;padding:0 12px 6px}
+#v-now{min-height:calc(100vh - var(--nav));min-height:calc(100dvh - var(--nav));display:flex;flex-direction:column;gap:9px;padding:0 12px 7px}
 .ban{margin:0 -12px;padding:calc(5px + env(safe-area-inset-top)) 14px 5px;display:flex;justify-content:space-between;align-items:center;gap:10px;color:#fff}
 .ban b{display:block;font:800 clamp(23px,6.8vw,34px)/1 'Red Hat Display','Segoe UI',sans-serif;letter-spacing:-.04em;white-space:nowrap}
 .ban span{display:block;font:800 clamp(13px,3.6vw,16px)/1.25 'Red Hat Display','Segoe UI',sans-serif;white-space:nowrap}
@@ -52,19 +53,16 @@ h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
 /* rain yesterday and storm total, a plain bar below the box */
 .rainbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;background:var(--panel);border-radius:12px;padding:4px 12px;font-size:clamp(13px,4.05vw,16px);line-height:1.3;color:#e3ecff;white-space:nowrap}.rainbar b{color:#fff;font-weight:600}.rainbar i,.rainbar em{font-style:normal}.rainbar em{flex-basis:100%;white-space:normal;color:#bfe6ff}.rainbar em[hidden]{display:none}
 .hl{display:block;font-size:clamp(17px,4.8vw,21px);line-height:1.18;font-weight:700;padding:0 2px}
-.radb{position:relative;flex:1 0 auto;display:flex;flex-direction:column}
-.rad{position:relative;flex:1 0 auto;height:clamp(190px,50vw,280px);max-height:min(75vw,420px);border-radius:16px;overflow:hidden;background:#111418}
-.rad iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
-.rad a{position:absolute;inset:0;border-radius:16px}
-.five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
-.five a{background:var(--panel);border-radius:12px;padding:3px 1px 4px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
-.five b{font-size:clamp(12.5px,3.4vw,15px);line-height:1.1;font-weight:600;overflow-wrap:anywhere;min-height:2.2em;display:grid;place-items:center}
-.five strong{font-size:19px;font-weight:600;line-height:1.1}.five svg{display:block;margin:0 auto;width:auto;height:30px}
-/* when the phone's own bar is big there is just enough room. When it is small, the readings, the days and the buttons first get their
-   normal height back, and the radar gets the rest. The radar is never lower than it was */
-#v-now{gap:4px}.hero{flex:1000 0 auto}.hero:not(:has(.nr:not(:empty))){max-height:177px}.now5{align-self:stretch;display:flex;flex-direction:column;gap:3px;padding:1px 0}.now5 a{flex:1 0 22px;min-height:22px;margin:0}
-.five{flex:1000 0 auto;max-height:90px;min-height:min-content}.five svg{height:26px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:1000 0 26px;max-height:44px;align-content:center}.two .bt{min-height:26px;padding:0 8px;border-radius:13px;font-size:14px}
+/* a line for each day. When the phone's own bar is big there is just enough room. When it is small, the days share the rest */
+.hero{flex:0 0 auto;padding:clamp(6px,1.4vh,11px) 9px clamp(6px,1.4vh,11px) 14px}.now5{align-self:stretch;display:flex;flex-direction:column;gap:4px;padding:1px 0}.now5 a{flex:1 0 26px;min-height:26px;margin:0}
+.nr{margin:2px -9px calc(0px - clamp(6px,1.4vh,11px)) -14px}
+.five{display:flex;flex-direction:column;gap:6px;flex:1 1 auto}.five:empty{display:none}
+.five a{flex:1 1 32px;min-height:32px;max-height:64px;display:grid;grid-template-columns:minmax(0,1.15fr) 38px minmax(0,1fr) 42px 32px;gap:8px;align-items:center;background:var(--panel);border-radius:12px;padding:0 12px}
+.five b{font-size:15px;line-height:1.05;font-weight:600}.five svg{display:block;justify-self:center;width:auto;height:31px}.five span{font-size:14px;line-height:1.1;color:#d5e0fa}.five strong{font-size:25px;font-weight:600;line-height:1;text-align:right}.five small{font-size:17px;line-height:1;text-align:right;color:#b9c8ea}
+@media (max-height:690px){#v-now{gap:7px;padding-bottom:6px}.five{gap:5px}}
+@media (min-height:700px){.five .sh{font-size:17px}.five strong{font-size:28px}.five svg{height:35px}}
+@media (max-width:379px){.five a{gap:6px;padding:0 10px;grid-template-columns:minmax(0,1.15fr) 34px minmax(0,1fr) 38px 29px}.five b{font-size:14px}.five span{font-size:13px}.five strong{font-size:23px}}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two .bt{min-height:32px;padding:0 8px;border-radius:13px;font-size:14px}
 .bt{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:6px 10px;border-radius:14px;background:var(--panel2);border:1px solid #2f4b86;font:600 17px/1.2 'Exo 2','Segoe UI',sans-serif;color:#fff}
 /* the bar at the top of the other screens, and the buttons at the bottom */
 .hd{position:sticky;top:0;z-index:5;margin:0 -12px 12px;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#04122af5;border-bottom:1px solid var(--line)}
@@ -96,10 +94,7 @@ h1,h2,h3,p{margin:0}a{color:inherit;text-decoration:none}
 .app .day{grid-template-columns:minmax(0,1fr) 52px 62px;padding:12px 14px;gap:4px 12px}.app .day .tr{grid-column:1/-1;order:3}.app .day>div:last-child{grid-column:1/-1;order:4}
 .app .gs{grid-template-columns:minmax(0,1fr);gap:12px}.app details summary{font-size:17px}.app .sel{width:100%;min-height:46px}
 @media (prefers-reduced-motion:reduce){.lit,.hero:has(.nr:not(:empty)),.bigr>div{animation:none!important}.lv u s{transition:none}}
-/* the alerts of the small radar: on it, under the time, or below it when there are more than two */
-#rleg{display:flex;flex-wrap:wrap;gap:2px 12px;padding:0 4px;font:13px/1.45 Arial,Helvetica,sans-serif}#rleg{padding-top:5px}#rleg.on{position:absolute;left:0;top:25px;z-index:2;max-width:100%;padding:2px 9px 3px;background:#181b20cc;border-radius:0 0 8px 0;pointer-events:none}#rleg[hidden]{display:none}#rleg span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}#rleg i{box-sizing:border-box;width:18px;height:12px}#rleg b{color:#ffcc00}
 /* credits and sources, on the More screen */
 .cr summary{font-weight:600;min-height:30px;cursor:pointer}.cr p{padding-top:9px;font-size:16px;color:var(--soft)}.cr a{color:var(--mint);text-decoration:underline}
-.sdot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ff3b52;border:2px solid #fff;box-sizing:content-box;margin-left:5px;vertical-align:0}.now5 a[hidden],.rainbar[hidden]{display:none}
 /* the two boxes about WeeWX and Aurora */
 .app .wks{display:block}.app .wk{display:block;border-radius:16px;padding:14px 16px 16px;margin-bottom:12px}.app .wk h3{font-size:20px}.wk p{padding-top:6px;font-size:16px}.wk p a{color:var(--mint);text-decoration:underline}.wb{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:99px;background:#19f0a0;color:#04122a;font-weight:700;margin-top:12px}

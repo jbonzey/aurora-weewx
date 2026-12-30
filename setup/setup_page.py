@@ -1,8 +1,9 @@
 # setup_page.py - shows the setup questions on a page in the web browser, and starts the installation from there.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.7.2   29-Dec-2026
+# Version 0.8.0   30-Dec-2026
 # Revision history
+#   0.8.0  30-Dec-2026  the backup snow station
 #   0.7.2  29-Dec-2026  tells the page how many files are on their way
 #   0.6.0  28-Dec-2026  snowfall: the official stations and the towns near the owner
 #   0.5.0  28-Dec-2026  checks the older monthly reports
@@ -36,15 +37,15 @@ class Setup(object):
         self.seen, self.lock = time.time(), threading.Lock()
 
     def questions(self):
-        a = {k: v for k, v in self.a.items() if k in self.m.FIELDS and k not in self.m.SECRET}
+        a = {k: v for k, v in self.a.items() if (k in self.m.FIELDS or k == 'snow_kind') and k not in self.m.SECRET}
         h = self.pc.history()
         words = 'Found weather history from %s to today.' % time.strftime('%B %-d, %Y', time.localtime(h[0])) if h[0] else 'There is no weather history yet. It starts now.'
         S = [[t, w, [[x if x != '@history' else words for x in f] for f in L]] for t, w, L in self.m.STEPS]
-        return {'steps': S, 'answers': a, 'had': [k for k in self.m.SECRET if self.a.get(k)], 'sensors': self.m.sensors_here(self.pc), 'version': self.m.state(self.pc).get('version'), 'state': self.state, 'home': self.m.HOME}
+        return {'steps': S, 'answers': a, 'had': [k for k in self.m.SECRET if self.a.get(k)], 'sensors': self.m.sensors_here(self.pc), 'version': self.m.state(self.pc).get('version'), 'state': self.state, 'home': self.m.HOME, 'nobody': self.m.NOBODY}
 
     def take(self, new):
         for k, v in new.items():
-            if k in self.m.FIELDS and isinstance(v, (str, bool, dict, list)) and not (k in self.m.SECRET and not v):      # a blank password = keep the one we have
+            if (k in self.m.FIELDS or k == 'snow_kind' and v in ('airport', 'volunteer')) and isinstance(v, (str, bool, dict, list)) and not (k in self.m.SECRET and not v):      # a blank password = keep the one we have
                 self.a[k] = v
         return self.m.wrong(self.a)
 

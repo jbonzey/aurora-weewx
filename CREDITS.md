@@ -1,6 +1,6 @@
 # Credits
 
-**Aurora for WeeWX was designed and created by John Bonzey** of Auburn, Massachusetts ([auburnweatherlive.com](https://www.auburnweatherlive.com)). It stands on the work of others:
+**Aurora for WeeWX was designed by John Bonzey** of Auburn, Massachusetts ([auburnweatherlive.com](https://www.auburnweatherlive.com)), **and created by Claude**, the AI from Anthropic. It stands on the work of others:
 
 Every website made with Aurora shows these names too: under More, About this site, and on the phone under More.
 
@@ -14,7 +14,8 @@ Every website made with Aurora shows these names too: under More, About this sit
 - **US Census Bureau** and Mike Bostock's [us-atlas](https://github.com/topojson/us-atlas) (ISC license, in `website/aurora/us-atlas-LICENSE.txt`): the outline of the states on the radio map.
 - **National Weather Service** and **NOAA**: forecasts, alerts, the shapes of the counties and forecast zones, the backup radar loop, satellite pictures and the daily extremes for the USA. The daily records it checks those against come from the Regional Climate Centers (ACIS).
 - **Regional Climate Centers** (ACIS, https://www.rcc-acis.org/): NOAA's 1991-2020 normals, and the snowfall of the official stations. Each website names its own stations.
-- **Spotters of the National Weather Service**, **CoCoRaHS** and the volunteers of the Cooperative Observer Program: the snow of today. The storm reports come through the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) of Iowa State University.
+- **[CoCoRaHS](https://www.cocorahs.org/)**, the Community Collaborative Rain, Hail and Snow Network, and its volunteers ([Creative Commons Attribution](https://creativecommons.org/licenses/by/4.0/)): the snow on the ground, and snowfall where their volunteer is the snow station or the backup. Aurora shows the town, never the exact place.
+- **Spotters of the National Weather Service** and the volunteers of its Cooperative Observer Program: snowfall, the snow of today and the snow on the ground. The reports come through the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) of Iowa State University.
 - **[GeoNames](https://www.geonames.org/)** ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)): the list of towns in the setup, `setup/us-towns.txt`, cut down to names and places in the USA. **U.S. Geological Survey**: how high they are.
 - **EPA AirNow** and the state and local agencies that measure: the air quality. Each website names its own agency. AirNow asks for credit, for the readings to be shown unchanged, and for them to be called preliminary ([guidelines](https://docs.airnowapi.org/docs/DataUseGuidelines.pdf)).
 - **[TEMIS](https://www.temis.nl/)**, the Netherlands: the UV forecast. Copyright © KNMI/ESA; https://www.temis.nl/. Each website asks for it once a day.

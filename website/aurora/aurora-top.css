@@ -1,8 +1,9 @@
 /* aurora/aurora-top.css
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.7.0   29-Dec-2026
+   Version 0.8.0   30-Dec-2026
    Revision history
+     0.8.0  30-Dec-2026  no red dot any more
      0.7.0  29-Dec-2026  northern lights (aurora-banner.css); the menu words are buttons; a line above About in the More menu
      0.6.0  28-Dec-2026  the red dot
      0.5.0  28-Dec-2026  the "More" menu
@@ -33,6 +34,5 @@ body{margin:0;background:#04122a}h1,h2,h3,p{margin:0}.fx{display:flex;flex-wrap:
 @media (max-width:700px){.mn{position:relative}.md{position:static}.mp{left:2vw;right:2vw;top:100%}}
 .ftr{background:#030d1f;color:#aebfe0;font:15px/1.5 'Exo 2','Segoe UI',sans-serif;padding:18px 2vw 22px;text-align:center}.ftr a{color:#6ff5c0}
 /* something needs a look: the red dot on the Station button */
-.sdot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#ff3b52;border:2px solid #fff;box-sizing:content-box;margin-left:7px;vertical-align:1px}
 /* the full site on a phone: the name stays on one line */
 @media (max-width:480px){.bn{gap:12px}.b1{font-size:6.3vw}.b2{font-size:3.6vw}.b3{font-size:13px}.bp{flex-basis:23vw;padding:4px 4px 10px}}

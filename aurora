@@ -2,8 +2,9 @@
 # aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.7.4   30-Dec-2026
+# Version 0.8.0   30-Dec-2026
 # Revision history
+#   0.8.0  30-Dec-2026  the snow stations are sorted by who reports on time, a backup for a volunteer, and a word when nobody near reports; status says when the snow station went quiet
 #   0.7.4  30-Dec-2026  the project is called weewx-aurora-website on GitHub now
 #   0.7.2  29-Dec-2026  shows how many files are on their way to the website; says what undo does after a first install; when the web
 #                       host drops the first upload halfway, it waits for the rest
@@ -31,6 +32,7 @@
 Your weather history is only read, never changed. Your answers, passwords and own files are never touched by an update.
 The web host is only logged in to by the upload that WeeWX makes after its reports, once each round, and once by the login test in setup.
 """
+import datetime
 import fcntl
 import getpass
 import hashlib
@@ -272,16 +274,17 @@ STEPS = [
         ('normals_from', 'normals', 'Official station for NOAA\'s normal highs and lows', 'We picked the closest one. In hilly country one at about your own height can fit better. Not sure? Leave it as it is.', 0)]),
     ('Snowfall', 'Your weather station can\'t measure snow, but your website can still show it: today, this winter, and past winters.', [
         ('snow_mode', 'pick', 'Where should your snow numbers come from?', 'You can change this at any time by running the setup again.', 1, [
-            ['auto', 'Automatic', 'Your website gets the official number every day from a snow station near you, and the last 20 winters to start with. Nothing for you to do. You can still change any day yourself.'],
-            ['hand', 'I\'ll measure it myself', 'Best when no snow station is close enough to be right for you. You get a private page to type it in from your phone. Your snow history starts when you do.'],
+            ['auto', 'Automatic', 'Your website gets the official number every day from a snow station near you, and the last 20 winters to start with. Nothing for you to do. You can still use your own number for any day.'],
+            ['hand', 'I\'ll measure it myself', 'Best when no snow station is close enough to be right for you. You get a private page to type it in from your phone. Your snow history starts on the day you do, without past winters to compare with, and you can type in a day you forgot later on.'],
             ['none', 'No snow on my website', 'Snow is left out completely, and nothing about it is ever looked up. It is still in the forecast.']]),
-        ('snow_station', 'stations', 'Which official snow station?', 'Snow can be very different a few miles away. Pick the station most like your own place, not just the closest one. Only stations that are up to date are shown.', 1, None, 'snow_mode=auto'),
+        ('snow_station', 'stations', 'Which snow station?', 'The best one for you is on top: it reports on time, it is close to you, and it is about as high up as you are.', 1, None, 'snow_mode=auto'),
+        ('snow_backup', 'backup', 'A backup, for a day without a number', 'Volunteers have days off. Then your website shows the number of this one, with the name of its town. When your own station sends its number later, that one takes its place.', 0, None, 'snow_station=volunteer'),
         ('snow_today', 'pick', 'What should your website show while it\'s snowing?', 'The official number for today doesn\'t come until tomorrow. Until then, your website can show what people near you have measured.\n'
             '\nThese people are called spotters. Many are trained volunteers who measure the snow and report it to the National Weather Service.\n'
             '\nGood to know:\n\u2022 In a small storm there may be no reports at all.\n\u2022 These numbers are only for today. Tomorrow the official number takes over.\n\u2022 The number can go down if a closer town reports less.', 1, [
             ['closest', 'Use the closest report', 'Best for most people. Your website shows the report nearest to you, with the town and the time. For example: 3.5 in so far today, Oxford, 1:15 pm'],
             ['towns', 'Let me pick the towns', 'You choose the towns and put them in order, best one first. Good if you live in the hills, where the nearest town may get much more or less snow than you.'],
-            ['nothing', 'Don\'t show anything until tomorrow', 'Your website leaves out today\'s snow and shows only official numbers.']], 'snow_mode=auto'),
+            ['nothing', 'Don\'t show anything until tomorrow', 'Your website leaves out today\'s snow and shows only official numbers.']], 'snow_station=airport'),
         ('snow_towns', 'towns', 'Put your towns in order, best one first', 'We use the first town on your list with a report from the last 4 hours. If it has none, we try the next one. The order is yours: distance does not count here.', 1, None, 'snow_today=towns'),
         ('snow_otherwise', 'pick', 'If none of your towns has reported today', '', 1, [['nothing', 'Show nothing', ''], ['closest', 'Use the closest other report', 'At most 15 miles away. The name of the town is always shown.']], 'snow_today=towns'),
         ('snow_password', 'password', 'Make up a snow password', 'For your private page to type in snow, at your website\'s address with /snow-input.php behind it. At least 8 characters. '
@@ -297,20 +300,28 @@ STEPS = [
         ('contact_link', 'text', 'How visitors can reach you', 'Your email address, for example me@example.com, or the address of a contact page. Your website then gets a Contact button. Everybody can see it. Leave blank for no button.', 0),
         ('tip_link', 'text', 'Donation page', 'Some owners let visitors chip in for the costs. If you have a page for that, type its address, for example https://buymeacoffee.com/yourname. Your website then gets a "Support this station" button. Leave blank for no button.', 0),
         ('about', 'area', 'A few words about your station', 'For the About page, in the menu under More. For example what kind of station you have, where it stands and since when. A blank line starts a new paragraph.', 0)]),
-    ('One last thing: may we show off your station?', "Aurora is free, and I build it in my spare time. Seeing other people's stations running it is what makes the work worthwhile.\n"
+    ('One last thing: may we show off your station?', "Aurora is free, and I work on it in my spare time. Seeing other people's stations running it is what makes the work worthwhile.\n"
      "If you like, I'll add your website to the list on auburnweatherlive.com. It's a way for other weather fans to find your site, and it may bring you some extra visitors.\n"
      "- John Bonzey, Auburn, Massachusetts", [
         ('show_off', 'ask', 'Would you like your site listed on auburnweatherlive.com to show others your site?', 'You can be taken off the list at any time. This is exactly what will be shown:', 1, ['Yes, list my site', 'No thanks'])])]
 FIELDS = {f[0]: f for _, _, L in STEPS for f in L}
+NOBODY = 'Nobody within 25 miles of you reports snow every day. The best way to get it right is to measure it yourself.'
 SECRET = [k for k, f in FIELDS.items() if f[1] == 'password']
 
 
+def snow_kind(a):
+    """an airport's day is midnight to midnight, a volunteer measures once a day. Before 0.8.0 only the number of the station was kept: USW is an airport"""
+    s = str(a.get('snow_station') or '')
+    return a.get('snow_kind') or ('airport' if s.startswith('USW') else 'volunteer' if s else '')
+
+
 def shown(a, f):
-    """is this question asked, after the answers so far? f[6] is 'has_webcam' (a yes) or 'snow_mode=auto|hand', and that question has to be asked itself"""
+    """is this question asked, after the answers so far? f[6] is 'has_webcam' (a yes) or 'snow_mode=auto|hand', and that question has to be asked itself.
+    'snow_station=volunteer' goes by the kind of the station that was picked"""
     if len(f) < 7 or not f[6]:
         return True
     k, eq, v = f[6].partition('=')
-    return shown(a, FIELDS[k]) and (a.get(k) in v.split('|') if eq else bool(a.get(k)))
+    return shown(a, FIELDS[k]) and ((snow_kind(a) if k == 'snow_station' else a.get(k)) in v.split('|') if eq else bool(a.get(k)))
 
 
 def suggest(pc):
@@ -480,9 +491,14 @@ def module(name):
 
 
 def snow_stations(a):
-    """[(station number, words)] to pick from, the best one first. [] = none near that is up to date. None = no answer now"""
+    """the ones to pick from, the best one first (choices in aurora_snow.py). [] = none near. None = no answer now"""
+    s = module('aurora_snow')
     try:
-        return module('aurora_snow').choices(float(a['latitude']), float(a['longitude']))
+        feet = float(a['elevation_ft'])
+    except (KeyError, TypeError, ValueError):
+        feet = None
+    try:
+        return s.choices(float(a['latitude']), float(a['longitude']), feet, s.saved_list(os.path.join(HERE, 'setup/snow-people.txt')))
     except Exception:
         return None
 
@@ -544,6 +560,8 @@ def wrong(a):
             e[k] = 'Please choose one of these.'
         elif f[1] == 'stations' and here and not re.match(r'[\w ]{4,24}$', str(v or '')):
             e[k] = 'Please choose a station. When there is none near you, choose "I\'ll measure it myself".'
+        elif f[1] == 'backup' and v and (not here or not re.match(r'[\w ]{4,24}$', str(v)) or v == a.get('snow_station')):
+            a[k] = ''
         elif f[1] == 'towns':
             a[k] = v = [x for x in dict.fromkeys(re.sub(r'[^\w .\'-]', '', str(x)).strip()[:40] for x in (v if isinstance(v, list) else [])) if x][:8]
             if here and not v:
@@ -786,7 +804,7 @@ def new_conf(pc, a):
               'Headline': {'enable': 'false' if own_headline(pc) else 'true'}})
     if a.get('snow_mode') == 'auto':
         towns = a.get('snow_today') == 'towns'
-        A['Snow'] = {'mode': 'auto', 'station': a['snow_station'], 'today': a['snow_today'], 'towns': a['snow_towns'] if towns else [], 'otherwise': a['snow_otherwise'] if towns else 'nothing'}
+        A['Snow'] = {'mode': 'auto', 'station': a['snow_station'], 'backup': a.get('snow_backup') or '' if snow_kind(a) == 'volunteer' else '', 'today': a['snow_today'], 'towns': a['snow_towns'] if towns else [], 'otherwise': a['snow_otherwise'] if towns else 'nothing'}
     elif a.get('snow_mode') == 'hand':
         A['Snow'] = {'mode': 'hand'}
     Q = c.setdefault('Engine', {}).setdefault('Services', {})
@@ -1462,6 +1480,13 @@ def show_status(pc):
     bad = check(a, st['version'])
     good &= row(not bad, 'Website', a['address'] if not bad else '; '.join(bad))
     row(True, 'Version', '%s, since %s' % (st['version'], time.strftime('%b %-d, %Y %-I:%M %p', time.localtime(st['at']))))
+    try:
+        w = json.loads(read(os.path.join(pc.made, 'aurora/snow.json')))
+        if w.get('silent'):
+            d = datetime.date.fromisoformat(w['silent'][0])
+            good &= row(False, 'Snowfall', 'no snow numbers from %s since %s %d.%s To pick another station:  sudo aurora setup' % (w['name'], d.strftime('%B'), d.day, ' The backup, %s, stands in.' % w['backup']['name'] if w.get('backup') else ''))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
     B = st.get('before')
     v = json.loads(read(os.path.join(B, 'what.json')))['version'] if B and os.path.exists(os.path.join(B, 'what.json')) else False
     row(True, 'Going back gives', {None: 'WeeWX without Aurora', False: 'nothing older is kept'}.get(v, 'version %s' % v))
@@ -1476,36 +1501,77 @@ def show_status(pc):
 
 
 # ------------------------------------------------------------------ the questions in this window
+def number_of(n, at):
+    """a number from 1 to n, typed in. Enter = the one between [ ]"""
+    while True:
+        t = input('Number [%d]: ' % (at + 1)).strip()
+        if t.isdigit() and 1 <= int(t) <= n or not t:
+            return int(t) - 1 if t else at
+        print('  >> Please type a number from 1 to %d.' % n)
+
+
+def pick_station(a, k, q, tip):
+    """the snow station, or that the owner measures it himself. Hands back the list"""
+    print('\nLooking at who measures snow near you, and whether they report on time. This can take a minute...')
+    L = snow_stations(a)
+    if L is None and a.get(k):
+        print('  >> The list of snow stations does not answer now. The station you have stays.')
+        return []
+    bad = not any(x['level'] != 'late' for x in L or [])
+    O = [(x['id'], x['title'] + (' (suggested)' if not i and not bad else '') + (' (yours now)' if x['id'] == a.get(k) else ''), ('WARNING: ' if x['level'] == 'late' else '') + x['words']) for i, x in enumerate(L or [])]
+    at = next((i for i, x in enumerate(O) if x[0] == a.get(k)), 0)
+    if bad:
+        print('\n' + (NOBODY if L is not None else 'The list of snow stations does not answer now. You can run the setup again later.'))
+        O = [('hand', "I'll measure it myself" + (' (recommended)' if L is not None else ''), 'You type it in on a private page, and your snow history starts now, without past winters to compare with.')] + O + [('none', 'No snow on my website', '')]
+        at = 0 if L is not None else len(O) - 1
+    print('\n' + q + ('' if bad else '\n  ' + tip))
+    while True:
+        for i, x in enumerate(O):
+            print('  %d = %s%s' % (i + 1, x[1], '. ' + x[2] if x[2] else ''))
+        v = O[number_of(len(O), at)][0]
+        if v in ('hand', 'none'):
+            a['snow_mode'] = v
+            return []
+        x = next(x for x in L if x['id'] == v)
+        if x['level'] != 'late' or input('  >> %s often sends its numbers many days late, so your website would often have no snow for days. Use it anyway? (yes/no): ' % x['title'].split(',')[0]).strip().lower()[:1] == 'y':
+            a[k], a['snow_kind'] = v, x['kind']
+            return L
+
+
+def pick_backup(a, k, q, tip, L):
+    B = next((x['backups'] for x in L or [] if x['id'] == a.get('snow_station')), [])
+    if not B:                                                    # nobody measures at about the same time, or no answer now
+        a[k] = a.get(k) or '' if not L else ''
+        return
+    O = [(b[0], '%s. %s' % (b[1], b[2]) + (' (suggested)' if not i else '')) for i, b in enumerate(B)] + [('', 'No backup')]
+    print('\n' + q + '\n  ' + tip)
+    for i, x in enumerate(O):
+        print('  %d = %s' % (i + 1, x[1]))
+    a[k] = O[number_of(len(O), next((i for i, x in enumerate(O) if x[0] and x[0] == a.get(k)), 0))][0]
+
+
 def ask_here(pc, only=None):
     """only: just these questions (the new ones of an update), without the login test"""
     a = suggest(pc)
     print('\nPress Enter to keep what is between [ ]. Type - to make an answer blank. Ctrl+C stops, and nothing is changed.')
     for title, words, L in STEPS:
-        L = [f for f in L if only is None or f[0] in only]
-        if not L:
+        if only is not None and not any(f[0] in only for f in L):
             continue
         print('\n=== %s ===\n%s' % (title, words))
         for f in L:
             k, kind, q, tip = f[:4]
-            if not shown(a, f):
+            if not shown(a, f) or only is not None and k not in only and k not in wrong(a):    # an answer that is needed now, because of another one
                 continue
             while True:
-                if kind in ('pick', 'stations'):
-                    if kind == 'pick':
-                        O = f[5]
-                    else:
-                        print('\nLooking for snow stations near you...')
-                        O = snow_stations(a)
-                        if not O and a.get(k):                    # no answer now: the one that was chosen before stays
-                            break
-                        if not O:
-                            print('  >> ' + ('There is no official snow station near you that is up to date. You can measure it yourself.' if O == [] else 'The list of snow stations does not answer now.'))
-                            f0 = FIELDS['snow_mode'][5]
-                            a['snow_mode'] = {'y': 'hand', 'n': 'none'}.get(input('Do you want to measure it yourself? No = no snow on your website for now. (yes/no): ').strip().lower()[:1], 'none')
-                            print('  ' + next(x[1] for x in f0 if x[0] == a['snow_mode']))
-                            break
-                        O = [(x[0], x[1] + (' (suggested)' if not i else ''), '') for i, x in enumerate(O)]
-                    at = next((i for i, x in enumerate(O) if x[0] == a.get(k)), 0 if kind == 'stations' or k in ('snow_today', 'snow_otherwise') else None)
+                if kind == 'stations':
+                    snow = pick_station(a, k, q, tip)
+                    break
+                if kind == 'backup':
+                    pick_backup(a, k, q, tip, snow)
+                    break
+                if kind == 'pick':
+                    O = f[5]
+                    at = next((i for i, x in enumerate(O) if x[0] == a.get(k)), 0 if k in ('snow_today', 'snow_otherwise') else None)
                     print('\n' + q + ('\n  ' + tip.replace('\n', '\n  ') if tip else ''))
                     for i, x in enumerate(O):
                         print('  %d = %s%s' % (i + 1, x[1], '. ' + x[2] if x[2] else ''))
@@ -1677,11 +1743,14 @@ def main():
         if a.get('old_reports') and not os.path.isdir(a['old_reports']) and os.path.isdir(os.path.join(pc.own, 'NOAA')):
             a['old_reports'] = ''                                # that folder is gone, but its reports are kept here
         new = [k for k, f in FIELDS.items() if k not in a and f[1] != 'note']
+        if 'snow_backup' in new and a.get('snow_mode') == 'auto':       # 0.8.0 knows who reports on time, so that list is worth another look
+            new.append('snow_station')
         if new and not any(shown(a, FIELDS[k]) for k in new):
             new = []
         if new and sys.stdin.isatty():
             print('This version has something new to ask you.')
             a = ask_here(pc, new)
+            a.setdefault('snow_backup', '')                      # asked once, also when there was nothing to pick
         e = wrong(a)
         if e:
             raise Problem('This version has a question that is not answered yet (%s). Run the update in a terminal window, so it can ask you. Nothing was changed.' % ', '.join(FIELDS[k][2] for k in e))
