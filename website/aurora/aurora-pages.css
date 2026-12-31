@@ -1,8 +1,9 @@
 /* aurora/aurora-pages.css
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.7.0   29-Dec-2026
+   Version 0.8.1   30-Dec-2026
    Revision history
+     0.8.1  30-Dec-2026  the maps that the setup makes for the buoys
      0.7.0  29-Dec-2026  the About page
      0.6.0  28-Dec-2026  the Snowfall line
      0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
@@ -131,6 +132,16 @@ audio{width:100%;margin-top:8px}
 #buoys .bpin>i{width:12px;height:12px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px #04122a;margin:0 0 0 3px;flex:none}#buoys .bpin span{display:flex;align-items:baseline;gap:5px;text-shadow:0 0 3px #04122a,0 0 3px #04122a,0 0 3px #04122a}#buoys .bpin small{font-size:13px;font-weight:400;color:#c9d7f3}
 #buoys .bpin:hover{background:#16356f}#buoys .bpin[aria-pressed=true]{background:#04122a;box-shadow:0 0 0 2px #fff;z-index:2}#buoys .bpin.none>i{background:#8293b5}
 #buoys .bpin.under{flex-direction:column;height:auto;gap:1px;padding:3px 5px;transform:translate(-50%,-9px)}#buoys .bpin.under>i{margin:0}
+/* the maps that setup makes: rings for stations on shore, and six places for a name around its dot */
+#buoys .bpin.shore>i{background:#04122a;border:2.5px solid var(--green)}#buoys .bpin.shore.none>i{background:#04122a;border-color:#8293b5}
+#buoys .bpin.auto.left{flex-direction:row-reverse;padding:0 0 0 5px;transform:translate(calc(-100% + 9px),-12px)}#buoys .bpin.auto.left>i{margin:0 3px 0 0}
+#buoys .bpin.auto.over{flex-direction:column-reverse;height:auto;gap:1px;padding:3px 5px;transform:translate(-50%,calc(-100% + 9px))}#buoys .bpin.auto.over>i,#buoys .bpin.auto.under>i{margin:0}
+#buoys .bpin.auto.ne,#buoys .bpin.auto.se{height:auto;gap:0}#buoys .bpin.auto.ne{align-items:flex-end;transform:translate(-9px,calc(-100% + 9px))}#buoys .bpin.auto.se{align-items:flex-start;transform:translate(-9px,-9px)}
+#buoys .bpin.auto.ne>i{margin-bottom:3px}#buoys .bpin.auto.se>i{margin-top:3px}#buoys .bpin.auto.ne>span{margin-bottom:13px}#buoys .bpin.auto.se>span{margin-top:13px}
+#buoys .bpin.auto.bare>span,#buoys .wind .bpin.none-wind>span{display:none}
+#buoys .bt.over{transform:translate(-50%,-26px)}#buoys .bt.over::before{left:calc(50% - 3px);top:23px}#buoys .bt.under{transform:translate(-50%,6px)}#buoys .bt.under::before{left:calc(50% - 3px);top:-9px}
+#buoys .bt.ne{transform:translate(6px,-20px)}#buoys .bt.ne::before{left:-9px;top:17px}#buoys .bt.se{transform:translate(6px,2px)}#buoys .bt.se::before{left:-9px;top:-5px}#buoys .bt.mid{transform:translate(-50%,-50%)}
+#buoys .bt.home.left::before{left:auto;right:-14px}#buoys .bt.home.over::before{left:calc(50% - 5px);top:21px}#buoys .bt.home.under::before{left:calc(50% - 5px);top:-11px}#buoys .bt.home.ne::before{left:-11px;top:15px}#buoys .bt.home.se::before{left:-11px;top:-7px}
 #buoys .bpin.back{flex-direction:row-reverse;padding:0 0 0 5px;transform:translate(calc(-100% + 9px),-12px)}#buoys .bpin.back>i{margin:0 3px 0 0}
 #buoys .arr{font-style:normal;color:var(--mint);display:inline-block;line-height:1}
 @media (max-width:920px){#buoys .bg{grid-template-columns:minmax(0,1fr)}}

@@ -52,6 +52,7 @@ return [
     // ---- the Station page. Whatever is blank has no button there ----
     'airports'     => [],                    // airports for Airport Weather in the More menu, for example ['KSPI' => 'Springfield, IL', 'KPIA' => 'Peoria, IL']. None = the nearest one above
     'buoys'        => [],                    // ocean and Great Lakes buoys, in the More menu, for example ['45007' => 'South Lake Michigan']
+    'buoy_title'   => 'Ocean Buoys',         // the name of that page. The setup finds the buoys and draws the map by itself; your own list here comes before that
     'madis_id'     => '',                    // your CWOP or MADIS number, for example 'C1234'. Gives a button to your data quality results
     'about'        => '',                    // a few words about your station. A blank line starts a new paragraph
     'about_more'   => [],                    // more boxes on the About page, for example ['The town' => 'A few words about it']

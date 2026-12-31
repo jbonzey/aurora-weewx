@@ -2,8 +2,9 @@
 // more.php - airport weather, ocean buoys, earthquakes, sun and moon, about and contact. The "More" menu opens it
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.0   29-Dec-2026
+// Version 0.8.1   30-Dec-2026
 // Revision history
+//   0.8.1  30-Dec-2026  the page of the buoys can be called Lake Buoys
 //   0.7.0  29-Dec-2026  About and Contact are here now; NOAA Weather Radio has a page of its own
 //   0.5.0  28-Dec-2026  first version; these parts were on the Station and Records pages
 // Every part is only there when the website has it: see au_more() in setup.php
@@ -14,7 +15,7 @@ au_page('more', 'More', 'About this website, airport weather, earthquakes, sun a
 <div class="top"><div><h1>More</h1></div></div>
 <nav class="chips" data-tabs aria-label="On this page"><?php foreach ($tabs as $k => $t) { echo '<a href="#t-', $k, '">', $t, '</a>'; } ?></nav>
 <?php if (isset($tabs['airports'])) { ?><section class="sec" data-tab="airports"><h2>Airport Weather</h2><p>The newest official readings from nearby airports. Pilots call these METAR reports.</p><div id="air"><?= $wait ?></div></section><?php } ?>
-<?php if (isset($tabs['buoys'])) { ?><section class="sec" data-tab="buoys"><h2>Ocean Buoys</h2><p>From the National Data Buoy Center.</p><div id="buoys"><?= $wait ?></div></section><?php } ?>
+<?php if (isset($tabs['buoys'])) { ?><section class="sec" data-tab="buoys"><h2><?= htmlspecialchars($tabs['buoys']) ?></h2><p>From the National Data Buoy Center.</p><div id="buoys"><?= $wait ?></div></section><?php } ?>
 <section class="sec" data-tab="earthquakes"><h2>Earthquakes</h2><p>Magnitude 2 or more within 1,500 miles in the past week.</p><div id="quakes"><?= $wait ?></div></section>
 <section class="sec" data-tab="sky"><h2>Sun and Moon</h2><div class="cols four" id="sky"><p class="panel q">Loading...</p></div></section>
 <section class="sec abt" data-tab="about"><h2>About this site</h2>

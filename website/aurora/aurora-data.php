@@ -2,8 +2,9 @@
 // aurora-data.php - hands the station's numbers to the pages as JSON.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.8.0   30-Dec-2026
+// Version 0.8.1   30-Dec-2026
 // Revision history
+//   0.8.1  30-Dec-2026  a buoy that has sent nothing for over a year is left out
 //   0.8.0  30-Dec-2026  snow with the time it was measured, TBD while the official number is not in, the backup station, and the snow on the ground
 //   0.7.0  29-Dec-2026  snow is compared with the average of the last 20 winters, on every page
 //   0.6.2  29-Dec-2026  a snowfall report over 24 hours is no longer called today's snow
@@ -706,10 +707,36 @@ function aw_buoys(): array
     $rows = aw_buoy_gaps($rows); $was = [];                                // where a buoy is, kept for when it sends nothing
     foreach (is_array($old) ? $old['buoys'] ?? [] : [] as $q) { $was[$q[0]] = $q[3] ?? null; }
     $out = [];
-    foreach ($list as $id => $name) { $out[] = [(string)$id, $name, $rows[$id] ?? null, $at[$id] ?? $was[$id] ?? null]; }
-    $out = ['ok' => true, 'tried' => time(), 'time' => time(), 'list' => implode(' ', array_keys($list)), 'buoys' => $out];
+    $quiet = aw_buoy_quiet(array_map('strval', array_keys(array_diff_key($list, $rows))), is_array($old) && is_array($old['quiet'] ?? null) ? $old['quiet'] : []);
+    foreach ($list as $id => $name) {
+        if (!isset($rows[$id]) && ($quiet['b' . $id][1] ?? false)) { continue; }           // nothing for over a year: left out, until it sends something again
+        $out[] = [(string)$id, $name, $rows[$id] ?? null, $at[$id] ?? $was[$id] ?? $SITE['buoy_map']['at'][$id] ?? null];
+    }
+    $out = ['ok' => true, 'tried' => time(), 'time' => time(), 'list' => implode(' ', array_keys($list)), 'buoys' => $out, 'quiet' => $quiet];
     @file_put_contents($keep, json_encode($out), LOCK_EX);
     return $out;
+}
+
+// Which of the silent buoys have sent nothing for over a year: ['b44039' => [when we looked, true]]. The Data Buoy Center lists the years each one has data for.
+// Buoys on the Great Lakes are taken out of the water every winter, so a few silent months say nothing. The years of last year are complete in spring,
+// so until April one year more is allowed. Each silent buoy is looked up once a week, two at a time. No answer, or no years at all: it stays, in gray
+function aw_buoy_quiet(array $silent, array $had): array
+{
+    $keep = []; $n = 0; $y = (int)gmdate('Y') - ((int)gmdate('n') < 4 ? 2 : 1);
+    foreach ($silent as $id) {
+        $h = $had['b' . $id] ?? null; $h = is_array($h) && count($h) === 2 ? $h : null;
+        if ($h !== null && time() - (int)$h[0] < 604800) { $keep['b' . $id] = $h; continue; }
+        if ($h !== null) { $keep['b' . $id] = $h; }
+        if (++$n > 2) { continue; }
+        $c = curl_init((getenv('AW_BUOY_PAST') ?: 'https://www.ndbc.noaa.gov/station_history.php?station=') . strtolower($id));
+        curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_TIMEOUT => 6, CURLOPT_FOLLOWLOCATION => true, CURLOPT_ENCODING => '', CURLOPT_USERAGENT => $GLOBALS['SITE']['agent']]);
+        $t = curl_exec($c);
+        if (!is_string($t) || curl_getinfo($c, CURLINFO_RESPONSE_CODE) !== 200 || stripos($t, $id) === false) { continue; }
+        preg_match_all('/' . preg_quote($id, '/') . 'h(\d{4})\.txt/i', $t, $m);
+        $now = preg_match('~dir=data/stdmet/~', $t) === 1;                   // months of this year
+        $keep['b' . $id] = [time(), !$now && $m[1] && max(array_map('intval', $m[1])) < $y];
+    }
+    return $keep;
 }
 
 // What a buoy's newest report leaves out (waves, trend and so on), from its own list of the past two hours.

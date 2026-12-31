@@ -1,8 +1,9 @@
 /* The phone version. Uses the shared parts of aurora-pages.js (window.AW). Reads only.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.8.0   30-Dec-2026
+   Version 0.8.1   30-Dec-2026
    Revision history
+     0.8.1  30-Dec-2026  the words of a day go with its picture; tonight has one number
      0.8.0  30-Dec-2026  the main screen has a line for each day instead of the small radar; snow with the time it was measured
      0.7.7  30-Dec-2026  one or two alerts stand on the small radar, more of them below it
      0.6.3  29-Dec-2026  a long list of alerts below the radar map stays in view: the map gets lower once, and then keeps still
@@ -62,12 +63,16 @@ setInterval(function(){if(document.hidden)return;S.n--;tick();if(S.n<=0){pull();
 var KIND={rain:['rain',1],mix:['rain and snow',1],ice:['ice',1],sun:['sunny',1],clear:['clear',0],partnight:['partly cloudy',0],part:['partly cloudy',1],cloud:['cloudy',1],snow:['snow',1],storm:['thunderstorm',1],fog:['fog',1]},COL=['#c0a5ff','#6fdcff','#ff9adb','#ffe07a','#6ff5c0'];
 function ends(t){var d=new Date(t),z=A.tz(d,{hour:'numeric',minute:'2-digit'}).replace(':00','').replace(' AM',' am').replace(' PM',' pm'),n=A.tz(Date.now(),{dateStyle:'short'})===A.tz(d,{dateStyle:'short'});return ' until '+z+(n?'':' '+A.tz(d,{weekday:'short'}));}
 /* a few words for one day: "A slight chance of light snow before 1pm, then mostly cloudy" -> "Slight chance of snow" */
-function brief(t,k){t=t.replace(/[,.;].*$/,'').replace(/\s+(then|before|after|between|until|into|from|during|through|this|early|late|mainly|with|when|in the|at|on|near|over)\b.*$/i,'').replace(/^an? /i,'').replace(/\b(light|isolated|scattered|patchy|areas of|areas) /ig,'').replace(/showers and thunderstorms/i,'thunderstorms').replace(/\bchance (?!of\b)/i,'chance of ').trim().toLowerCase();
+function brief(t,k){t=t.replace(/[,.;].*$/,'').replace(/\s+(then|before|after|between|until|into|from|during|through|this|early|late|mainly|with|when|in the|at|on|near|over)\b.*$/i,'').replace(/,? and (?:an? )?(?:high|low)\b.*$/i,'').replace(/^an? /i,'').replace(/\b(light|isolated|scattered|patchy|areas of|areas) /ig,'').replace(/showers and thunderstorms/i,'thunderstorms').replace(/\bchance (?!of\b)/i,'chance of ').trim().toLowerCase();
 if(t.length<3||t.length>30)t=k;return t.charAt(0).toUpperCase()+t.slice(1);}
+/* the words go with the picture: a snow cloud with "Partly sunny" becomes "Chance of snow" */
+var WET=/rain|shower|drizzle|snow|flurr|sleet|\bice\b|icy|freez|wintry|storm|fog/i;function match(w,d,k){if(!/^(rain|mix|ice|snow|storm|fog)$/.test(d.kind)||WET.test(w))return w;
+var m=/\bchance (?:of|for) (?:a |some |an? inch of )?((?:light |heavy |freezing |rain |snow |and |or |showers? |thunder)*(?:rain|snow|showers|sleet|ice|storms|thunderstorms|flurries|drizzle))\b/i.exec(d.brief||'')||/\bchance (?:of|for) ((?:light |heavy |freezing |rain |snow |and |or )*(?:rain|snow|showers|sleet|ice|storms|thunderstorms|flurries|drizzle))\b/i.exec(d.text||'');
+w=m?'chance of '+m[1].toLowerCase().replace(/^light /,''):k;if(w.length>30)w=k;return w.charAt(0).toUpperCase()+w.slice(1);}
 var HL=null,AL=null;function news(){A.get(A.bust(BASE+'headline.json')).then(function(w){var ok=w&&w.headline&&Array.isArray(w.cards)&&w.cards.length===5,bad=!ok||Date.now()-new Date(w.checked)>14*36e5;
 if(!ok&&news.had)return;if(ok)news.had=1;HL=ok?w:null;news.tried=1;
 $('nh').textContent=bad?'The forecast is not updating right now':w.headline;
-$('five').replaceChildren.apply($('five'),bad?[]:w.cards.map(function(d,i){var k=KIND[d.kind]||['cloudy',1],nm=d.day&&d.hol?d.day+', '+d.hol:d.name,lo=d.low!=null?d.low:(/\blow (?:around |near |of |about )?(-?\d+)/i.exec(d.text||'')||[])[1],wd=brief(d.brief||(d.text||'').split('.')[0],k[0]);
+$('five').replaceChildren.apply($('five'),bad?[]:w.cards.map(function(d,i){var k=KIND[d.kind]||['cloudy',1],nm=d.day&&d.hol?d.day+', '+d.hol:d.name,lo=d.low!=null?d.low:(/\blow (?:around |near |of |about )?(-?\d+)/i.exec(d.text||'')||[])[1],wd=match(brief(d.brief||(d.text||'').split('.')[0],k[0]),d,k[0]);if(/night/i.test(d.name||'')||!i&&+lo===+d.temp)lo=null;
 return el('a',{href:'#forecast','aria-label':nm+', '+wd+(d.temp==null?'':', '+d.temp+' degrees')+(lo==null?'':', at night '+lo)},el('b',{text:nm,cls:nm.length<13?'sh':''}),A.icon(k[0],!!k[1],34),el('span',{text:wd}),el('strong',{text:d.temp==null?NO:d.temp+D,style:'color:'+COL[i]}),el('small',{text:lo==null?'':lo+D}));}));bars();});}
 /* watches and warnings: the WeeWX computer's list, or a newer one from aurora-alerts.php, which asks the Weather Service when the saved lists are over 2 minutes old */
 function warn(){A.get(A.bust(BASE+'aurora-alerts.php'),'json',20000).then(function(d){if(d&&d.ok&&Array.isArray(d.alerts)){AL=d;bars();}});}

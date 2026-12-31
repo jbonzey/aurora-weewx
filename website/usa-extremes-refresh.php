@@ -2,8 +2,9 @@
 // usa-extremes-refresh.php - the warmest, coldest and wettest place in the USA, for the front page.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.7   30-Dec-2026
+// Version 0.8.1   30-Dec-2026
 // Revision history
+//   0.8.1  30-Dec-2026  the checks are always finished, also on a web host that stops a page once it has answered
 //   0.7.7  30-Dec-2026  the places around it decide; tried on 131 days of 2026
 //   0.7.6  30-Dec-2026  leaves out a broken thermometer that got through: far from every place around it, or standing still all day
 //   0.6.0  28-Dec-2026  the old numbers stay up, with their own day, until the new ones have passed their checks
@@ -47,7 +48,8 @@ if ($data !== false && $rc == '200') {
     echo "STATUS: SUCCESS\n";
     // The checks can take half a minute and the timed job waits only 10 seconds, so it gets its answer first.
     // ?show=1 waits for the checks and prints them (go-live.sh). The last ones are always in cache/usa-check.txt
-    if (empty($_GET['show'])) { usa_answer(); }
+    // The station's own WeeWX waits too: some web hosts stop a page as soon as it has answered, and then the checks were never finished (0.8.1)
+    if (empty($_GET['show']) && !str_contains((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 'weewx-aurora-website')) { usa_answer(); }
     ob_start();
     usa_pick($data, $cacheFileDir . 'usa-extremes.json');
     $said = (string)ob_get_clean();

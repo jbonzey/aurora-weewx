@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.8.0   30-Dec-2026
+// Version 0.8.1   30-Dec-2026
 // Revision history
+//   0.8.1  30-Dec-2026  the page of the buoys can be called Lake Buoys
 //   0.8.0  30-Dec-2026  designed by John Bonzey, created by Claude; credits for the snow on the ground; no red dot any more
 //   0.7.7  30-Dec-2026  the makers of the map stand in the bottom line, because the credits on the map go away after 5 seconds
 //   0.7.4  30-Dec-2026  the project is called weewx-aurora-website on GitHub now
@@ -33,7 +34,7 @@ const AU_DEFAULTS = [
     'airport' => '', 'radar' => '', 'radar_name' => '', 'satellite' => '', 'other_places' => [],
     'max_gust' => 120, 'snow' => false, 'snow_from' => '', 'snow_key' => '', 'snow_salt' => '',
     'webcam' => '', 'webcam_video' => '', 'webcam_words' => '',
-    'airports' => [], 'buoys' => [], 'buoy_map' => [], 'madis_id' => '', 'sensor_names' => [], 'sensor_title' => 'Extra sensors', 'sensors_on_front' => true,
+    'airports' => [], 'buoys' => [], 'buoy_map' => [], 'buoy_title' => 'Ocean Buoys', 'madis_id' => '', 'sensor_names' => [], 'sensor_title' => 'Extra sensors', 'sensors_on_front' => true,
     'about' => '', 'about_more' => [], 'thanks' => '', 'contact_form' => '', 'radio_words' => '',
     'tip_link' => '', 'contact_link' => '', 'radio_link' => '', 'radio_name' => '', 'radio_auto' => true, 'own_pages' => [], 'base' => '',
 ];
@@ -219,7 +220,7 @@ function au_more(array $s): array
 {
     $o = [];
     if ($s['airports']) { $o['airports'] = 'Airport Weather'; }
-    if ($s['buoys']) { $o['buoys'] = 'Ocean Buoys'; }
+    if ($s['buoys']) { $o['buoys'] = trim((string)$s['buoy_title']) ?: 'Ocean Buoys'; }
     $o += ['earthquakes' => 'Earthquakes', 'sky' => 'Sun and Moon', 'about' => 'About this site'];
     return $s['contact_form'] !== '' ? $o + ['contact' => 'Contact'] : $o;
 }

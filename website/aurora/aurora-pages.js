@@ -1,8 +1,9 @@
 /* Shared script of the inner pages: Radar, Forecast, Webcam, Graphs, Records, Station. Also used by the phone version.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.8.0   30-Dec-2026
+   Version 0.8.1   30-Dec-2026
    Revision history
+     0.8.1  30-Dec-2026  rings for stations on shore on the map of the buoys
      0.8.0  30-Dec-2026  who measures the snow; a storm typed in as one number is not the biggest day; the days of the backup station
      0.7.0  29-Dec-2026  the NOAA Radio page; About and Contact on the More page; snow is compared with the average of the last 20 winters
      0.6.3  29-Dec-2026  the satellite picture for Hawaii
@@ -339,22 +340,22 @@ return nws('/stations/'+a[0]+'/observations?limit=15').then(function(l){earlier(
 clear('air').append(table([['Airport','l'],['Weather','l w'],['Temperature'],['Wind'],['Visibility'],['Barometer'],['Time']],AP.map(function(a,i){var p=R[i]&&R[i].properties,g=function(k,f){return p&&p[k]&&p[k].value!=null?f(p[k].value):null;},v=g('visibility',function(v){return v/1609.344;});
 return [[a[1],a[0]],p&&p.textDescription||'',num(g('temperature',function(v){return v*1.8+32;}),0,D),windy(p),v==null?NO:v>=9.9?'10 miles or more':v<.95?v.toFixed(2)+' mile':v.toFixed(0)+' miles',num(p&&p.baro!=null?p.baro:g('barometricPressure',function(q){return q*.0002953;}),2),p?when(p.timestamp):''];}),'Nearby airports'));});});});
 /* ---- ocean and lake buoys: one buoy's readings and the table, and a map for owners who have a picture of their coast (buoy_map in the settings) ---- */
-var BM=CFG.buoyMap||null;
+var BM=CFG.buoyMap||null;function ashore(b){return !!BM&&(BM.shore||[]).indexOf(b)>=0;}
 function arrow(a){var i=el('i',{cls:'arr','aria-hidden':'true',text:'\u2191'});i.style.transform='rotate('+(a+180)+'deg)';return i;}
 function buoys(d){var NA='n/a',put=function(e,la,lo){e.style.left=(lo-BM.west)/BM.wide*100+'%';e.style.top=(BM.north-la)/BM.high*100+'%';return e;},gone=function(r){return !r||Date.now()/1000-r[0]>21600;};
 var deg=function(v){return v==null?NA:num(v,0,D);},wind=function(r){return r[4]==null?null:r[4]<.5?'Calm':(dir(r[3])+' '+num(r[4],0)).trim();},tr=function(v){return v==null?NA:(v>0?'+':'')+num(v,2);};
 var KIND=[['Water',function(r){return r[2]==null?null:num(r[2],0,D);},'Water temperature'],['Air',function(r){return r[1]==null?null:num(r[1],0,D);},'Air temperature'],['Wind',function(r){return wind(r);},'Wind in mph. The arrow points the way the wind is blowing.'],['Waves',function(r){return r[6]==null?null:num(r[6],1,' ft');},'Wave height in feet']];
-var map=el('div',{cls:'bm'},el('img',{src:BM?BM.picture:'',alt:BM&&BM.words||'Map of the coast'})),note=el('p',{cls:'bnote',role:'status'}),card=el('div',{cls:'panel bc'}),pick=el('div',{cls:'chips',role:'group','aria-label':'What the map shows'}),pins={},now=0;
+var map=el('div',{cls:'bm'},el('img',{src:BM?BM.picture:'',alt:BM&&BM.words||'Map of the coast'})),note=el('p',{cls:'bnote',role:'status'}),card=el('div',{cls:'panel bc'}),pick=el('div',{cls:'chips',role:'group','aria-label':'What the map shows'}),pins={},now=0,ring=d.buoys.some(function(b){return ashore(b[0]);}),word=ring?' stations':' buoys';
 if(BM)(BM.towns||[]).forEach(function(t){map.append(put(el('span',{cls:'bt '+t[3],text:t[0]}),t[1],t[2]));});
-if(BM)d.buoys.forEach(function(b){var p=b[3];if(!p)return;var e=put(el('button',{type:'button',cls:'bpin'+(BM&&BM.labels&&BM.labels[b[0]]?' '+BM.labels[b[0]]:'')},el('i'),el('span')),p[0],p[1]);e.onclick=function(){show(b);};pins[b[0]]=e;map.append(e);});
+if(BM)d.buoys.forEach(function(b){var p=BM.at&&BM.at[b[0]]||b[3];if(!p)return;var e=put(el('button',{type:'button',cls:'bpin'+(BM&&BM.labels&&BM.labels[b[0]]?' '+BM.labels[b[0]]:'')+(ashore(b[0])?' shore':'')+(BM&&BM.at?' auto':'')},el('i'),el('span')),p[0],p[1]);e.onclick=function(){show(b);};pins[b[0]]=e;map.append(e);});
 KIND.forEach(function(k,i){pick.append(el('button',{type:'button',text:k[0],onclick:function(){kind(i);}}));});
 function kind(i){now=i;var n=0,all=0;Array.from(pick.children).forEach(function(c,j){c.setAttribute('aria-pressed',i===j);});
 d.buoys.forEach(function(b){var e=pins[b[0]],r=b[2],v=gone(r)?null:KIND[i][1](r);if(!e)return;all++;if(v!=null)n++;e.classList.toggle('none',v==null);e.lastChild.replaceChildren(el('small',{text:b[0]}));if(v!=null)e.lastChild.append(el('b',{text:v}),i===2&&r[3]!=null&&r[4]>=.5?arrow(r[3]):'');e.setAttribute('aria-label',b[1]+', '+b[0]+': '+KIND[i][0]+' '+(v==null?'no reading':v));});
-note.textContent=KIND[i][2].replace(/\.$/,'')+'. '+(n<all?n+' of '+all+' buoys have it right now. The gray ones do not.':'All '+all+' buoys have it right now.');}
+note.textContent=KIND[i][2].replace(/\.$/,'')+'. '+(n<all?n+' of '+all+word+' have it right now. The gray ones do not.':'All '+all+word+' have it right now.')+(ring?' Rings are stations on shore.':'');map.classList.toggle('wind',i===2);}
 function show(b){var r=b[2];Object.keys(pins).forEach(function(k){pins[k].setAttribute('aria-pressed',k===b[0]);});
-card.replaceChildren(el('h3',{text:b[1]}),el('p',{cls:'q',text:'Buoy '+b[0]+(r?', '+when(r[0]*1000):'')}));
-if(!r)card.append(el('p',{text:'No recent report from this buoy.'}));else card.append(kv('Air',deg(r[1])),kv('Water',deg(r[2])),kv('Wind',r[4]==null?NA:wind(r)+(r[4]<.5?'':' mph')),kv('Gusts',r[5]==null?NA:num(r[5],0,' mph')),kv('Waves',r[6]==null?NA:num(r[6],1,' ft')),kv('Time between waves',r[7]==null?NA:num(r[7],0,' seconds')),kv('Barometer',r[8]==null?NA:num(r[8],2)),kv('Trend',tr(r[9])));
-card.append(el('p',{cls:'bl'},el('a',{href:'https://www.ndbc.noaa.gov/station_page.php?station='+b[0],target:'_blank',rel:'noopener',text:'This buoy at NOAA'})));}
+card.replaceChildren(el('h3',{text:b[1]}),el('p',{cls:'q',text:(ashore(b[0])?'Shore station ':'Buoy ')+b[0]+(r?', '+when(r[0]*1000):'')}));
+if(!r)card.append(el('p',{text:ashore(b[0])?'No recent report from this station.':'No recent report from this buoy.'}));else card.append(kv('Air',deg(r[1])),kv('Water',deg(r[2])),kv('Wind',r[4]==null?NA:wind(r)+(r[4]<.5?'':' mph')),kv('Gusts',r[5]==null?NA:num(r[5],0,' mph')),kv('Waves',r[6]==null?NA:num(r[6],1,' ft')),kv('Time between waves',r[7]==null?NA:num(r[7],0,' seconds')),kv('Barometer',r[8]==null?NA:num(r[8],2)),kv('Trend',tr(r[9])));
+card.append(el('p',{cls:'bl'},el('a',{href:'https://www.ndbc.noaa.gov/station_page.php?station='+b[0],target:'_blank',rel:'noopener',text:ashore(b[0])?'This station at NOAA':'This buoy at NOAA'})));}
 var rows=d.buoys.map(function(b){var r=b[2],c=el('span',{},el('a',{href:'https://www.ndbc.noaa.gov/station_page.php?station='+b[0],target:'_blank',rel:'noopener',text:b[1]}));if(!r)return [b[0],c,NA,NA,NA,NA,NA,NA,'No recent report'];
 return [b[0],c,deg(r[1]),deg(r[2]),r[4]==null?NA:[wind(r)+(r[4]<.5?'':' mph'),r[5]?'gusts '+num(r[5],0):''],r[6]==null?NA:[num(r[6],1,' ft'),r[7]?'every '+num(r[7],0)+' seconds':''],r[8]==null?NA:num(r[8],2),tr(r[9]),when(r[0]*1000)];});
 clear('buoys').append(el('div',{cls:'bg'},BM?el('div',{cls:'panel bmap'},pick,map,note):el('div',{cls:'chips',role:'group','aria-label':'Choose a buoy'},d.buoys.map(function(b){var e=el('button',{type:'button',text:b[1],onclick:function(){show(b);}});pins[b[0]]=e;return e;})),card,table([['ID'],['Buoy','l'],['Air'],['Water'],['Wind'],['Waves'],['Barometer'],['Trend'],['Time']],rows,'Ocean buoys'),el('p',{cls:'note',text:'When a buoy\u2019s newest report leaves something out, its last reading from the past two hours is shown. Trend is the barometer\u2019s change over 3 hours, sent once an hour.'})));

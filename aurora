@@ -2,8 +2,9 @@
 # aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.0   30-Dec-2026
+# Version 0.8.1   30-Dec-2026
 # Revision history
+#   0.8.1  30-Dec-2026  asks about buoys near the water, looks whether the webcam picture is there, and Enter always leads to an answer that works
 #   0.8.0  30-Dec-2026  the snow stations are sorted by who reports on time, a backup for a volunteer, and a word when nobody near reports; status says when the snow station went quiet. Everything that takes a while
 #                       shows its steps, what it is doing right now, and a clock
 #   0.7.4  30-Dec-2026  the project is called weewx-aurora-website on GitHub now
@@ -35,6 +36,7 @@ The web host is only logged in to by the upload that WeeWX makes after its repor
 """
 import contextlib
 import datetime
+import email.utils
 import fcntl
 import getpass
 import hashlib
@@ -423,12 +425,13 @@ STEPS = [
         ('snow_password', 'password', 'Make up a snow password', 'For your private page to type in snow, at your website\'s address with /snow-input.php behind it. At least 8 characters. '
             'If you picked Automatic, you never have to use that page. It is only there in case you want to change a day. You can leave this blank then, and there is no such page.', 0, None, SNOW_ON)]),
     ('Webcam', 'No is fine. Then it is left out of the website, and the rest fills the space.', [
-        ('has_webcam', 'yes', 'Do you have a webcam?', '', 1),
-        ('webcam', 'text', 'Where is the newest picture?', 'On your website, for example webcam/latest.jpg, or a full https address', 1, None, 'has_webcam'),
+        ('has_webcam', 'yes', 'Do you have a webcam picture online?', 'It has to be one picture with a file name that never changes, for example latest.jpg. Each new picture takes the place of the old one.', 1),
+        ('webcam', 'webcam', 'The address of that picture', 'For example https://www.example.com/webcam/latest.jpg. If it is on this same website, webcam/latest.jpg is enough.', 1, None, 'has_webcam'),
         ('webcam_video', 'text', 'A time lapse video', 'For example webcam/timelapse.mp4. Leave blank for none.', 0, None, 'has_webcam')]),
     ('Extra sensors', 'These gave a reading in the last 7 days. Tick the ones people may see, and give each a name.', [
         ('sensors', 'sensors', 'Your extra sensors', '', 0)]),
     ('Extras', 'All of these can stay blank. A blank one is not shown.', [
+        ('has_buoys', 'yes', 'Do you want the buoys near you on your website?', 'You live close enough to the water. Your website then gets a page with a map, your town in the middle, and the water temperature, wind and waves around you. Aurora finds the buoys by itself.', 0, None, 'water'),
         ('madis_id', 'text', 'Do you send your readings to CWOP? Your station number', CWOP, 0),
         ('contact_link', 'text', 'How visitors can reach you', 'Your email address, for example me@example.com, or the address of a contact page. Your website then gets a Contact button. Everybody can see it. Leave blank for no button.', 0),
         ('tip_link', 'text', 'Donation page', 'Some owners let visitors chip in for the costs. If you have a page for that, type its address, for example https://buymeacoffee.com/yourname. Your website then gets a "Support this station" button. Leave blank for no button.', 0),
@@ -454,13 +457,60 @@ def shown(a, f):
     if len(f) < 7 or not f[6]:
         return True
     k, eq, v = f[6].partition('=')
+    if k == 'water':                                             # close enough to buoys, and no page of the owner's own for them
+        return bool(near_buoys(a, False)) and not KNOWN['own_buoys']
     return shown(a, FIELDS[k]) and ((snow_kind(a) if k == 'snow_station' else a.get(k)) in v.split('|') if eq else bool(a.get(k)))
+
+
+KNOWN = {'own_buoys': False, 'asking': False}                   # the owner's own settings have buoys already; the questions are being asked now
+
+
+def near_buoys(a, map=True, cache={}):
+    """(settings for the website, the map), or None far from the water. Drawn on this computer, nothing is asked anywhere (setup/buoys.py).
+    Without the map: only which ones there are, that takes no time"""
+    k = (map, str(a.get('latitude')), str(a.get('longitude')), a.get('town') or '' if map else '')
+    if k not in cache:
+        try:
+            sys.path.insert(0, os.path.join(HERE, 'setup'))
+            import buoys
+            cache[k] = buoys.settings(float(k[1]), float(k[2]), k[3] or 'Home') if map else buoys.around(float(k[1]), float(k[2]))
+        except (ValueError, OSError, ImportError, KeyError, IndexError):
+            cache[k] = None
+        finally:
+            sys.path.pop(0)
+    return cache[k]
+
+
+def look_webcam(a):
+    """(good, words): is there a picture at that address now"""
+    u = a.get('webcam') or ''
+    if not re.match(r'https?://', u):
+        u = str(a.get('address') or '').rstrip('/') + '/' + u.lstrip('/')
+    try:
+        with urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0 (Aurora for WeeWX setup)'}), timeout=15) as r:
+            head, kind, when, away = r.read(64), r.headers.get('Content-Type', ''), r.headers.get('Last-Modified'), r.geturl()
+    except urllib.error.HTTPError as e:
+        return False, 'There is no picture at %s (the server says %s).' % (u, e.code)
+    except (OSError, ValueError) as e:
+        return False, 'No answer from %s (%s).' % (u, str(getattr(e, 'reason', e))[:80])
+    if away.startswith('http:') and not str(a.get('address') or '').startswith('http:'):
+        return False, 'That address leads to one without https, and browsers do not show such a picture on your website.'
+    if not (head[:3] == b'\xff\xd8\xff' or head[:8] == b'\x89PNG\r\n\x1a\n' or head[:4] == b'GIF8' or head[:4] == b'RIFF' and head[8:12] == b'WEBP'):
+        return False, 'There is something at that address, but it is not a picture (%s). It has to be the picture itself, not a page with the picture on it.' % (kind.split(';')[0] or 'unknown')
+    try:
+        n = max(0, time.time() - email.utils.parsedate_to_datetime(when).timestamp())
+    except (TypeError, ValueError):
+        return True, 'The picture is there.'
+    if n > 86400:
+        return True, 'The picture is there, but it is %d day%s old. Your website shows it as the newest one.' % (n // 86400, '' if n < 172800 else 's')
+    return True, 'The picture is there, %s old.' % ('less than a minute' if n < 60 else '%d minute%s' % (n // 60, '' if n < 120 else 's') if n < 7200 else '%d hours' % (n // 3600))
 
 
 def suggest(pc):
     """the answers so far, or what WeeWX already knows"""
     a = answers(pc)
     if a:
+        a.setdefault('has_buoys', True)
         return a
     c = pc.load()
     s = c.get('Station', {})
@@ -479,7 +529,7 @@ def suggest(pc):
     loc = ', '.join(loc) if isinstance(loc, list) else loc
     m = re.search(r"([A-Za-z .'-]+), *(%s|[A-Z]{2})\b" % '|'.join(sorted(STATES, key=len, reverse=True)), loc)
     a = {'name': loc, 'town': m.group(1).strip() if m else '', 'state': STATES.get(m.group(2), m.group(2)) if m else '', 'latitude': s.get('latitude', ''), 'longitude': s.get('longitude', ''),
-         'elevation_ft': feet, 'timezone': zone, 'address': s.get('station_url', ''), 'ftp_method': 'ftps', 'ftp_path': '/public_html', 'sensors': {}}
+         'elevation_ft': feet, 'timezone': zone, 'address': s.get('station_url', ''), 'ftp_method': 'ftps', 'ftp_path': '/public_html', 'sensors': {}, 'has_buoys': True}
     f = c.get('StdReport', {}).get('FTP', {})                            # WeeWX's own uploader knows the login already
     if f.get('server') and 'replace' not in str(f.get('server')).lower():
         a.update(ftp_host=f.get('server', ''), ftp_user=f.get('user', ''), ftp_path=f.get('path', '/public_html'))
@@ -682,7 +732,7 @@ def wrong(a):
     for k, f in FIELDS.items():
         here = shown(a, f)
         v = a.get(k)
-        if f[1] in ('text', 'password', 'area'):
+        if f[1] in ('text', 'password', 'area', 'webcam'):
             v = '' if v is None else str(v).strip()
             a[k] = v
             if f[4] and here and not v:
@@ -745,6 +795,8 @@ def wrong(a):
     for k in ('webcam', 'webcam_video'):
         if a.get('has_webcam') and a.get(k) and (re.search(r'\s|\.\.', a[k]) or re.match(r'(?!https?:)\w+:', a[k])):
             e[k] = 'For example webcam/latest.jpg, or a full https address'
+        elif a.get('has_webcam') and a.get(k, '').startswith('http:') and KNOWN['asking']:      # one from before 0.8.1 does not stop an update
+            e[k] = 'It has to begin with https:// . Browsers do not show a picture without the s on your website.'
     if a.get('madis_id') and not re.match(r'\w{3,12}$', a['madis_id']):
         e['madis_id'] = 'Only letters and numbers, for example CW1234'
     if str(a.get('old_reports') or '').startswith('~/'):
@@ -993,6 +1045,8 @@ def php(v):
         return repr(v)
     if isinstance(v, dict):
         return '[' + ', '.join('%s => %s' % (php(str(k)), php(x)) for k, x in v.items()) + ']'
+    if isinstance(v, (list, tuple)):
+        return '[' + ', '.join(php(x) for x in v) + ']'
     return "'" + str(v).replace('\\', '\\\\').replace("'", "\\'") + "'"
 
 
@@ -1010,6 +1064,9 @@ def settings_php(a):
             s['snow_salt'] = a['snow_salt']
             s['snow_key'] = hashlib.pbkdf2_hmac('sha256', a['snow_password'].encode(), a['snow_salt'].encode(), 100000).hex()
     s.update({k: a[k] for k in ('radio_link', 'radio_name') if a.get('radio_link') and a.get(k)})      # one that was typed in before 0.4.3 stays
+    if a.get('has_buoys') and not KNOWN['own_buoys'] and near_buoys(a, False):
+        FB.now('Drawing the map for the buoys')
+        s.update(near_buoys(a)[0])
     if a.get('banner_photo'):
         s.update(banner_photo=a['banner_photo'], banner_photo_words=a.get('banner_photo_words', ''))
     return ("<?php\n// The settings of this website, made by the setup. Do not change this file: run  sudo aurora setup  again.\n"
@@ -1063,8 +1120,14 @@ def put_site(pc, release, a):
     t = os.path.join(pc.site, 'aurora', 'list-me.json')
     if not os.path.exists(t) or read(t) != list_file(a):
         write(t, list_file(a))
+    mine = ['aurora-settings.php', 'aurora/list-me.json']
+    if "'buoy_map'" in s:
+        mine.append('aurora/aurora-coast-map.svg')
+        t = os.path.join(pc.site, mine[-1])
+        if not os.path.exists(t) or read(t) != near_buoys(a)[1]:
+            write(t, near_buoys(a)[1])
     for n, p in tree(pc.site).items():
-        if n not in new and n not in ('aurora-settings.php', 'aurora/list-me.json'):
+        if n not in new and n not in mine:
             os.remove(p)
     if a.get('old_reports') and os.path.isdir(a['old_reports']):  # older NOAA reports, never over a newer one of WeeWX. Only the ones that can be read
         fine, kept = look_reports(a['old_reports'])[0], look_reports(os.path.join(pc.own, 'NOAA'))[0] if os.path.isdir(os.path.join(pc.own, 'NOAA')) else {}
@@ -1729,21 +1792,27 @@ def pick_station(a, k, q, tip):
     O = [(x['id'], x['title'] + (' (suggested)' if not i and not bad else '') + (' (yours now)' if x['id'] == a.get(k) else ''), ('WARNING: ' if x['level'] == 'late' else '') + x['words']) for i, x in enumerate(L or [])]
     if a.get(k) and not any(x[0] == a[k] for x in O):            # not in our list, for example because he stopped last winter
         O.insert(0, (a[k], 'Keep the station you have now', ''))
-    at = next((i for i, x in enumerate(O) if x[0] == a.get(k)), 0)
+    at, better = next((i for i, x in enumerate(O) if x[0] == a.get(k)), 0), ''
+    if a.get(k) and not bad and (O[at][0] not in [x['id'] for x in L] or L[at]['level'] == 'late'):    # Enter has to lead to one that works
+        better = 'The station you have now%s. %s is better. Press Enter to switch to it.' % (
+            ', %s, often sends its numbers many days late' % L[at]['title'].split(',')[0] if O[at][0] in [x['id'] for x in L] else ' is not on our list of the ones that report on time', L[0]['title'].split(',')[0])
+        at = next(i for i, x in enumerate(O) if x[0] == L[0]['id'])
     if bad:
         print('\n' + (NOBODY if L is not None else 'The list of snow stations can not be read. You can run the setup again later.'))
         O = [('hand', "I'll measure it myself" + (' (recommended)' if L is not None else ''), 'You type it in on a private page, and your snow history starts now, without past winters to compare with.')] + O + [('none', 'No snow on my website', '')]
-        at = 0 if L is not None else len(O) - 1
+        at = next((i for i, x in enumerate(O) if a.get(k) and x[0] == a[k]), 0 if L is not None else len(O) - 1)
     print('\n' + q + ('' if bad else '\n  ' + tip))
     while True:
         for i, x in enumerate(O):
             print('  %d = %s%s' % (i + 1, x[1], '. ' + x[2] if x[2] else ''))
+        if better:
+            print('  >> ' + better)
         v = O[number_of(len(O), at)][0]
         if v in ('hand', 'none'):
             a['snow_mode'] = v
             return []
         x = next((x for x in L if x['id'] == v), {'id': v, 'level': '', 'kind': snow_kind(a)})
-        if x['level'] != 'late' or input('  >> %s often sends its numbers many days late, so your website would often have no snow for days. Use it anyway? (yes/no): ' % x['title'].split(',')[0]).strip().lower()[:1] == 'y':
+        if x['level'] != 'late' or bad and v == a.get(k) or input('  >> %s often sends its numbers many days late, so your website would often have no snow for days. Use it anyway? (yes/no): ' % x['title'].split(',')[0]).strip().lower()[:1] == 'y':
             a[k], a['snow_kind'] = v, x['kind']
             return L
 
@@ -1763,6 +1832,7 @@ def pick_backup(a, k, q, tip, L):
 def ask_here(pc, only=None):
     """only: just these questions (the new ones of an update), without the login test"""
     a = suggest(pc)
+    KNOWN['asking'] = only is None
     print('\nPress Enter to keep what is between [ ]. Type - to make an answer blank. Ctrl+C stops, and nothing is changed.')
     for title, words, L in STEPS:
         if only is not None and not any(f[0] in only for f in L):
@@ -1781,7 +1851,7 @@ def ask_here(pc, only=None):
                     break
                 if kind == 'pick':
                     O = f[5]
-                    at = next((i for i, x in enumerate(O) if x[0] == a.get(k)), 0 if k in ('snow_today', 'snow_otherwise') else None)
+                    at = next((i for i, x in enumerate(O) if x[0] == a.get(k)), 0 if k in ('snow_mode', 'snow_today', 'snow_otherwise') else None)
                     print('\n' + q + ('\n  ' + tip.replace('\n', '\n  ') if tip else ''))
                     for i, x in enumerate(O):
                         print('  %d = %s%s' % (i + 1, x[1], '. ' + x[2] if x[2] else ''))
@@ -1859,6 +1929,13 @@ def ask_here(pc, only=None):
                         T = past(pc, a.get(k))
                     for good, x in T:
                         print(('  ok    ' if good else '  LOOK  ') + x)
+                if kind == 'webcam' and not e and a.get(k):
+                    with FB.look('webcam', 'Looking at the picture', 15):
+                        good, x = look_webcam(a)
+                    print(('  ok    ' if good else '  LOOK  ') + x)
+                    if not good and input('  >> Use this address anyway? (yes/no): ').strip().lower()[:1] != 'y':
+                        a[k] = had if t else ''
+                        continue
                 if kind == 'choice' and a.get(k) not in [x[0] for x in f[5]]:
                     e = 'Please type one of: ' + ', '.join(x[0] for x in f[5])
                 if not e:
@@ -1941,6 +2018,8 @@ def main():
     logging.disable(logging.CRITICAL)                            # WeeWX's own notes belong in its log, not in this window
     sys.dont_write_bytecode = True
     pc = Computer()
+    p = os.path.join(pc.own, 'aurora-own-settings.php')
+    KNOWN['own_buoys'] = os.path.exists(p) and bool(re.search(r"^\s*'buoys'\s*=>\s*\[\s*'", read(p), re.M))
     if what == 'status':
         return show_status(pc)
     os.makedirs(pc.base, exist_ok=True)
@@ -1957,9 +2036,10 @@ def main():
         return 0
     if what == 'put-in':
         a = answers(pc)
+        asked = 'has_buoys' in a
         if a.get('old_reports') and not os.path.isdir(a['old_reports']) and os.path.isdir(os.path.join(pc.own, 'NOAA')):
             a['old_reports'] = ''                                # that folder is gone, but its reports are kept here
-        new = [k for k, f in FIELDS.items() if k not in a and f[1] != 'note']
+        new = [k for k, f in FIELDS.items() if k not in a and f[1] != 'note' and k != 'has_buoys']
         if 'snow_backup' in new and a.get('snow_mode') == 'auto':       # 0.8.0 knows who reports on time, so that list is worth another look
             new.append('snow_station')
         if new and not any(shown(a, FIELDS[k]) for k in new):
@@ -1968,10 +2048,14 @@ def main():
             print('This version has something new to ask you.')
             a = ask_here(pc, new)
             a.setdefault('snow_backup', '')                      # asked once, also when there was nothing to pick
+        if not asked:                                            # nobody was asked, so nothing is added. The setup asks
+            a.pop('has_buoys', None)
         e = wrong(a)
         if e:
             raise Problem('This version has a question that is not answered yet (%s). Run the update in a terminal window, so it can ask you. Nothing was changed.' % ', '.join(FIELDS[k][2] for k in e))
         put_in(pc, a, say_here)
+        if not asked and shown(a, FIELDS['has_buoys']):
+            print('\nNew: your website can have a page with the buoys near you. To add it:  sudo aurora setup')
         return 0
     if '--text' in sys.argv:
         a = ask_here(pc)
@@ -1979,6 +2063,7 @@ def main():
         return 0
     sys.path.insert(0, os.path.join(HERE, 'setup'))
     import setup_page
+    KNOWN['asking'] = True
     return setup_page.serve(sys.modules[__name__], pc)
 
 
