@@ -132,7 +132,7 @@ A line looks like this:
  02   34.3   43.3  14:27   28.8  03:21   30.7    0.0   0.00   0.8   11.0  12:42   258
 ```
 
-[Here is a whole file](setup/sample-report/NOAA-2015-03.txt) to compare with. The setup checks every file and tells you which ones it cannot use, and why. Your files are only read. For a month that WeeWX has itself, WeeWX's own report is used. You can add reports later too: run `sudo aurora setup` again.
+[Here is a whole file](setup/sample-report/NOAA-2015-03.txt) to compare with. The setup checks every file and tells you which ones it cannot use, and why. Your files are only read. For a month that WeeWX has itself, WeeWX's own report is used, and the days before WeeWX started are filled in from yours. The averages, rain, high and low temperatures and gusts then count from your first report. The reports don't have the records of humidity, dew point, barometer, wind chill and heat index, so those start with WeeWX, and the Records page says since when. You can add reports later too: run `sudo aurora setup` again.
 
 ## Snowfall
 

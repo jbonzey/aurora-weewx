@@ -527,7 +527,8 @@ Inline python code to support skin selectable source for 'feelslike' temperature
 #raw $pressuretrendname = #end raw '$trend_60_baro'; // pressure trend (i.e. 'falling'), last hour
 #raw $pressuretrendname3hour = #end raw '$trend_180_baro';   // pressure trend (i.e. 'falling'), last 3 hours
 #if $current.forecastText.exists and $current.forecastText.raw is not None
-#raw $vpforecasttext = #end raw '$current.forecastText.format(format_string="%s", localize=False)';
+#set $aurora_words = str($current.forecastText.format(format_string="%s", localize=False)).replace(chr(92), chr(92) * 2).replace(chr(39), chr(92) + chr(39))
+#raw $vpforecasttext = #end raw '$aurora_words';
 #end if
 // Rain
 // ----
@@ -1359,7 +1360,9 @@ $lighteningcountlast30minutesnextstorm = '0';
 #raw $maxdewyestt = #end raw '$yesterday.dewpoint.maxtime.format($timeFormat)';
 #raw $mindewyest = #end raw '$yesterday.dewpoint.min.format(add_label=False, localize=$localize_num)';
 #raw $mindewyestt = #end raw '$yesterday.dewpoint.mintime.format($timeFormat)';
-#raw $stationname = #end raw '$station.location';
+##Aurora: a name such as Mike's Weather would otherwise end the text too early, and then PHP can't read this file
+#set $aurora_name = str($station.location).replace(chr(92), chr(92) * 2).replace(chr(39), chr(92) + chr(39))
+#raw $stationname = #end raw '$aurora_name';
 #if $currentmonthavrain.raw is not None and $month.rain.sum.raw is not None:
 #set $diffromav = $skin_dict.Units.StringFormats[$skin_dict.Units.Groups.group_rain] % ($month.rain.sum.raw - $currentmonthavrain.raw)
 #raw $raindifffromav = #end raw '$diffromav';

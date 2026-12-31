@@ -1,8 +1,9 @@
 # aurora_normals.py - finds the closest official station with NOAA's 1991-2020 normals, so nobody has to look one up.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.4   31-Dec-2026
+# Version 0.8.8   31-Dec-2026
 # Revision history
+#   0.8.8  31-Dec-2026  the setup says which stations are usually warmer or colder, and why the first one is suggested
 #   0.8.4  31-Dec-2026  a look without an answer goes in the diary
 #   0.8.3  31-Dec-2026  the setup gives the real distance, and the height against the owner's own
 #   0.6.0  28-Dec-2026  ask() is used by the snowfall too
@@ -148,8 +149,23 @@ def year_of(sid):
 
 
 def choices(lat, lon, feet_here=None):
-    """[(station number, words)] of the closest five, for the setup"""
-    return [(sid, '%s, about %d miles away%s' % (name, max(1, round(far)), '' if feet is None else ', %s feet up' % format(int(feet), ',') if feet_here is None else ', about as high up as you are' if abs(feet - feet_here) < 75 else ', %s feet %s than you' % (format(int(abs(feet - feet_here)), ','), 'higher' if feet > feet_here else 'lower'))) for far, name, sid, feet in around(lat, lon)[:5]]
+    """for the setup, the closest first: [(station number, words, why)]. why is only with the first one, the one we suggest. Lower places are usually warmer, and
+    higher ones colder, so the height counts as much as the miles"""
+    L = [(far, name, sid, feet, None if feet is None or feet_here is None else feet - feet_here) for far, name, sid, feet in around(lat, lon)[:5]]
+    away = lambda d: '%s feet %s than you' % (format(int(abs(d)), ','), 'higher' if d > 0 else 'lower')
+    than = lambda d: 'colder' if d > 0 else 'warmer'
+
+    def words(far, name, sid, feet, d):
+        up = '' if feet is None else ', %s feet up' % format(int(feet), ',') if d is None else ', about as high up as you are' if abs(d) < 75 else ', ' + away(d) + (', usually %s' % than(d) if abs(d) > 250 else '')
+        return '%s, about %d miles away%s' % (name, max(1, round(far)), up)
+
+    def why():
+        name, d = L[0][1], L[0][4]
+        if d is None or abs(d) <= 250:
+            return 'Suggested because %s is the closest%s.' % (name, '' if d is None else ' and about as high up as you are' if abs(d) < 75 else ' and close to your own height')
+        better = next((x for x in L[1:] if x[4] is not None and abs(x[4]) <= 250), None)
+        return '%s is the closest, but it is %s, so it is usually %s there. %s' % (name, away(d), than(d), '%s is farther away, but close to your own height, so it may fit better.' % better[1] if better else 'None of the others is close to your own height.' if len(L) > 1 else '')
+    return [(x[2], words(*x), '' if i else why().strip()) for i, x in enumerate(L)]
 
 
 def look(lat, lon, wish=''):

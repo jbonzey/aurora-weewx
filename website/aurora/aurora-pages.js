@@ -1,8 +1,9 @@
 /* Shared script of the inner pages: Radar, Forecast, Webcam, Graphs, Records, Station. Also used by the phone version.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.8.7   31-Dec-2026
+   Version 0.8.8   31-Dec-2026
    Revision history
+     0.8.8  31-Dec-2026  the days of an older report in the month WeeWX started; "since" with records that began with WeeWX
      0.8.7  31-Dec-2026  the Webcam page loads its picture once when it opens
      0.8.6  31-Dec-2026  how each sensor is doing, on the Station page
      0.8.3  31-Dec-2026  the snow on the ground on the Station page; why buoys on the lakes are gray in winter
@@ -87,7 +88,10 @@ var s=el('span',{'aria-hidden':'true'});s.innerHTML='<svg width="'+px+'" height=
 
 /* ---- the station's own monthly and yearly reports, from the first one on file ---- */
 var files={},Y1=CFG.first;
-function report(y,m){var n=local(),k=y+(m?'-'+p2(m):''),cur=y===n.year&&(!m||m===n.month);if(!files[k])files[k]=get(ROOT+'NOAA/NOAA-'+k+'.txt'+(cur?'?t='+Date.now():''),'text',20000,cur).then(function(t){return t?(m?days(t):months(t)):null;});return files[k];}
+function report(y,m){var n=local(),k=y+(m?'-'+p2(m):''),cur=y===n.year&&(!m||m===n.month);if(!files[k])files[k]=get(ROOT+'NOAA/NOAA-'+k+'.txt'+(cur?'?t='+Date.now():''),'text',20000,cur).then(function(t){return t?(m?days(t):months(t)):null;}).then(function(R){return withOlder(R,y,m,k);});return files[k];}
+/* what the station's older reports add: the months that the report of a year does not have, and the days before WeeWX started in the month in which it did */
+function withOlder(R,y,m,k){return recs().then(function(d){if(!d||!d.ok)return R;if(!m){var f=(d.fill||{})[y];return f?Object.assign({},R||{},f):R;}
+if((d.old||[]).indexOf(k)<0)return R;return get(ROOT+'NOAA/older-'+k+'.txt','text',20000,false).then(function(t){var q=t?days(t):null;if(!q)return R;var o=Object.assign({},q,R||{}),tot=R&&R.tot!=null?R.tot:null;if(tot!=null)Object.keys(q).forEach(function(i){if(!R[i])tot+=q[i].rain||0;});Object.defineProperty(o,'tot',{value:tot});return o;});});}
 var N=function(v){return v!=null&&/^-?\d*\.?\d+$/.test(v)?+v:null;};
 function days(t){var o={},tot=null;t.split('\n').forEach(function(l){var a=l.trim().split(/\s+/);if(a.length>10&&/^-?\d+\.\d$/.test(a[0])&&/^\d\d$/.test(a[2])&&/^\d\d$/.test(a[4]))tot=N(a[7]);if(!/^\d\d$/.test(a[0])||a.length<12)return;if(!/^\d\d:\d\d$/.test(a[3])||!/^\d\d:\d\d$/.test(a[5]))return;o[+a[0]]={avg:N(a[1]),hi:N(a[2]),hit:a[3],lo:N(a[4]),lot:a[5],rain:N(a[8]),wind:N(a[9]),gust:N(a[10])>CFG.maxGust?null:N(a[10]),gt:a[11],dir:dir(N(a[12]))};});Object.defineProperty(o,'tot',{value:tot});return Object.keys(o).length?o:null;}
 function months(t){var o={},part='';t.split('\n').forEach(function(l){if(/^\s*TEMPERATURE/.test(l))part='t';else if(/^\s*PRECIPITATION/.test(l))part='p';else if(/^\s*WIND SPEED/.test(l))part='w';var a=l.trim().split(/\s+/);if(!/^(19|20)\d\d$/.test(a[0])||!/^\d\d$/.test(a[1])||+a[1]<1||+a[1]>12)return;var m=o[+a[1]]=o[+a[1]]||{};
@@ -245,7 +249,7 @@ draw();setInterval(function(){if(!document.hidden&&V==='d'&&Y===TOP()){almP=null
 
 function records(){var n=local();almanac();
 recs().then(function(d){if(!d||!d.ok){['all','bymonth'].forEach(function(i){sorry(i,'These numbers are not coming through right now. Please try again in a few minutes.');});return;}
-var R=[];d.groups.forEach(function(g){R.push({group:g[0]});g[1].forEach(function(r){R.push([r[0]].concat(r.slice(2).map(function(c){if(!c)return '';var s=el('span',{cls:r[1],text:c[0]}),w=document.createDocumentFragment();w.append(s);if(c[1])w.append(el('small',{text:c[1].replace(/^0?(\d+)-(\w+)(?:-(\d+))?$/,function(q,d,m,y){return m+' '+d+(y?', '+y:'');})}));return w;})));});});
+var R=[];d.groups.forEach(function(g){R.push({group:g[0]});g[1].forEach(function(r){var w=d.since&&(/^(Humidity|Barometer)/.test(g[0])||/chill|heat index|steady|Longest wind/i.test(r[0]))?'since '+d.since:'';R.push([[r[0],w]].concat(r.slice(2).map(function(c){if(!c)return '';var s=el('span',{cls:r[1],text:c[0]}),w=document.createDocumentFragment();w.append(s);if(c[1])w.append(el('small',{text:c[1].replace(/^0?(\d+)-(\w+)(?:-(\d+))?$/,function(q,d,m,y){return m+' '+d+(y?', '+y:'');})}));return w;})));});});
 clear('all').append(table([['','l w'],['Today'],['Yesterday'],[MO[n.month-1]],[String(n.year)],['All time']],R,'Highs and lows'));
 var mv=d.months.reduce(function(a,m){return a.concat([m[0],m[1]].filter(function(v){return v!=null;}));},[]),mlo=mv.length?Math.min.apply(0,mv)-2:0,mhi=mv.length?Math.max.apply(0,mv)+2:100;
 var own=(d.own||{}).temp;                                              /* nothing is called a record before a station has 10 years */

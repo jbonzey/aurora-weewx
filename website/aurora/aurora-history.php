@@ -2,8 +2,9 @@
 // aurora-history.php - what the station's own past says: years on file, averages, records, and the "New station record" alerts. Used by aurora-data.php
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.5.0   28-Dec-2026
+// Version 0.8.8   31-Dec-2026
 // Revision history
+//   0.8.8  31-Dec-2026  this month, this year and the records count the older reports along with WeeWX
 //   0.5.0  28-Dec-2026  first version
 // The rules, the same for every station:
 //   - Records and record alerts come from the station's own readings only: every monthly report on file, also the older ones the owner added.
@@ -52,6 +53,17 @@ function ah_past(): array
     return $P = ['years' => array_map(fn(int $n): int => intdiv($n, 365), $days), 'best' => $best, 'seen' => array_map(fn(array $k): array => array_map('count', $k), $seen), 'rain' => $rain, 'mean' => $mean, 'wet1' => $wet1];
 }
 function ah_own(string $kind): bool { return ah_past()['years'][$kind] >= AH_YEARS; }
+
+// the same for readings the reports don't have (humidity, dew point, barometer, wind chill, heat index and so on): only the years in WeeWX itself count for those
+function ah_own_here(): bool { $m = au_extra()['mine']; return $m === null ? ah_own('temp') : intdiv($m['days'], 365) >= AH_YEARS; }
+// 'Nov 2026' when older reports go back further than WeeWX itself, and WeeWX has less than 10 years. null = no need to say it
+function ah_since(): ?string
+{
+    $m = au_extra()['mine']; $n = 0;
+    if ($m === null || ah_own_here()) { return null; }
+    foreach (aw_almanac()['months'] ?? [] as $ym => $L) { if ($ym < substr($m['first'], 0, 7)) { $n += count($L); } }
+    return $n > 0 ? date('M Y', (int)strtotime($m['first'] . ' 12:00')) : null;
+}
 
 // has the rain been measured since this day ('2026-01-01')? If not, the total of that month or year is not the whole of it and can't be compared
 function ah_rain_since(string $day): bool { $f = ah_past()['wet1']; return $f !== null && $f <= $day; }
@@ -114,6 +126,87 @@ function ah_older(): void
         $m = strtolower(date('M', mktime(12, 0, 0, $i, 1, 2024)));
         $put('recordhightemp' . $m, $B['hi'][sprintf('%02d', $i)] ?? null, false); $put('recordlowtemp' . $m, $B['lo'][sprintf('%02d', $i)] ?? null, true);
     }
+}
+
+// The longest run of days with and without rain: [[days, last day], [days, last day]]. A day that is missing ends a run
+function ah_runs(array $wet): array
+{
+    ksort($wet); $best = [[0, null], [0, null]]; $n = 0; $kind = null; $before = null;
+    foreach ($wet as $d => $in) {
+        $k = $in >= 0.005 ? 0 : 1;
+        $n = $k === $kind && $before !== null && date('Y-m-d', (int)strtotime($before . ' 12:00 +1 day')) === $d ? $n + 1 : 1;
+        $kind = $k; $before = $d;
+        if ($n > $best[$k][0]) { $best[$k] = [$n, $d]; }
+    }
+    return $best;
+}
+
+// The plugin's numbers of this month and this year start on the day WeeWX started. When older reports have the days before that, they are counted here too.
+// Nothing changes for a station whose whole year is in WeeWX.
+function ah_whole_year(): void
+{
+    $A = aw_almanac(); $mine = au_extra()['mine'];
+    $y = aw_n('date_year'); $m = aw_n('date_month'); $d = aw_n('date_day');
+    if (empty($A['ok']) || $y === null || $m === null || $d === null) { return; }
+    $today = sprintf('%04d-%02d-%02d', $y, $m, $d); $now = substr($today, 0, 7); $yy = substr($today, 0, 4);
+    $put = function (string $tag, ?float $v, int $dec): void { if ($v !== null) { $GLOBALS[$tag] = number_format($v, $dec, '.', ''); } };
+    // days before today, 'yyyy-mm-dd' => [day, high, mean, low, rain, wind, gust, heating, cooling]
+    $of = function (string $from) use ($A, $today): array {
+        $o = [];
+        foreach ($A['months'] as $ym => $L) { if (str_starts_with((string)$ym, $from)) { foreach ($L as $r) { $k = $ym . '-' . sprintf('%02d', $r[0]); if ($k < $today) { $o[$k] = $r; } } } }
+        return $o;
+    };
+    $sum = function (array $L, int $i): float { return array_sum(array_map(fn(array $r): float => $r[$i] ?? 0.0, $L)); };
+    $wet = fn(array $L): int => count(array_filter($L, fn(array $r): bool => ($r[4] ?? 0) >= 0.005));
+    $mean = function (array $L): ?float {                                    // today counts for the hours it has had
+        $v = array_filter(array_column($L, 2), 'is_numeric'); $w = ((aw_n('time_hour') ?? 0) + (aw_n('time_minute') ?? 0) / 60) / 24; $t = aw_n('avtempsincemidnight');
+        return $v ? (array_sum($v) + ($t === null ? 0 : $t * $w)) / (count($v) + ($t === null ? 0 : $w)) : null;
+    };
+    // the highest and lowest: $p = 'm' for the month (only the day is told) or 'y' for the year
+    $top = function (array $L, string $p) use ($put): void {
+        foreach ([['hightemp', 'hightemp', 1, false, 1], ['lowtemp', 'lowtemp', 3, true, 1], ['windgust', 'highgust', 6, false, 1], ['dailyrain', 'dailyrain', 4, false, 2]] as [$tag, $date, $i, $low, $dec]) {
+            $had = aw_n($p . 'record' . $tag);
+            foreach ($L as $k => $r) {
+                if ($r[$i] === null || ($i === 4 && $r[$i] <= 0) || ($had !== null && ($low ? $r[$i] >= $had : $r[$i] <= $had))) { continue; }
+                $had = $r[$i]; $put($p . 'record' . $tag, $had, $dec);
+                foreach (['year', 'month', 'day'] as $j => $n) { $GLOBALS[$p . 'record' . $date . $n] = explode('-', $k)[$j]; }
+            }
+        }
+    };
+    $runs = function (array $L, string $p) use ($today): void {
+        $w = array_map(fn(array $r): float => (float)$r[4], array_filter($L, fn(array $r): bool => $r[4] !== null)); $t = aw_n('dayrn');
+        if ($t !== null && $t > 0) { $w[$today] = $t; }                       // a day without rain is only that when it is over
+        foreach (ah_runs($w) as $i => [$n, $k]) {
+            $tag = $p . ($i ? 'recorddaysnorain' : 'recorddayswithrain');
+            if ($k === null || $n <= (aw_n($tag) ?? 0)) { continue; }
+            $GLOBALS[$tag] = (string)$n; foreach (['year', 'month', 'day'] as $j => $q) { $GLOBALS[$tag . $q] = explode('-', $k)[$j]; }
+        }
+    };
+
+    // this month, when it is the month in which WeeWX started: the days that only the older report has
+    $old = []; foreach ($A['old'][$now] ?? [] as $day) { $old[(int)$day] = true; }
+    if ($old) {
+        $all = $of($now); $L = array_filter($all, fn(array $r): bool => isset($old[$r[0]]));
+        foreach ([['monthrn', $sum($L, 4), 2], ['dayswithrain', (float)$wet($L), 0], ['hddmonth', $sum($L, 7), 1], ['cddmonth', $sum($L, 8), 1], ['windruntodatethismonth', 24 * $sum($L, 5), 1]] as [$tag, $v, $dec]) {
+            if (aw_n($tag) !== null) { $put($tag, aw_n($tag) + $v, $dec); }
+        }
+        $put('monthtodateavtemp', $mean($all), 1); $GLOBALS['monthtodateavgust'] = null;
+        $top($L, 'm'); $runs($all, 'm');
+    }
+    if ($mine === null || $mine['year'] !== (int)$yy) { return; }
+    $year = $of($yy);
+    if (count(array_filter($year, fn(array $r): bool => $r[1] !== null)) > $mine['this_year'] + 1) {      // one more is only a report that came in a moment earlier
+        $L = array_filter($year, fn(string $k): bool => substr($k, 0, 7) < $now, ARRAY_FILTER_USE_KEY); $rain = 0.0; $by = [];
+        foreach ($L as $k => $r) { $by[substr($k, 0, 7)][] = $r; }
+        foreach ($by as $ym => $q) { $rain += $A['rain'][$ym] ?? $sum($q, 4); }
+        foreach ([['yearrn', 'monthrn', $rain, 2], ['dayswithrainyear', 'dayswithrain', (float)$wet($L), 0], ['cddyear', 'cddmonth', $sum($L, 8), 1], ['windruntodatethisyear', 'windruntodatethismonth', 24 * $sum($L, 5), 1]] as [$tag, $month, $v, $dec]) {
+            if (aw_n($month) !== null) { $put($tag, aw_n($month) + $v, $dec); }
+        }
+        $put('yeartodateavtemp', $mean($year), 1); $GLOBALS['yeartodategstwind'] = null;               // the reports don't have the average gust
+        $top($year, 'y'); $runs($year, 'y');
+    }
+    $n = 0; foreach ($A['months'] as $L) { $n += count($L); }
+    if ($n > $mine['days'] + 31) { $runs($of(''), ''); }                     // the longest runs of all time
 }
 
 // The record alerts of today, ready to show. John Bonzey's rules, December 28, 2026:

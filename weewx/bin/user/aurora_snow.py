@@ -1,8 +1,9 @@
 # aurora_snow.py - snowfall without a snow gauge: the official station's number of each day, past winters, and what spotters nearby report today.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.7   31-Dec-2026
+# Version 0.8.8   31-Dec-2026
 # Revision history
+#   0.8.8  31-Dec-2026  stripes on a winter only when a day without a number could have been the deepest; the setup also warns about much lower or higher, and about left out days
 #   0.8.7  31-Dec-2026  each snowfall list of the Weather Service is read once, not again every hour
 #   0.8.6  31-Dec-2026  the score cards for the older winters say how many of them have many missing days
 #   0.8.5  31-Dec-2026  the score cards say who reports on time and who fills in later, and somebody who is late never comes before somebody who is on time
@@ -373,15 +374,29 @@ def title(s):
     return '%s%s, about %d mile%s away' % ('CoCoRaHS volunteer in ' if s['coco'] else '', s['name'], max(1, round(s['miles'])), 's' if round(s['miles']) > 1 else '')
 
 
+def marks(s, feet):
+    """the yellow labels: everything that somebody should see before picking this one, not only that he is far away"""
+    d = s['feet'] - feet if s['feet'] is not None and feet is not None else 0
+    return (['Far away'] if s['miles'] > NEAR else []) + (['Much lower' if d < 0 else 'Much higher'] if abs(d) > 500 else []) + ([] if s.get('full', True) else ['Misses some days'])
+
+
+def because(b, s, feet):
+    """why b is the suggested backup for s, in words. Only what is true for him"""
+    w = ['reports every day'] if b['full'] else []
+    w += ['measures at %s time' % ('the same' if apart(b['at'], s['at']) <= 15 else 'almost the same')] if apart(b['at'], s['at']) <= 60 else []
+    w += ['is close to your own height'] if feet is not None and b['feet'] is not None and abs(b['feet'] - feet) <= 250 else []
+    return 'Suggested because it %s.' % re.sub(', (?=[^,]*$)', ' and ', ', '.join(w)) if w else ''
+
+
 def choices(lat, lon, feet=None, tell=None, wait=45):
-    """for the setup: [{id, title, words, level, kind, backups: [[id, title, words]]}]"""
+    """for the setup: [{id, title, words, level, marks, kind, backups: [[id, title, words, why]]}]"""
     def words(s):
         w = [s['why']] + ([updown(s['feet'], feet)[:1].upper() + updown(s['feet'], feet)[1:]] if s['feet'] is not None else [])
         if s['level'] == 'far':
             w.append('More than %d miles away, so it can snow quite differently at your house' % NEAR)
         return '. '.join(w) + '.'
-    return [{'id': s['sid'], 'title': title(s), 'words': words(s), 'level': s['level'], 'kind': 'airport' if s['kind'] == OFFICE else 'volunteer',
-             'backups': [[b['sid'], title(b), 'Measures about %s.' % clock(b['at'])] for b in s['backups']]} for s in around(lat, lon, feet, None, tell, wait)]
+    return [{'id': s['sid'], 'title': title(s), 'words': words(s), 'level': s['level'], 'marks': [] if s['level'] == 'late' else marks(s, feet), 'kind': 'airport' if s['kind'] == OFFICE else 'volunteer',
+             'backups': [[b['sid'], title(b), 'Measures about %s.' % clock(b['at']), because(b, s, feet)] for b in s['backups']]} for s in around(lat, lon, feet, None, tell, wait)]
 
 
 def about(sid):
@@ -832,6 +847,26 @@ def one_list(R, first, today):
     return out
 
 
+def hides(L, new, other, y, deepest, until):
+    """could a day without a number have been deeper than the deepest one of that winter? The last number before the gap and all the new snow that fell in it is the
+    most there can have been, since snow only settles and melts. new = the new snow of the same person, other = of the snow station of the website"""
+    d, end = datetime.date(y, 7, 1), min(datetime.date(y + 1, 6, 30), until)
+    most, blind = 0, 0
+    while d <= end:
+        k = str(d)
+        v = L.get(k)
+        if v is not None:
+            most = v
+        else:
+            n = new.get(k, other.get(k))
+            blind += n is None and k[5:7] in COLD                             # nobody can tell what fell on this day
+            most += n or 0
+            if most > deepest or blind > 15:
+                return True
+        d += datetime.timedelta(1)
+    return False
+
+
 COLD = ('11', '12', '01', '02', '03')                                         # the months in which a day without a number counts as missing
 
 
@@ -856,22 +891,25 @@ def depth(notes, folder, now, P, S=None):
     today = datetime.date.fromtimestamp(now)
     first = datetime.date(winter(str(today)) - WINTERS, 7, 1)
     K = _read(mine)
-    raw = K.get('raw', {})
+    raw, new = K.get('raw', {}), K.get('new', {})
     for i, (sid, name) in enumerate(D):
         R = raw.get(sid)
-        if i and R:                                                           # past winters don't change
+        if i and R and sid in new:                                                           # past winters don't change
             continue
-        start = first if not R else max(first, min(today, datetime.date.fromisoformat(K['to'])) - datetime.timedelta(30))
+        start = first if not R or sid not in new else max(first, min(today, datetime.date.fromisoformat(K['to'])) - datetime.timedelta(30))
         told('Loading the snow on the ground: %s' % name)
-        d = ask('StnData', {'sid': sid, 'sdate': str(start), 'edate': str(today), 'elems': 'snwd', 'meta': 'name'})
-        R = raw.setdefault(sid, {})
+        d = ask('StnData', {'sid': sid, 'sdate': str(start), 'edate': str(today), 'elems': 'snwd,snow', 'meta': 'name'})
+        R, N = raw.setdefault(sid, {}), new.setdefault(sid, {})
         for r in d['data']:
             v = amount(r[1])
             if v is not None and 0 <= v < 300:                                # a number is corrected by a number, never by a gap
                 R[r[0]] = v
+            v = amount(r[2])
+            if v is not None and 0 <= v < 100:
+                N[r[0]] = v
         if not i:
             K['to'] = str(today)
-        _write(mine, dict(K, raw=raw))
+        _write(mine, dict(K, raw=raw, new=new))
     P.pop('depth_bad', None)
     W, L = {}, [one_list(raw[sid], first, today) for sid, _ in D]
     this, yesterday = winter(str(today)), str(today - datetime.timedelta(1))
@@ -884,12 +922,16 @@ def depth(notes, folder, now, P, S=None):
         d = str(first + datetime.timedelta(i))
         y = winter(d)
         who = 0 if y >= began or len(D) < 2 else 1
-        w = W.setdefault(y, [None, '', who, 0])                               # inches, day, station, days from November to March without a number
+        w = W.setdefault(y, [None, '', who, 0])                               # inches, day, station, days from November to March without a number (0 when none of them can have been deeper)
         v = L[who].get(d)
         if v is None:
             w[3] += d[5:7] in COLD and d <= yesterday
         elif w[0] is None or v > w[0] or v == w[0] > 0:                       # twice just as deep: the last time
             w[:2] = [v, d]
+    other = {d: v for d, v in (_read(history_file(notes, S['station'])).get('days', {}) if (S or {}).get('station') else {}).items() if v is not None}
+    for y, w in W.items():                                                    # a blank day that can't have been the deepest one is nothing to warn about
+        if w[0] is not None and w[3] and not hides(L[w[2]], new[D[w[2]][0]], other, y, w[0], today - datetime.timedelta(1)):
+            w[3] = 0
     _write(path, {'v': 2, 'who': [n for _, n in D], 'coco': [bool(re.match(r'(US1)?[A-Z]{4}\d{4} (6|10)$', sid)) for sid, _ in D], 'asked': str(today),
                   'last': max(raw[D[0][0]], default=''), 'winters': {str(y): w for y, w in W.items() if w[0] is not None}})
     P['depth_made'] = True
@@ -946,8 +988,8 @@ def ground_cards(lat, lon, feet=None, station='', far=None):
     spell = lambda y: '%d' % y if y > end - WINTERS + 1 else ''
     top = lambda s: sorted(s['full'].values() or [x for x, _ in s['w'].values()])
 
-    def card(s, words, tag=''):
-        return {'id': s['id'], 'name': s['name'], 'title': title(s), 'words': '. '.join(x[:1].upper() + x[1:] for x in words if x) + '.', 'tag': tag}
+    def card(s, words, flags, tag=''):
+        return {'id': s['id'], 'name': s['name'], 'title': title(s), 'words': '. '.join(x[:1].upper() + x[1:] for x in words if x) + '.', 'marks': flags, 'tag': tag}
     way = lambda s: s['miles'] + (6 if s['miles'] > NEAR else 0)              # over 15 miles it can be quite different
 
     def older(s):
@@ -976,13 +1018,13 @@ def ground_cards(lat, lon, feet=None, station='', far=None):
         deep = round(sum(t) / len(t))
         who.append(card(s, [updown(s['feet'], feet), s['speed'][1], 'has numbers for %d%% of the past winter days%s' % (s['days'], ', since ' + spell(a) if spell(a) else ''),
                             'hardly ever any snow on the ground' if deep < 1 else '%s %d inch%s at the deepest' % ('usually' if len(t) > 2 else 'so far', deep, '' if deep == 1 else 'es'),
-                            far_off if s['miles'] > NEAR else ''], 'late' if s['speed'][0] == 3 else 'far' if s['miles'] > NEAR else ''))
+                            far_off if s['miles'] > NEAR else ''], [] if s['speed'][0] == 3 else marks(s, feet), 'late' if s['speed'][0] == 3 else 'far' if s['miles'] > NEAR else ''))
         holes = lambda o, add: sum(o['w'][y][1] for y in add)
         if O[s['id']] or a > end - WINTERS + 1:
             old[s['id']] = [card(o, ['gives you %d older winters, from %d-%02d to %d-%02d' % (len(add), min(add), (min(add) + 1) % 100, max(add), (max(add) + 1) % 100),
                                      'hardly any days are missing' if not holes(o, add) else '%s of these winters %s many missing days' % ('all' if holes(o, add) == len(add) else holes(o, add), 'has' if holes(o, add) == 1 else 'have'),
                                      'in the same winters it %s' % ('had about as much snow on the ground' if abs(d) < 2 else 'was usually %d inches %s' % (abs(d), 'deeper' if d > 0 else 'less')),
-                                     updown(o['feet'], feet), far_off if o['miles'] > NEAR else '']) for _, o, add, d in O[s['id']]]
+                                     updown(o['feet'], feet), far_off if o['miles'] > NEAR else ''], marks(o, feet)) for _, o, add, d in O[s['id']]]
     return {'who': who, 'old': old}
 
 

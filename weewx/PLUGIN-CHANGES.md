@@ -45,6 +45,7 @@ Only in Aurora:
 - The storm total is worked out from WeeWX's own records.
 - Optional tags for extra sensors, status counts, disk space and snowfall.
 - US dates, and one decimal for the average gust.
+- A station name or forecast with an apostrophe, such as Mike's Weather, no longer breaks `WEEWXtags.php`.
 - Two graphs of the reception, for stations that count it. They begin at 95%, or lower when the reception is weaker. One short bad moment gets a red mark with its number (`aurora_images.py`).
 - Counts how often a RTLDavis receiver loses the station (`aurora_reception.py`; `aurora_rtcr.py` hands it each packet).
 - The clientraw files are made again sooner, and end with a line end.

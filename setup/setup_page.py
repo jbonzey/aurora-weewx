@@ -1,8 +1,9 @@
 # setup_page.py - shows the setup questions on a page in the web browser, and starts the installation from there.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.3   31-Dec-2026
+# Version 0.8.8   31-Dec-2026
 # Revision history
+#   0.8.8  31-Dec-2026  labels for snow stations that are much lower or higher or that miss days, why the backup is suggested, and the backup shows when the setup is run again
 #   0.8.3  31-Dec-2026  the score cards for the snow on the ground
 #   0.8.1  30-Dec-2026  a button to check the webcam picture; the question about buoys
 #   0.8.0  30-Dec-2026  the backup snow station; the page always shows what is being done right now, and for how long already

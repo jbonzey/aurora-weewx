@@ -2,8 +2,9 @@
 // aurora-data.php - hands the station's numbers to the pages as JSON.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.8.6   31-Dec-2026
+// Version 0.8.8   31-Dec-2026
 // Revision history
+//   0.8.8  31-Dec-2026  older reports count for this month and this year too, and fill in the month WeeWX started; records that the reports don't have show on the main page after 10 years of WeeWX
 //   0.8.6  31-Dec-2026  how each sensor is doing, for the Station page
 //   0.8.1  30-Dec-2026  a buoy that has sent nothing for over a year is left out
 //   0.8.0  30-Dec-2026  snow with the time it was measured, TBD while the official number is not in, the backup station, and the snow on the ground
@@ -53,7 +54,7 @@ foreach ($AWpage === 'buoys' || $AWpage === 'snow' ? [] : ($AWpage === 'almanac'
         $AWfail[] = basename($AWfile) . ' failed';
     }
     chdir($AWroot);
-    if (basename($AWfile) === 'wxtags-cache.php' || basename($AWfile) === 'WEEWXtags.php') { try { ah_older(); } catch (\Throwable $AWe) { $AWfail[] = 'older reports'; } }
+    if (basename($AWfile) === 'wxtags-cache.php' || basename($AWfile) === 'WEEWXtags.php') { try { ah_older(); ah_whole_year(); } catch (\Throwable $AWe) { $AWfail[] = 'older reports'; } }
     $AWnew[basename($AWfile)] = array_values(array_diff(array_keys(get_defined_vars()), $AWhad, ['AWhad', 'AWe']));
 }
 aw_send();
@@ -265,6 +266,9 @@ function aw_groups(): array
     foreach ($all as [$name, $rows]) {
         if (!ah_own($name === 'Wind' ? 'gust' : 'temp')) {                  // under 10 years nothing is called a record
             if ($name === 'Station records') { continue; }
+            $rows = array_values(array_filter($rows, fn(array $r): bool => !preg_match('/\brecord\b/i', $r[0])));
+        }
+        if (in_array($name, ['Humidity', 'Dew point', 'Barometer', 'Wind chill', 'Heat index'], true) && !ah_own_here()) {      // the reports don't have these, so only WeeWX's own years count
             $rows = array_values(array_filter($rows, fn(array $r): bool => !preg_match('/\brecord\b/i', $r[0])));
         }
         if ($name === 'Snow' && !$SITE['snow']) { continue; }
@@ -545,7 +549,7 @@ function aw_send(): void
 // The other pages: aurora-data.php?p=records, ?p=station, ?p=buoys and ?p=almanac
 function aw_page(string $p): array
 {
-    return match ($p) { 'records' => aw_records(), 'station' => aw_station(), 'buoys' => aw_buoys(), 'almanac' => aw_today(aw_almanac()), 'snow' => as_send($GLOBALS['SITE']) };
+    return match ($p) { 'records' => aw_records(), 'station' => aw_station(), 'buoys' => aw_buoys(), 'almanac' => array_diff_key(aw_today(aw_almanac()), ['fill' => 0, 'old' => 0]), 'snow' => as_send($GLOBALS['SITE']) };
 }
 function aw_cell(?string $v, ?string $when = null): ?array { return $v === null ? null : [$v, $when ?? '']; }
 
@@ -609,6 +613,7 @@ function aw_records(): array
     $now = [];                                                             // the Sun and Moon tables from the front page
     foreach (aw_groups() as $g) { if ($g[0] === 'Sun' || $g[0] === 'Moon' || $g[0] === 'Degree days') { $now[] = $g; } }
     return ['ok' => true, 'groups' => $groups, 'months' => $months, 'ago' => $ago, 'sky' => $sky, 'now' => $now, 'sofar' => aw_sofar(), 'time' => time(),
+        'since' => ah_since(), 'fill' => (object)(aw_almanac()['fill'] ?? []), 'old' => array_keys(aw_almanac()['old'] ?? []),
         'own' => ['temp' => ah_own('temp'), 'rain' => ah_own('rain'), 'years' => ah_past()['years']['temp'], 'noaa' => ah_normals()['name'] ?? null]];
 }
 
@@ -823,6 +828,9 @@ function aw_heating(): array
             $a = preg_split('/\s+/', trim($l));
             if (count($a) >= 11 && preg_match('/^-?\d+\.\d$/', $a[0]) && preg_match('/^\d\d$/', $a[2]) && preg_match('/^\d\d$/', $a[4]) && is_numeric($a[5])) { $v = (float)$a[5]; }
         }
+        foreach (aw_almanac()['old'][date('Y-m', $t)] ?? [] as $d) {                          // the days before WeeWX started, from the older report
+            foreach (aw_almanac()['months'][date('Y-m', $t)] as $r) { if ($r[0] === $d && $r[7] !== null) { $v = ($v ?? 0.0) + $r[7]; } }
+        }
         if ($v === null) { $gap = $gap || $any; if (!$any) { $since = date('F', strtotime('+1 month', $t)); } continue; }
         $any = true; $sum = $sum === null ? null : $sum + $v;
     }
@@ -835,31 +843,65 @@ function aw_almanac(): array
     $files = glob($AWroot . '/NOAA/NOAA-[0-9][0-9][0-9][0-9]-[0-9][0-9].txt') ?: [];
     if (!$files) { return ['ok' => false]; }
     clearstatcache();
+    // the month in which WeeWX started can have a second, older report, under a name of its own. It gives the days that WeeWX does not have
+    $more = glob($AWroot . '/NOAA/older-[0-9][0-9][0-9][0-9]-[0-9][0-9].txt') ?: []; $years = glob($AWroot . '/NOAA/NOAA-[0-9][0-9][0-9][0-9].txt') ?: [];
     $new = max(array_map(fn(string $f): int => (int)filemtime($f), $files));
-    $mark = 'v3 ' . $SITE['max_gust'] . ' ' . count($files) . ' ' . $new;
+    $mark = 'v4 ' . $SITE['max_gust'] . ' ' . count($files) . ' ' . $new . ' ' . count($more) . ' ' . count($years) . ' ' . max(array_map(fn(string $f): int => (int)filemtime($f), [...$more, ...$years, $files[0]]));
     $keep = __DIR__ . '/aurora-almanac.json';
     $old = is_file($keep) ? json_decode((string)file_get_contents($keep), true) : null;
     if (is_array($old) && ($old['mark'] ?? '') === $mark) { return $old; }
     $all = []; $rain = [];
     $n = fn(?string $v): ?float => $v !== null && is_numeric($v) ? (float)$v : null;
-    foreach ($files as $f) {
-        if (!preg_match('/NOAA-(\d{4})-(\d\d)\.txt$/', $f, $k)) { continue; }
-        $days = [];
+    $late = []; $older = [];
+    foreach ([...$files, ...$more] as $f) {
+        if (!preg_match('/(NOAA|older)-(\d{4})-(\d\d)\.txt$/', $f, $k)) { continue; }
+        $days = []; $ym = $k[2] . '-' . $k[3]; $second = $k[1] === 'older';
         foreach (explode("\n", (string)file_get_contents($f)) as $l) {
             $a = preg_split('/\s+/', trim($l));
             // the last line, for the whole month: mean, high, day, low, day, heating, cooling, rain. Adding up rounded days can be a hundredth off
-            if (count($a) >= 11 && preg_match('/^-?\d+\.\d$/', $a[0]) && preg_match('/^\d\d$/', $a[2]) && preg_match('/^\d\d$/', $a[4]) && $n($a[7]) !== null) { $rain[$k[1] . '-' . $k[2]] = $n($a[7]); continue; }
+            if (count($a) >= 11 && preg_match('/^-?\d+\.\d$/', $a[0]) && preg_match('/^\d\d$/', $a[2]) && preg_match('/^\d\d$/', $a[4]) && $n($a[7]) !== null) { if (!$second) { $rain[$ym] = $n($a[7]); } continue; }
             // day, mean, high, time, low, time, heating, cooling, rain, wind, gust, time, direction
             if (count($a) < 12 || !preg_match('/^\d\d$/', $a[0]) || !preg_match('/^\d\d:\d\d$/', $a[3]) || !preg_match('/^\d\d:\d\d$/', $a[5])) { continue; }
             $g = $n($a[10]);
             $days[] = [(int)$a[0], $n($a[2]), $n($a[1]), $n($a[4]), $n($a[8]), $n($a[9]), $g !== null && $g > $SITE['max_gust'] ? null : $g, $n($a[6]), $n($a[7])];
         }
-        if ($days) { $all[$k[1] . '-' . $k[2]] = $days; }
+        if ($days && $second) { $late[$ym] = $days; } elseif ($days) { $all[$ym] = $days; }
+    }
+    foreach ($late as $ym => $days) {
+        $have = array_column($all[$ym] ?? [], 0); $add = array_values(array_filter($days, fn(array $d): bool => !in_array($d[0], $have, true)));
+        if (!$add || empty($all[$ym])) { continue; }                                          // empty: WeeWX's own report is not here (yet)
+        $all[$ym] = [...$all[$ym], ...$add]; usort($all[$ym], fn(array $a, array $b): int => $a[0] <=> $b[0]);
+        $older[$ym] = array_column($add, 0);
+        if (isset($rain[$ym])) { $rain[$ym] = round($rain[$ym] + array_sum(array_column($add, 4)), 2); }
     }
     if (!$all) { return ['ok' => false]; }
     ksort($all);
-    $out = ['ok' => true, 'mark' => $mark, 'updated' => $new, 'fields' => 'day high mean low rain wind gust heating cooling', 'months' => $all, 'rain' => $rain];
+    $out = ['ok' => true, 'mark' => $mark, 'updated' => $new, 'fields' => 'day high mean low rain wind gust heating cooling', 'months' => $all, 'rain' => $rain, 'old' => $older, 'fill' => aw_fill($all, $rain, $older)];
     @file_put_contents($keep, json_encode($out), LOCK_EX);
+    return $out;
+}
+
+// The Years page and the graphs by month read the report of each year. A month that is not in there (the owner gave only monthly reports, or WeeWX started
+// later that year) is added up here from its days, and so is the month in which WeeWX started: ['2026' => ['10' => [...]]], with the names that months() in aurora-pages.js uses
+function aw_fill(array $all, array $rain, array $older): array
+{
+    global $AWroot; $out = []; $had = [];
+    foreach ($all as $ym => $L) {
+        [$y, $m] = explode('-', (string)$ym);
+        if (!isset($had[$y])) {
+            $f = $AWroot . '/NOAA/NOAA-' . $y . '.txt'; $had[$y] = [];
+            preg_match_all('/^[ \t]*' . $y . '[ \t]+(\d\d)[ \t]+\S+[ \t]+\S+[ \t]+-?\d/m', is_file($f) ? (string)file_get_contents($f) : '', $q); $had[$y] = array_flip($q[1]);
+        }
+        if ((isset($had[$y][$m]) && !isset($older[$ym])) || $ym > date('Y-m')) { continue; }
+        $o = ['mx' => null, 'mn' => null, 'avg' => null, 'wind' => null]; $c = fn(int $i): array => array_filter(array_column($L, $i, 0), fn(mixed $v): bool => $v !== null);
+        foreach (['mx' => 1, 'mn' => 3, 'avg' => 2, 'wind' => 5] as $k => $i) { $v = $c($i); if ($v) { $o[$k] = round(array_sum($v) / count($v), 1); } }
+        foreach (['hi' => [1, 'hid', 1], 'lo' => [3, 'lod', -1], 'max' => [4, 'maxd', 1], 'gust' => [6, 'gd', 1]] as $k => [$i, $at, $s]) {
+            $v = $c($i); $o[$k] = $v ? ($s > 0 ? max($v) : min($v)) : null; if ($v) { $o[$at] = array_search($o[$k], $v, true); }
+        }
+        $o['hot'] = count(array_filter($c(1), fn(float $v): bool => $v >= 90)); $o['cold'] = count(array_filter($c(3), fn(float $v): bool => $v <= 32)); $o['zero'] = count(array_filter($c(3), fn(float $v): bool => $v <= 0));
+        $o['rain'] = $c(4) ? round($rain[$ym] ?? array_sum($c(4)), 2) : null; $o['wet'] = $c(4) ? count(array_filter($c(4), fn(float $v): bool => $v >= 0.005)) : null;
+        $out[$y][(int)$m] = $o;
+    }
     return $out;
 }
 

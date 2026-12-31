@@ -1,8 +1,9 @@
 # aurora_extra.py - the few numbers the website needs that aurora_search.py does not have, in aurora-extra.json.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.7   31-Dec-2026
+# Version 0.8.8   31-Dec-2026
 # Revision history
+#   0.8.8  31-Dec-2026  tells the website which days are WeeWX's own, so it can count the older reports along with them
 #   0.8.7  31-Dec-2026  the air quality is looked up once an hour
 #   0.8.6  31-Dec-2026  how each sensor is doing, for the Station page (aurora_diary.py does the counting)
 #   0.8.5  31-Dec-2026  same as 0.8.4, the number goes along with the release
@@ -46,6 +47,7 @@
     silent     main readings (barometer, humidity, wind, gust, rain) without a value for 7 days. The website leaves those out until one comes in
     silent_since    when each of those had its last value; one that never had any is not in it
     watch      how each sensor is doing: working, pieces missing or silent, its last reading, and how much came in in the last 24 hours. For the Station page
+    mine       how many days WeeWX itself has measured, so older reports are never mistaken for them
     radio      the closest NOAA Weather Radio station playing on wxradio.org, looked up once a week. All the others go in aurora/radio-stations.json
 
 It only reads the weather database. It never writes to it. After the reports it also starts the headline maker, aurora_forecast.py.
@@ -74,7 +76,7 @@ except ImportError:                           # run by itself, or by the setup b
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.8.7'
+VERSION = '0.8.8'
 FILE_NAME = 'aurora-extra.json'
 FRESH = 1800                                  # a reading older than this many seconds is not sent
 LOOK_BACK = 90 * 86400                        # no storm is looked for further back than this
@@ -384,6 +386,15 @@ def older(db, name):
         return None
 
 
+def own_history(db, now):
+    """what WeeWX itself has measured, without the older reports an owner added: the first day, how many days in all, and how many of this year before today.
+    From the small table with one line a day, so it takes no time"""
+    days = [time.strftime('%Y-%m-%d', time.localtime(t + 43200)) for (t,) in db.genSql('SELECT dateTime FROM %s_day_outTemp WHERE count > 0 ORDER BY dateTime' % db.table_name)]
+    today = time.strftime('%Y-%m-%d', time.localtime(now))
+    days = [d for d in days if d < today]
+    return {'first': days[0], 'days': len(days), 'year': int(today[:4]), 'this_year': sum(d[:4] == today[:4] for d in days)} if days else None
+
+
 def own_words(notes):
     """{name of a sensor: [state, words]}: for an owner whose sensor has a stand-in, so that nothing ever is missing in the history. notes/own_sensors.py is a small
     program of the owner's own with  words()  in it. Nobody else has such a file"""
@@ -433,6 +444,10 @@ class AuroraGenerator(weewx.reportengine.ReportGenerator):
             out['sure'] = believable(db, now, columns(db))
         except Exception as e:                # then there are no record alerts, and the numbers go out without it
             log.error('aurora_extra: the check for the record alerts: %s', e)
+        try:
+            out['mine'] = own_history(db, now)
+        except Exception as e:                # the website then goes by its reports alone
+            log.error('aurora_extra: how long WeeWX has measured: %s', e)
         try:
             with open(os.path.join(site['notes'], 'begun')) as f:              # when Aurora was first put in, written by the setup
                 begun = float(f.read())

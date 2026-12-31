@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.8.6   31-Dec-2026
+// Version 0.8.8   31-Dec-2026
 // Revision history
+//   0.8.8  31-Dec-2026  reads which days are WeeWX's own
 //   0.8.6  31-Dec-2026  reads how each sensor is doing
 //   0.8.2  30-Dec-2026  a setting for the deepest snow on the ground of each winter, off for everybody
 //   0.8.1  30-Dec-2026  the page of the buoys can be called Lake Buoys
@@ -135,13 +136,15 @@ function au_extra(): array
         'station' => is_string($j['station'] ?? null) ? $j['station'] : null, 'driver' => is_string($j['driver'] ?? null) ? $j['driver'] : null,
         'silent' => array_values(array_intersect(['baro', 'hum', 'wind', 'gust', 'rain'], is_array($j['silent'] ?? null) ? $j['silent'] : [])),        // no value for 7 days: left out everywhere until one comes in
         'since' => array_map('intval', array_filter(is_array($j['silent_since'] ?? null) ? $j['silent_since'] : [], fn(mixed $v): bool => is_numeric($v) && $v > 0)),        // when each of those last had one
-        'radio' => null, 'air' => null, 'sure' => null, 'sensors' => [], 'watch' => []];
+        'mine' => null, 'radio' => null, 'air' => null, 'sure' => null, 'sensors' => [], 'watch' => []];
     // how each sensor is doing: [name, ok / some / off / gone, its last reading, % of the last 24 hours, how often it dropped out, the owner's own words]
     foreach ($on && is_array($j['watch'] ?? null) ? $j['watch'] : [] as $w) {
         if (is_array($w) && is_string($w['name'] ?? null) && in_array($w['state'] ?? null, ['ok', 'some', 'off', 'gone'], true)) {
             $x['watch'][] = [$w['name'], $w['state'], is_numeric($w['last'] ?? null) ? (int)$w['last'] : null, (int)($w['got'] ?? 0), (int)($w['out'] ?? 0), is_string($w['words'] ?? null) ? $w['words'] : ''];
         }
     }
+    $m = $j['mine'] ?? null;                                                // how long WeeWX itself has measured, without the older reports
+    if (is_array($m) && is_string($m['first'] ?? null) && preg_match('/^\d{4}-\d\d-\d\d$/D', $m['first']) && is_int($m['days'] ?? null) && is_int($m['year'] ?? null) && is_int($m['this_year'] ?? null)) { $x['mine'] = $m; }
     $q = $j['sure'] ?? null;                                                // today's highs and lows that other readings agree with
     if ($on && is_array($q) && is_string($q['day'] ?? null)) { $x['sure'] = ['day' => $q['day']] + array_map($n, array_intersect_key($q, ['hi' => 0, 'lo' => 0, 'gust' => 0, 'rain' => 0])); }
     $r = $j['radio'] ?? null;                                               // looked up once a week, so it stays when the numbers are old
