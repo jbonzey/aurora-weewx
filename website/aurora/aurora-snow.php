@@ -2,8 +2,9 @@
 // aurora-snow.php - the snowfall behind every page: the official numbers, what the owner typed in, winters, and the line on the Station page.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.8.0   30-Dec-2026
+// Version 0.8.2   30-Dec-2026
 // Revision history
+//   0.8.2  30-Dec-2026  the deepest snow on the ground of each winter, only where the owner's own settings ask for it
 //   0.8.0  30-Dec-2026  a volunteer's number with its time, a backup station, the snow on the ground; what the owner types in is only for today unless he keeps it
 //   0.7.0  29-Dec-2026  an ordinary winter is the average of the last 20, and NOAA's normal only where there are fewer than 10
 //   0.6.0  28-Dec-2026  first version
@@ -157,6 +158,18 @@ function as_state(array $s): ?array
     return [$last >= as_day(1) ? 'good' : 'wait', $a['name'] . ($last >= as_day(1) ? ', last number ' : ', waiting for the next number. Last one ') . as_ago($last)];
 }
 
+// the deepest snow on the ground of each winter, from the WeeWX computer (snow-depth.json). null = off, and it is off unless the owner's own settings name
+// the stations (snow_depth). ['who' => [names], 'winters' => [2025 => [inches, day, which station, days without a number]]]
+function as_depth(array $s): ?array
+{
+    $f = $s['snow_depth'] ? as_file('snow-depth.json') : null; $W = [];
+    if (!is_array($f['who'] ?? null) || !is_array($f['winters'] ?? null)) { return null; }
+    foreach ($f['winters'] as $y => $w) {
+        if (is_array($w) && is_numeric($w[0] ?? null) && is_string($w[1] ?? null) && isset($f['who'][(int)($w[2] ?? 0)])) { $W[(int)$y] = [round((float)$w[0], 1), $w[1], (int)($w[2] ?? 0), (int)($w[3] ?? 0)]; }
+    }
+    return $W ? ['who' => array_map('strval', array_values($f['who'])), 'coco' => array_map('boolval', array_values((array)($f['coco'] ?? []))), 'winters' => $W] : null;
+}
+
 // for the scripts: aurora-data.php?p=snow
 function as_send(array $s): array
 {
@@ -165,7 +178,7 @@ function as_send(array $s): array
     $W = as_winters($a); $v = as_average($a);
     return ['ok' => true, 'mode' => $a['mode'], 'name' => $a['name'], 'morning' => $a['morning'], 'from' => (string)array_key_first($a['days']) ?: as_day(), 'to' => (string)array_key_last($a['days']) ?: as_day(),
         'snow' => (object)array_filter($a['days'], fn(?float $x): bool => $x !== null && ($x > 0 || $a['mode'] === 'hand')), 'none' => array_keys(array_filter($a['days'], 'is_null')), 'typed' => array_keys($a['typed']), 'coco' => $a['coco'], 'backed' => array_keys($a['back']), 'backup' => $a['backup'], 'several' => as_several(),
-        'whole' => array_keys(array_filter($W, fn(array $w): bool => $w['whole'])), 'miss' => (object)array_filter(array_map(fn(array $w): int => $w['miss'], $W)), 'usual' => as_usual($a), 'average' => $v];
+        'whole' => array_keys(array_filter($W, fn(array $w): bool => $w['whole'])), 'miss' => (object)array_filter(array_map(fn(array $w): int => $w['miss'], $W)), 'usual' => as_usual($a), 'average' => $v, 'depth' => as_depth($s)];
 }
 // days with the snow of a storm of more than one day in one number. They count in every total, but not as the biggest day
 function as_several(): array { return array_values(array_unique(array_filter(array_map(fn(array $v): string => $v[2] ? $v[3] : '', as_entries())))); }

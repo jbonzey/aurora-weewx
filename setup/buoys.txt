@@ -46,14 +46,12 @@
 42036|West Tampa, FL|28.5|-84.505|buoy||now
 42039|Pensacola, FL|28.768|-86.024|buoy||now
 42043|TGLO TABS Buoy B|28.982|-94.899|buoy||now
-42044|TGLO TABS Buoy J|26.191|-97.051|buoy||now
 42055|Bay Of Campeche, MX|22.14|-94.112|buoy||now
 42056|Yucatan Basin|19.82|-84.98|buoy||now
 42057|Western Caribbean|17.7591|-84.0005|buoy||now
 42058|Central Caribbean|14.114|-75.949|buoy||now
 42060|Caribbean Valley|16.428|-63.21|buoy||now
 42066|USM-R2|30.216|-89.183|buoy||now
-42067|USM-R1|30.05|-88.583|buoy||now
 42085|Southeast of Ponce, PR|17.87|-66.537|buoy||now
 42095|Satan Shoal, FL|24.407|-81.968|buoy||now
 42098|Egmont Channel Entrance, FL|27.59|-82.931|buoy||now
@@ -82,7 +80,7 @@
 44065|New York Harbor Entrance, NY|40.368|-73.701|buoy||now
 44069|Great South Bay|40.699|-73.087|buoy||now
 44072|York Spit, VA|37.201|-76.266|buoy||now
-44073|CO2 Gulf of Maine|43.02|-70.54|buoy||now
+44073|Gulf of Maine|43.02|-70.54|buoy||now
 44079|Mid-Atlantic Bight, north|36.175|-74.827|buoy||now
 44080|Baltimore, MD|39.223|-76.528|buoy||now
 44084|Bethany Beach, DE|38.537|-75.044|buoy||now
@@ -214,7 +212,6 @@
 46120|Pt Wells, WA|47.761|-122.397|buoy||now
 46123|Twanoh, Hood Canal, WA|47.375|-123.008|buoy||now
 46125|Hansville, Hood Canal, WA|47.907|-122.627|buoy||now
-46128|West of Coos Bay, OR|43.292|-124.538|buoy||now
 46131|Sentry Shoal|49.91|-124.98|buoy||now
 46132|South Brooks|49.78|-127.89|buoy||now
 46145|Central Dixon Entrance|54.37|-132.42|buoy||now

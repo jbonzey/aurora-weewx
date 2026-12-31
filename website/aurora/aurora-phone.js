@@ -1,8 +1,9 @@
 /* The phone version. Uses the shared parts of aurora-pages.js (window.AW). Reads only.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.8.1   30-Dec-2026
+   Version 0.8.2   30-Dec-2026
    Revision history
+     0.8.2  30-Dec-2026  no loose end like "Sunny and light" in the words of a day
      0.8.1  30-Dec-2026  the words of a day go with its picture; tonight has one number
      0.8.0  30-Dec-2026  the main screen has a line for each day instead of the small radar; snow with the time it was measured
      0.7.7  30-Dec-2026  one or two alerts stand on the small radar, more of them below it
@@ -63,7 +64,7 @@ setInterval(function(){if(document.hidden)return;S.n--;tick();if(S.n<=0){pull();
 var KIND={rain:['rain',1],mix:['rain and snow',1],ice:['ice',1],sun:['sunny',1],clear:['clear',0],partnight:['partly cloudy',0],part:['partly cloudy',1],cloud:['cloudy',1],snow:['snow',1],storm:['thunderstorm',1],fog:['fog',1]},COL=['#c0a5ff','#6fdcff','#ff9adb','#ffe07a','#6ff5c0'];
 function ends(t){var d=new Date(t),z=A.tz(d,{hour:'numeric',minute:'2-digit'}).replace(':00','').replace(' AM',' am').replace(' PM',' pm'),n=A.tz(Date.now(),{dateStyle:'short'})===A.tz(d,{dateStyle:'short'});return ' until '+z+(n?'':' '+A.tz(d,{weekday:'short'}));}
 /* a few words for one day: "A slight chance of light snow before 1pm, then mostly cloudy" -> "Slight chance of snow" */
-function brief(t,k){t=t.replace(/[,.;].*$/,'').replace(/\s+(then|before|after|between|until|into|from|during|through|this|early|late|mainly|with|when|in the|at|on|near|over)\b.*$/i,'').replace(/,? and (?:an? )?(?:high|low)\b.*$/i,'').replace(/^an? /i,'').replace(/\b(light|isolated|scattered|patchy|areas of|areas) /ig,'').replace(/showers and thunderstorms/i,'thunderstorms').replace(/\bchance (?!of\b)/i,'chance of ').trim().toLowerCase();
+function brief(t,k){t=t.replace(/[,.;].*$/,'').replace(/\s+(then|before|after|between|until|into|from|during|through|this|early|late|mainly|with|when|in the|at|on|near|over)\b.*$/i,'').replace(/,?\s+(?:and|but)(?:\s+(?:an?|the|light))?$/i,'').replace(/,? and (?:an? )?(?:high|low)\b.*$/i,'').replace(/^an? /i,'').replace(/\b(light|isolated|scattered|patchy|areas of|areas) /ig,'').replace(/showers and thunderstorms/i,'thunderstorms').replace(/\bchance (?!of\b)/i,'chance of ').trim().toLowerCase();
 if(t.length<3||t.length>30)t=k;return t.charAt(0).toUpperCase()+t.slice(1);}
 /* the words go with the picture: a snow cloud with "Partly sunny" becomes "Chance of snow" */
 var WET=/rain|shower|drizzle|snow|flurr|sleet|\bice\b|icy|freez|wintry|storm|fog/i;function match(w,d,k){if(!/^(rain|mix|ice|snow|storm|fog)$/.test(d.kind)||WET.test(w))return w;

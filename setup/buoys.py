@@ -1,14 +1,15 @@
 # buoys.py - finds the buoys around a station and draws the map for them, on the owner's own computer.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.1   30-Dec-2026
+# Version 0.8.2   30-Dec-2026
 # Revision history
+#   0.8.2  30-Dec-2026  one side may have two more buoys than the other; three buoys that send nothing the map can show are off the list
 #   0.8.1  30-Dec-2026  first version
 """
 Asks no other website. The buoys come from setup/buoys.txt, a list made for each release out of the pages of the National Data Buoy Center. One that sent
 nothing for a year is not in it. The coast is setup/coast.txt.gz, made from GSHHG, us-atlas (U.S. Census Bureau) and Natural Earth.
 
-The station is always in the middle of the map, with as many buoys on one side of it along the coast as on the other. No name is ever written over another one.
+The station is always in the middle of the map, with about as many buoys on one side of it along the coast as on the other: two more at most. No name is ever written over another one.
 """
 import gzip
 import hashlib
@@ -79,17 +80,16 @@ def around(lat, lon, gap=14):
             for s in L:
                 if len(P) < most and s not in P and all(miles(s['lat'], s['lon'], q['lat'], q['lon']) >= gap for q in P + taken):
                     P.append(s)
-        take([s for s in side if not s['shore'] and s['far'] <= 150], 5)
+        take([s for s in side if not s['shore'] and s['far'] <= 150], 7)
         if len(P) < 4:
             take([s for s in side if s['far'] <= 170], 4)
         if len(P) < 3:
             take(side, 3)
         got.append(P)
         taken += P
-    n = min(len(got[0]), len(got[1]))
-    if n < 2:                                                    # the end of a coast or a lake: nearly all of them are on one side, so there is nothing to make equal
-        n = 5
-    out = [s for P in got for s in sorted(P, key=lambda s: s['far'])[:n]]
+    n = min(5, len(got[0]), len(got[1]))
+    most = min(n + 2, 10 - n) if n >= 2 else 5                   # n < 2: the end of a coast or a lake. Nearly all of them are on one side, so there is nothing to make equal
+    out = [s for P in got for s in sorted(P, key=lambda s: s['far'])[:n if n >= 2 and len(P) == n else most]]
     if len(out) < 2:                                             # a small lake: then they may be closer together
         return around(lat, lon, 5) if gap == 14 else []
     return sorted(out, key=lambda s: s['along'])

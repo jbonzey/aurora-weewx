@@ -1,8 +1,9 @@
 /* aurora/aurora-pages.css
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.8.1   30-Dec-2026
+   Version 0.8.2   30-Dec-2026
    Revision history
+     0.8.2  30-Dec-2026  the small list of colors under a graph
      0.8.1  30-Dec-2026  the maps that the setup makes for the buoys
      0.7.0  29-Dec-2026  the About page
      0.6.0  28-Dec-2026  the Snowfall line
@@ -72,7 +73,7 @@ body{margin:0;background:var(--bg)}
 @media (max-width:760px){.gs.four{grid-template-columns:minmax(0,1fr)}}
 .gb{background:var(--panel);border-radius:20px;padding:14px 16px 10px;min-width:0;box-sizing:border-box}
 .gt{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 14px;min-height:29px}.gt h3{font-size:19px;font-weight:600}.gt span{font-size:17px;color:var(--soft)}
-.gv{overflow:hidden}.gv svg{display:block;touch-action:pan-y}.gn{color:var(--sub);font-size:15px;padding:2px 0 4px}
+.gv{overflow:hidden}.gv svg{display:block;touch-action:pan-y}.gn{color:var(--sub);font-size:15px;padding:2px 0 4px}.lgd{display:flex;flex-wrap:wrap;gap:4px 18px}.lgd span{display:flex;align-items:center;gap:7px}.lgd i{width:14px;height:14px;border-radius:4px;flex:none}
 /* forecast */
 .day{display:grid;grid-template-columns:150px 62px 250px 84px minmax(0,1fr);gap:6px 20px;align-items:center;padding:16px 20px;border-top:1px solid var(--line)}
 .day:first-child{border-top:0}

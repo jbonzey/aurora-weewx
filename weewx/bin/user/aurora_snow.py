@@ -1,8 +1,9 @@
 # aurora_snow.py - snowfall without a snow gauge: the official station's number of each day, past winters, and what spotters nearby report today.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.0   30-Dec-2026
+# Version 0.8.2   30-Dec-2026
 # Revision history
+#   0.8.2  30-Dec-2026  the deepest snow on the ground of each winter, only where the owner's own settings name the stations
 #   0.8.0  30-Dec-2026  who reports every day comes before who is close by; CoCoRaHS volunteers; a backup station; a volunteer's number on the same day;
 #                       the snow on the ground; spotters who measure once a day are left out; nobody farther away than 25 miles. Who is near comes
 #                       from our own list, aurora_snow_people.txt, so it also works when the Climate Centers don't answer
@@ -776,6 +777,93 @@ def look_ground(P, lat, lon, now, off, mine=''):
         P['ground_next'] = datetime.datetime.combine(today + datetime.timedelta(1), datetime.time(0, 5)).timestamp()
 
 
+# ------------------------------------------------------------------ the deepest snow on the ground of each winter, for the Records page. Off, unless the owner names the stations
+def depth_stations(notes):
+    """[(station number of the Climate Centers, name)] out of 'snow_depth' => ['number' => 'name', ...] in the owner's own settings. The first one goes first"""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(notes)), 'own', 'aurora-own-settings.php'), encoding='utf-8') as f:
+            m = re.search(r"^\s*'snow_depth'\s*=>\s*\[(.*?)\]", f.read(), re.M | re.S)
+    except (OSError, UnicodeDecodeError):
+        return []
+    return re.findall(r"'([\w ]+)'\s*=>\s*'([^']+)'", m[1])[:4] if m else []
+
+
+def one_list(raw, first, today):
+    """{day: [inches, which station]}: the first station's number, and the next one's only where that one has none"""
+    out, days = {}, [str(first + datetime.timedelta(i)) for i in range((today - first).days + 1)]
+    for d in days:
+        for i, R in enumerate(raw):
+            if d in R:
+                out[d] = [R[d], i]
+                break
+    for i, R in enumerate(raw):                                               # a slip of the pen: far deeper than both the number before it and the one after it
+        L = [d for d in days if d in R]
+        for a, b, c in zip(L, L[1:], L[2:]):
+            if R[b] > max(R[a], R[c]) + 36 and out[b][1] == i:
+                del out[b]
+    gap = []
+    for d in days:                                                            # nobody writes down the days without snow. Blank days between two zeros had none
+        if d not in out:
+            gap.append(d)
+            continue
+        k = str(datetime.date.fromisoformat(d) - datetime.timedelta(len(gap) + 1))
+        if gap and out[d][0] == 0 and k in out and out[k][0] == 0:
+            for g in gap:
+                out[g] = [0, out[k][1]]
+        gap = []
+    return out
+
+
+def depth(notes, folder, now, P):
+    """keeps the list in notes/snow-depth.json, and makes the small file for the website: the deepest day of each winter"""
+    D, path, mine = depth_stations(notes), os.path.join(folder, 'snow-depth.json'), os.path.join(notes, 'snow-depth.json')
+    if not D:                                                                 # the list itself stays, in case it is switched on again
+        if os.path.exists(path):
+            os.remove(path)
+        P.pop('depth_who', None)
+        P.pop('depth_made', None)
+        return
+    if P.get('depth_who') != [list(x) for x in D] or P.get('depth_made') and not os.path.exists(path):
+        P['depth_who'], P['depth_next'] = [list(x) for x in D], 0
+    if now < P['depth_next']:
+        return
+    P['depth_next'], P['depth_made'] = now + 900, False                       # no answer: again in 15 minutes
+    today = datetime.date.fromtimestamp(now)
+    first = datetime.date(winter(str(today)) - WINTERS, 7, 1)
+    K = _read(mine)
+    raw = K.get('raw', {})
+    for sid, name in D:
+        R = raw.get(sid)
+        start = first if not R else max(first, min(today, datetime.date.fromisoformat(K['to'])) - datetime.timedelta(30))
+        try:
+            d = ask('StnData', {'sid': sid, 'sdate': str(start), 'edate': str(today), 'elems': 'snwd', 'meta': 'name'})
+        except Exception as e:
+            if not R:
+                raise
+            log.info('aurora_snow: the snow on the ground at %s: %s', name, e)      # no answer now. The numbers so far stay
+            continue
+        R = raw.setdefault(sid, {})
+        for r in d['data']:
+            v = amount(r[1])
+            if v is not None and 0 <= v < 300:                                # a number is corrected by a number, never by a gap
+                R[r[0]] = v
+    days = one_list([raw[sid] for sid, _ in D], first, today)
+    _write(mine, {'to': str(today), 'raw': raw, 'days': days, 'who': [n for _, n in D]})
+    W, last = {}, str(today - datetime.timedelta(1))
+    for i in range((today - first).days + 1):
+        d = str(first + datetime.timedelta(i))
+        w = W.setdefault(str(winter(d)), [None, '', 0, 0])                    # inches, day, station, days from November to March without a number
+        if d in days:
+            if w[0] is None or days[d][0] > w[0] or days[d][0] == w[0] > 0:     # twice just as deep: the last time
+                w[:3] = [days[d][0], d, days[d][1]]
+        elif d[5:7] in ('11', '12', '01', '02', '03') and d <= last:
+            w[3] += 1
+    _write(path, {'v': 1, 'who': [n for _, n in D], 'coco': [bool(re.match(r'[A-Z]{4}\d{4} 10$', sid)) for sid, _ in D], 'winters': {k: w for k, w in W.items() if w[0] is not None}})
+    P['depth_made'] = True
+    at = lambda day, h: datetime.datetime.combine(day, datetime.time(h)).timestamp() + 60 * P['off']
+    P['depth_next'] = now + 7 * 86400 if not spotting(now) else at(today + datetime.timedelta(1), 9) if str(today) in raw[D[0][0]] else max(now + 7200, at(today, 9))
+
+
 def copy_typed(address, notes):
     """what the owner typed in is only on the web host. Keep a copy here, in case that one is ever lost"""
     try:
@@ -810,6 +898,10 @@ def refresh(site, S, folder, now=None):
         look_ground(P, lat, lon, now, P['off'], S.get('station', '') if S['mode'] == 'auto' else '')
     except Exception as e:
         log.info('aurora_snow: the snow on the ground: %s', e)
+    try:
+        depth(notes, folder, now, P)
+    except Exception as e:
+        log.info('aurora_snow: the deepest snow on the ground: %s', e)
     yesterday = str(today - datetime.timedelta(1))
     ground = P.get('ground')
     if ground and ground['date'] < yesterday:
@@ -898,8 +990,9 @@ def refresh(site, S, folder, now=None):
 def keep(site, S, folder, wait=False):
     """called after each round of reports. The looking up happens on its own thread, or here and now (wait, used by the setup)"""
     if S is None:
-        if os.path.exists(os.path.join(folder, FILE_NAME)):                   # snow was switched off
-            os.remove(os.path.join(folder, FILE_NAME))
+        for n in (FILE_NAME, 'snow-depth.json'):                              # snow was switched off
+            if os.path.exists(os.path.join(folder, n)):
+                os.remove(os.path.join(folder, n))
         return None
     if not _busy.acquire(False):
         return None

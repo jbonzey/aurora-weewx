@@ -24,7 +24,7 @@ You answer a few questions in your web browser. Aurora does the rest.
 - **Snowfall, without a snow gauge.** Today, this winter and the last 20 winters, from a snow station near you that reports on time, with what spotters report while it is snowing, and how much is on the ground. In winter a snowman grows until you reach an average winter. Or measure it yourself, or leave snow out.
 - **A real phone version.** Not a shrunken page: big numbers, big buttons, and it opens by itself on a phone.
 - **NOAA Weather Radio.** The station closest to you, one tap away, and every other one that is playing.
-- **Buoys, if you live near the water.** Water temperature, wind and waves around you, on a map with your town in the middle. For the oceans, the Gulf and the Great Lakes. Say yes in the setup and Aurora finds the buoys and draws the map on your own computer.
+- **Buoys, if you live near the water.** Water temperature, wind and waves around you, on a map with your town in the middle. For the oceans, the Gulf and the Great Lakes. Aurora finds the buoys and draws the map on your own computer. You can say no to it in the setup.
 - **A More menu.** Airport weather, earthquakes, sun and moon, buoys, a page about your station, and a way to contact you.
 - **A Station page.** Shows at a glance whether everything is working, from the battery to the last upload.
 
@@ -102,7 +102,7 @@ Type your password if it asks. Nothing shows while you type, and that is normal.
 | Snowfall | Where the snow numbers come from: automatic, measured by you, or no snow at all. Then which station, and a backup | See [Snowfall](#snowfall) |
 | Webcam | Do you have a webcam picture online? | It has to be one picture with a file name that never changes, for example `latest.jpg`. The setup looks whether it is there. No is fine. The rest fills the space |
 | Extra sensors | Which ones to show, and a name for each | For example Greenhouse or Garage |
-| Extras | A page with the buoys near you (only asked within about 100 miles of one), CWOP number, contact, a few words about your station | Everything can stay blank |
+| Extras | A page with the buoys near you (on by itself within about 100 miles of one, and you can say no), CWOP number, contact, a few words about your station | Everything can stay blank |
 | One last thing | May we show off your station? | Your choice, yes or no |
 | Look over and install | Everything on one page | Nothing has changed until you click **Install** |
 

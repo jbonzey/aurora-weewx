@@ -48,6 +48,7 @@ return [
     // ---- snow ----
     'snow'         => false,                 // made by the setup: 'auto' = the official station, 'hand' = you type it in on snow-input.php, false = no snow, only in the forecast
     'snow_from'    => '',                    // where it is measured, for example 'Springfield Airport'
+    'snow_depth'   => [],                    // on trial, off: the deepest snow on the ground of each winter, on the Records page. One or two stations of the Climate Centers (ACIS), the best one first, for example ['123456' => 'Springfield']
 
     // ---- the Station page. Whatever is blank has no button there ----
     'airports'     => [],                    // airports for Airport Weather in the More menu, for example ['KSPI' => 'Springfield, IL', 'KPIA' => 'Peoria, IL']. None = the nearest one above

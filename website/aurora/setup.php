@@ -2,8 +2,9 @@
 // setup.php - reads the owner's settings and draws the parts every page shares (top banner, menu, bottom line).
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.8.1   30-Dec-2026
+// Version 0.8.2   30-Dec-2026
 // Revision history
+//   0.8.2  30-Dec-2026  a setting for the deepest snow on the ground of each winter, off for everybody
 //   0.8.1  30-Dec-2026  the page of the buoys can be called Lake Buoys
 //   0.8.0  30-Dec-2026  designed by John Bonzey, created by Claude; credits for the snow on the ground; no red dot any more
 //   0.7.7  30-Dec-2026  the makers of the map stand in the bottom line, because the credits on the map go away after 5 seconds
@@ -32,7 +33,7 @@ const AU_DEFAULTS = [
     'name' => '', 'place' => '', 'motto' => '', 'address' => '', 'banner_photo' => '', 'banner_photo_words' => '',
     'town' => '', 'state' => '', 'latitude' => null, 'longitude' => null, 'elevation_ft' => null, 'timezone' => '',
     'airport' => '', 'radar' => '', 'radar_name' => '', 'satellite' => '', 'other_places' => [],
-    'max_gust' => 120, 'snow' => false, 'snow_from' => '', 'snow_key' => '', 'snow_salt' => '',
+    'max_gust' => 120, 'snow' => false, 'snow_from' => '', 'snow_key' => '', 'snow_salt' => '', 'snow_depth' => [],
     'webcam' => '', 'webcam_video' => '', 'webcam_words' => '',
     'airports' => [], 'buoys' => [], 'buoy_map' => [], 'buoy_title' => 'Ocean Buoys', 'madis_id' => '', 'sensor_names' => [], 'sensor_title' => 'Extra sensors', 'sensors_on_front' => true,
     'about' => '', 'about_more' => [], 'thanks' => '', 'contact_form' => '', 'radio_words' => '',
@@ -99,7 +100,7 @@ function au_settings(bool $quiet = false): ?array
     if ($s['base'] === '') { $s['base'] = au_base(); }
     if (!in_array($s['snow'], ['auto', 'hand'], true)) { $s['snow'] = false; }
     if ($s['snow'] && $s['snow_from'] === '') { $s['snow_from'] = $s['snow'] === 'hand' ? 'this station' : (string)(as_file('snow.json')['name'] ?? ''); }
-    foreach (['own_pages', 'about_more', 'airports', 'buoys', 'buoy_map', 'sensor_names', 'other_places'] as $k) { if (!is_array($s[$k])) { $s[$k] = []; } }
+    foreach (['own_pages', 'about_more', 'airports', 'buoys', 'buoy_map', 'sensor_names', 'other_places', 'snow_depth'] as $k) { if (!is_array($s[$k])) { $s[$k] = []; } }
     if (!$s['airports'] && $s['airport'] !== '') { $s['airports'] = [$s['airport'] => $s['town'] . ', ' . $s['state']]; }
     if ($s['contact_form'] !== '' && $s['contact_link'] === '') { $s['contact_link'] = $s['base'] . 'aurora/more.php#t-contact'; }
     if ($s['radio_link'] === '' && $s['radio_auto'] && ($r = au_extra()['radio'])) {      // the owner's own radio always wins

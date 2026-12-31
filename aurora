@@ -2,8 +2,9 @@
 # aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.1   30-Dec-2026
+# Version 0.8.2   30-Dec-2026
 # Revision history
+#   0.8.2  30-Dec-2026  near the water the page of the buoys comes by itself, also with an update; No in the setup switches it off
 #   0.8.1  30-Dec-2026  asks about buoys near the water, looks whether the webcam picture is there, and Enter always leads to an answer that works
 #   0.8.0  30-Dec-2026  the snow stations are sorted by who reports on time, a backup for a volunteer, and a word when nobody near reports; status says when the snow station went quiet. Everything that takes a while
 #                       shows its steps, what it is doing right now, and a clock
@@ -2048,14 +2049,17 @@ def main():
             print('This version has something new to ask you.')
             a = ask_here(pc, new)
             a.setdefault('snow_backup', '')                      # asked once, also when there was nothing to pick
-        if not asked:                                            # nobody was asked, so nothing is added. The setup asks
+        fresh = not asked and shown(a, FIELDS['has_buoys'])
+        if not asked:                                            # nobody was asked. Near the water the page of the buoys comes by itself, and the setup can switch it off
             a.pop('has_buoys', None)
+            if fresh:
+                a['has_buoys'] = True
         e = wrong(a)
         if e:
             raise Problem('This version has a question that is not answered yet (%s). Run the update in a terminal window, so it can ask you. Nothing was changed.' % ', '.join(FIELDS[k][2] for k in e))
         put_in(pc, a, say_here)
-        if not asked and shown(a, FIELDS['has_buoys']):
-            print('\nNew: your website can have a page with the buoys near you. To add it:  sudo aurora setup')
+        if fresh:
+            print('\nNew on your website: a page with the buoys near you, in the menu under More. If you would rather not have it, run  sudo aurora setup  and answer No to the buoys.')
         return 0
     if '--text' in sys.argv:
         a = ask_here(pc)
