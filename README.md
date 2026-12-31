@@ -49,9 +49,11 @@ You answer a few questions in your web browser. Aurora does the rest.
 - **It fits your station.** What you don't have is simply not shown. No webcam, no extra sensors? No empty boxes.
 - **It uses the weather history you already have.** It is only read, never changed.
 - **It is kind to your web host.** Everything goes in one login for each round, never more.
-- **Updates are one command, and so is going back.** A copy is saved first. If your website is not right afterwards, it goes back by itself.
+- **Updates are one command, and so is going back.** A copy is saved first. If your website is not right after an update, it goes back by itself.
 - **Your things stay yours.** Passwords never leave your computer, and no update touches your own files.
 - **Your WeeWX pages stay.** Aurora works next to the skin you use now.
+
+**Do you already have a website?** Give Aurora its own folder, so your old site stays as it is. If you put Aurora in the same folder, undo does not bring your old website back. Make your own backup first.
 
 ## What you need
 
