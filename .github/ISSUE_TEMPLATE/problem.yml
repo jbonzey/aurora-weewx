@@ -1,0 +1,31 @@
+name: Something does not work
+description: Tell us what is wrong with your Aurora website
+labels: [problem]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Sorry that something is wrong. First run this on the computer that runs WeeWX. It often says what to do:
+
+        `sudo aurora status`
+
+        **Never post your password.** Everybody can read what you write here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong?
+      description: What did you do, what did you expect, and what did you see? You can drop a picture in here.
+    validations:
+      required: true
+  - type: input
+    id: since
+    attributes:
+      label: Since when?
+      placeholder: For example since yesterday evening, or right after the update
+  - type: textarea
+    id: report
+    attributes:
+      label: The report
+      description: Drag the file aurora-report.txt into this box. The command above saved it in your Downloads folder, or in your home folder. Passwords, your FTP login and your exact location are left out of it, but please have a look at it first.
+    validations:
+      required: true

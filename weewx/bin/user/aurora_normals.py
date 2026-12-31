@@ -1,8 +1,9 @@
 # aurora_normals.py - finds the closest official station with NOAA's 1991-2020 normals, so nobody has to look one up.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.3   31-Dec-2026
+# Version 0.8.4   31-Dec-2026
 # Revision history
+#   0.8.4  31-Dec-2026  a look without an answer goes in the diary
 #   0.8.3  31-Dec-2026  the setup gives the real distance, and the height against the owner's own
 #   0.6.0  28-Dec-2026  ask() is used by the snowfall too
 #   0.5.0  28-Dec-2026  first version
@@ -28,6 +29,11 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+try:
+    from user import aurora_diary
+except ImportError:                           # run by itself, or by the setup before it is put in
+    import aurora_diary
 
 log = logging.getLogger(__name__)
 
@@ -200,9 +206,11 @@ def keep(site, folder, wait=False):
                 if new['normals']:
                     _write(os.path.join(folder, FILE_NAME), new['normals'])
                 log.info('aurora_normals: %s', '%(name)s, about %(miles)d miles' % new['normals'] if new['normals'] else 'no station with normals within %d miles' % FARTHEST)
+                aurora_diary.good(notes, 'normals')
             except Exception as e:
                 new['next'] = time.time() + AGAIN
                 log.info('aurora_normals: could not look for the normals: %s', e)
+                aurora_diary.bad(notes, 'normals', e)
             _write(path, new)
             return new['normals']
         except OSError as e:

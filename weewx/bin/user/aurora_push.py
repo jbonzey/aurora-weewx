@@ -1,8 +1,9 @@
 # aurora_push.py - WeeWX add-on: sends the website files in ONE push after each report run.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.3   31-Dec-2026
+# Version 0.8.4   31-Dec-2026
 # Revision history
+#   0.8.4  31-Dec-2026  uploads that fail go in the diary; the website is looked at once an hour
 #   0.8.3  31-Dec-2026  same as 0.8.2, the number goes along with the release
 #   0.8.2  30-Dec-2026  same as 0.8.1, the number goes along with the release
 #   0.8.1  30-Dec-2026  waits longer for the page that checks the warmest and coldest place, once an hour
@@ -63,7 +64,12 @@ import urllib.request
 import weewx.reportengine
 from weeutil.weeutil import option_as_list, to_bool
 
-VERSION = '0.8.3'
+try:
+    from user import aurora_diary
+except ImportError:                           # run by itself, or by the setup before it is put in
+    import aurora_diary
+
+VERSION = '0.8.4'
 log = logging.getLogger(__name__)
 NEVER = ('#*', '.*', '*~', '*.bak', '*.bak-*', '*.tmp', '*.new', '*.swp')      # never worth sending
 TIMEOUT = 20
@@ -221,6 +227,7 @@ class OnePush(object):
         self.state = os.path.join(options['root'], '#onepush-%s.json' % re.sub(r'\W', '_', options['name']))
         self.where = '%(method)s %(user)s@%(host)s:%(port)s%(path)s' % options
         self.noted = 0
+        self.notes = None                                   # where the diary is
 
     def had(self):
         """what the web host already has: {name: [time, size]}. Another host or folder starts from nothing"""
@@ -337,6 +344,7 @@ class OnePush(object):
         for second in (False, True):
             t = time.time()
             sent, left, why, end = self.push()
+            (aurora_diary.good(self.notes, 'upload') if end in ('ok', 'busy') else aurora_diary.bad(self.notes, 'upload', '%s, after %d of %d files' % (why, sent, sent + left) if sent else why))
             what = 'sent %d file%s in %.1f s%s' % (sent, '' if sent == 1 else 's', time.time() - t, ' (second try)' if second else '')
             if end == 'ok':
                 if sent or self.o['log_success']:
@@ -411,6 +419,9 @@ class OnePushGenerator(weewx.reportengine.ReportGenerator):
             say(logging.ERROR, 'not started: there is no folder %s' % job.o['root'])
             return
 
+        site = self.config_dict.get('WeewxAurora', {}).get('Website', {})
+        notes = job.notes = None if byhand else site.get('notes')
+
         def work():
             if not _busy.acquire(False):
                 say(logging.INFO, 'the last push is still busy, so this round waits for the next one')
@@ -419,6 +430,8 @@ class OnePushGenerator(weewx.reportengine.ReportGenerator):
                 time.sleep(0 if byhand else job.o['delay'])
                 if job.round(say):
                     visit(job.o, say)
+                if notes:
+                    aurora_diary.look_site(notes, site.get('address'))
             except Exception as e:                          # never let an upload disturb the weather station
                 log.exception('onepush: %s', e)
             finally:

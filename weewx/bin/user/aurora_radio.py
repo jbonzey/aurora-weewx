@@ -1,8 +1,9 @@
 # aurora_radio.py - finds the closest NOAA Weather Radio station that is playing on wxradio.org, so nobody has to look one up.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.3   31-Dec-2026
+# Version 0.8.4   31-Dec-2026
 # Revision history
+#   0.8.4  31-Dec-2026  a look without an answer goes in the diary
 #   0.8.3  31-Dec-2026  same as 0.8.2, the number goes along with the release
 #   0.8.2  30-Dec-2026  same as 0.8.1, the number goes along with the release
 #   0.8.1  30-Dec-2026  same as 0.8.0, the number goes along with the release
@@ -40,6 +41,11 @@ import time
 import urllib.parse
 import urllib.request
 
+try:
+    from user import aurora_diary
+except ImportError:                           # run by itself, or by the setup before it is put in
+    import aurora_diary
+
 log = logging.getLogger(__name__)
 
 PLAYING = 'https://wxradio.org/status-json.xsl'
@@ -49,7 +55,7 @@ SOUND = 'https://wxradio.org/'
 FARTHEST = 75                                 # miles
 EVERY = 7 * 86400                             # seconds, a week
 AGAIN = 86400                                 # after a look that failed
-VERSION = '0.8.3'                             # another one than last time: look again
+VERSION = '0.8.4'                             # another one than last time: look again
 LIST = 'radio-stations.json'
 CALL = re.compile(r'(?<![A-Z0-9])([KW][A-Z]{1,2}\d{2,4})(?![0-9])')
 LINE = re.compile(r'\b(ST|COUNTY|SAME|SITENAME|SITESTATE|FREQ|CALLSIGN|LAT|LON|STATUS)\[(\d+)\]\s*=\s*(?:"([^"\n]*)"|\'([^\'\n]*)\'|([-\d.]+))')
@@ -186,9 +192,11 @@ def station(site, folder=None):
                 found, new['county'], new['all'] = look(lat, lon)
                 new['station'], new['looked'], new['next'] = found[0] if found else None, time.strftime('%Y-%m-%d'), time.time() + EVERY
                 log.info('aurora_radio: %d playing. %s', len(new['all']), '%(call)s %(name)s, about %(miles)d miles' % found[0] if found else 'None within %d miles' % FARTHEST)
+                aurora_diary.good(notes, 'radio')
             except Exception as e:
                 new['next'] = time.time() + AGAIN
                 log.info('aurora_radio: could not look for a radio station: %s', e)
+                aurora_diary.bad(notes, 'radio', e)
             _write(path, new)
         except OSError as e:
             log.info('aurora_radio: %s', e)

@@ -5,7 +5,7 @@
 Every website made with Aurora shows these names too: under More, About this site, and on the phone under More.
 
 - **WeeWX**, by Tom Keffer, Matthew Wall and contributors: collects the station's readings. The two report templates in `weewx/skins/AuroraExtra/NOAA/` are WeeWX's own, unchanged.
-- **weewx-saratoga**, written by Gary Roderick and kept up by Ken True (https://github.com/ktrue/weewx-saratoga): makes most of the files these pages read. Aurora includes a changed copy. `weewx/PLUGIN-CHANGES.md` lists its files and the changes. `website/post_clientraw.php` comes from it too, changed so that it only takes readings that come with the secret code of the station, and never leaves half a file.
+- **weewx-saratoga**, written by Gary Roderick and kept up by Ken True (https://github.com/ktrue/weewx-saratoga): makes most of the files these pages read. Aurora includes a changed copy. `weewx/PLUGIN-CHANGES.md` lists its files and the changes. `website/post_clientraw.php` comes from it too, changed so that it only takes readings that come with the secret code of the station, never leaves half a file, and tells that same station how the website is doing.
 - **MapLibre GL JS**: draws the moving map. Its license is in `website/aurora-radar/maplibre-LICENSE.txt`.
 - **NOAA MRMS** (National Severe Storms Laboratory): the radar pictures.
 - **OpenFreeMap**, **OpenMapTiles** and **OpenStreetMap** contributors: the map under the radar.

@@ -1,8 +1,9 @@
 # aurora_extra.py - the few numbers the website needs that aurora_search.py does not have, in aurora-extra.json.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.3   31-Dec-2026
+# Version 0.8.4   31-Dec-2026
 # Revision history
+#   0.8.4  31-Dec-2026  after each round the diary looks for gaps, restarts and silent sensors (aurora_diary.py)
 #   0.8.3  31-Dec-2026  same as 0.8.2, the number goes along with the release
 #   0.8.2  30-Dec-2026  same as 0.8.1, the number goes along with the release
 #   0.8.1  30-Dec-2026  same as 0.8.0, the number goes along with the release
@@ -62,9 +63,14 @@ import weewx.units
 import weewx.xtypes
 from weeutil.weeutil import archiveDaySpan, startOfDay, to_bool, to_float
 
+try:
+    from user import aurora_diary
+except ImportError:                           # run by itself, or by the setup before it is put in
+    import aurora_diary
+
 log = logging.getLogger(__name__)
 
-VERSION = '0.8.3'
+VERSION = '0.8.4'
 FILE_NAME = 'aurora-extra.json'
 FRESH = 1800                                  # a reading older than this many seconds is not sent
 LOOK_BACK = 90 * 86400                        # no storm is looked for further back than this
@@ -346,6 +352,9 @@ def newest_release(site, station=''):
         except Exception as e:
             failed = True
             log.info('aurora_extra: could not ask for the newest release: %s', e)
+            aurora_diary.bad(notes, 'release', e)
+        else:
+            aurora_diary.good(notes, 'release')
         _tell_list(notes)
         had['asked'] = time.time() - (82800 if failed else 0)               # asked once a day; an hour later when there was no answer
         try:
@@ -424,6 +433,8 @@ class AuroraGenerator(weewx.reportengine.ReportGenerator):
             json.dump(out, f, ensure_ascii=False)
         os.replace(path + '.tmp', path)       # in one step, so an upload never catches half a file
         log.info('aurora_extra: wrote %s with %d extra sensors', FILE_NAME, len(out['sensors']))
+        if threading.current_thread() is not threading.main_thread():          # WeeWX itself, and not a report that somebody makes by hand
+            aurora_diary.after_round(site.get('notes'), db, now, columns(db), {s['id']: s['name'] for s in out['sensors']})
         headline = self.config_dict.get('WeewxAurora', {}).get('Headline', {})
         if to_bool(headline.get('enable', False)):
             try:

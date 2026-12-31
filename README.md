@@ -185,7 +185,7 @@ A winter is July to June. Snow is kept apart: it never touches your weather hist
 | To do this | Type this |
 | --- | --- |
 | Change an answer | `sudo aurora setup` |
-| See how it is doing | `sudo aurora status` |
+| See how it is doing, and what went wrong before | `sudo aurora status` |
 | Get the newest version | `sudo aurora update` |
 | Go back to the version before | `sudo aurora undo` |
 
@@ -207,7 +207,9 @@ Your Station page tells you when there is a new version. Aurora never updates by
 
 ## Questions and problems
 
-Open an [issue](https://github.com/jbonzey/weewx-aurora-website/issues) and say what you did and what you saw. The output of `sudo aurora status` helps. Never post your password.
+Run `sudo aurora status` first. It looks at everything: the computer, WeeWX, your sensors, the clientraw files, the upload, the website and the outside services. At the end it says what to look at and what you can try. It also shows what went wrong in the last 30 days and when it worked again, so it helps with trouble that comes and goes.
+
+Still stuck? Open an [issue](https://github.com/jbonzey/weewx-aurora-website/issues), say what you did and what you saw, and attach the file `aurora-report.txt` that the command saved. It is in your Downloads folder, or in your home folder when there is no Downloads. Passwords, your FTP login, your exact location and the addresses of your home network are left out of it. The address of your website is in it. Have a look at the file before you post it, and never post your password.
 
 ## What is in here
 

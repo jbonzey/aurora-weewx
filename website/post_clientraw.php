@@ -3,6 +3,7 @@
 // Version 0.1.1 - 21 May 2021 - initial release
 // Version 0.1.2 - 23 Dec 2026 - write to temporary file then rename
 // Version 0.1.3 - 29 Dec 2026 - only takes readings that come with this station's secret code
+// Version 0.1.4 - 31 Dec 2026 - tells this station's own computer how the website is doing
 /*
 post_clientraw.php
 
@@ -22,9 +23,13 @@ PARTICULAR PURPOSE.  See the GNU General Public License for more details.
 You should have received a copy of the GNU General Public License along with
 this program.  If not, see http://www.gnu.org/licenses/.
 
-Version: 0.1.3                                          Date: 29 December 2026
+Version: 0.1.4                                          Date: 31 December 2026
 
 Revision History
+  31 December 2026      v0.1.4   Aurora for WeeWX 0.8.4, John Bonzey
+      - with the secret code and 'look', it answers how the website is doing:
+        PHP version, age of the live readings, room, and whether the files of
+        Aurora are there. For 'sudo aurora status'. It saves nothing then
   29 December 2026      v0.1.3   Aurora for WeeWX 0.7.0, John Bonzey
       - only takes readings that come with the secret code of this station.
         Setup makes the code by itself. The WeeWX computer sends it along, and
@@ -78,6 +83,26 @@ if($_SERVER['REQUEST_METHOD'] == 'POST') {
     header('HTTP/1.0 403 Forbidden');
     exit('<h1>403 Forbidden</h1><p>Aurora: not from this station</p>');
   }
+  // 'sudo aurora status' asks how the website is doing. Only this station's own
+  // computer can ask that, because the code comes first. Nothing is saved
+  if(preg_match('/(?:^|&)look=([^&]*)/', $data, $m)) {
+    $sizes = array();
+    foreach(array_slice(explode('|', urldecode($m[1])), 0, 600) as $n) {
+      $ok = preg_match('#^[\w./-]+$#D', $n) && strpos($n, '..') === false && $n[0] !== '/';
+      $sizes[] = $ok && is_file(__DIR__ . '/' . $n) ? filesize(__DIR__ . '/' . $n) : null;
+    }
+    $cache = array();
+    foreach(array_slice((array)glob(__DIR__ . '/cache/*.*'), 0, 30) as $f) {
+      $cache[basename($f)] = time() - (int)filemtime($f);
+    }
+    $free = function_exists('disk_free_space') ? @disk_free_space(__DIR__) : false;
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    exit(json_encode(array('php' => PHP_VERSION, 'time' => time(), 'live' => is_file($cr_file) ? time() - (int)filemtime($cr_file) : null,
+      'write' => is_dir(__DIR__ . '/cache') && is_writable(__DIR__ . '/cache'), 'ask' => (bool)ini_get('allow_url_fopen') || function_exists('curl_init'),
+      'free' => $free === false ? null : $free, 'cache' => (object)$cache, 'sizes' => $sizes)));
+  }
+
   // the data should be urlencoded in key=value pairs, we want the pair whose
   // key=='clientraw'
 

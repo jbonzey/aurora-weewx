@@ -2,8 +2,9 @@
 # aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.3   31-Dec-2026
+# Version 0.8.4   31-Dec-2026
 # Revision history
+#   0.8.4  31-Dec-2026  status is a full report now (setup/status.py), with what went wrong before; a diary is kept from here on
 #   0.8.3  31-Dec-2026  asks who measures the snow on the ground, with score cards; an old GitHub key does not stop an update
 #   0.8.2  30-Dec-2026  near the water the page of the buoys comes by itself, also with an update; No in the setup switches it off
 #   0.8.1  30-Dec-2026  asks about buoys near the water, looks whether the webcam picture is there, and Enter always leads to an answer that works
@@ -31,7 +32,7 @@
   sudo aurora update          puts in the newest release. Goes back by itself when something is not right
   sudo aurora update FILE.zip the same, from a file you downloaded
   sudo aurora undo            goes back to the version before. Needs nothing from GitHub
-  sudo aurora status          shows how it is doing. Changes nothing
+  sudo aurora status          shows how it is doing and what went wrong before, and saves a report to ask for help with. Changes nothing
 
 Your weather history is only read, never changed. Your answers, passwords and own files are never touched by an update.
 The web host is only logged in to by the upload that WeeWX makes after its reports, once each round, and once by the login test in setup.
@@ -684,6 +685,7 @@ def past(pc, folder='', later=False):
 def normals_near(a):
     """[(station number, words)] to pick from, the closest first. [] = no answer now, or none near"""
     import importlib.util
+    module('aurora_diary')                                       # it needs that one
     spec = importlib.util.spec_from_file_location('aurora_normals_new', os.path.join(HERE, 'weewx/bin/user/aurora_normals.py'))
     n = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(n)
@@ -744,6 +746,7 @@ def sensors_here(pc):
     """[(WeeWX name, reading, name from weewx.conf)] of the extra sensors with a reading in the last 7 days"""
     import importlib.util
     import weewx.manager
+    module('aurora_diary')                                       # the next one needs it
     spec = importlib.util.spec_from_file_location('aurora_extra_new', os.path.join(HERE, 'weewx/bin/user/aurora_extra.py'))
     x = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(x)
@@ -1015,7 +1018,7 @@ def new_conf(pc, a):
         A.pop(k, None)
     for k, v in (('data_binding', 'aurora_binding'), ('sunshine_threshold', '120'), ('storm_dry_hours', '24')):
         A.setdefault(k, v)
-    merge(A, {'RealtimeClientraw': {'remote_server_url': a['address'] + '/post_clientraw.php', 'token': a['post_code'], 'rtcr_path': pc.made, 'min_interval': '10', 'date_format': '%-m/%-d/%Y',
+    merge(A, {'RealtimeClientraw': {'remote_server_url': a['address'] + '/post_clientraw.php', 'token': a['post_code'], 'notes': pc.notes, 'rtcr_path': pc.made, 'min_interval': '10', 'date_format': '%-m/%-d/%Y',
                                     'long_time_format': '%-I:%M:%S_%p', 'short_time_format': '%-I:%M_%p'},
               'Sensors': dict(a['sensors']),
               'Website': {'latitude': a['latitude'], 'longitude': a['longitude'], 'town': a['town'], 'place': a['town'] + ', ' + a['state'], 'timezone': a['timezone'], 'address': a['address'],
@@ -1539,6 +1542,7 @@ def put_in(pc, a, say, first_time_ok=True):
             say('The snow numbers could not be looked up now (%s). WeeWX tries again by itself.' % str(e)[:100])
         for good, t in past(pc, later=True):
             good and say(t)
+        begin_diary(pc, st.get('version'))
         if fresh:
             first_headline(pc, a, say)
     except BaseException:
@@ -1563,6 +1567,7 @@ def put_in(pc, a, say, first_time_ok=True):
     bad = wait_for_site(pc, a, version, since, say)
     if bad:
         say('Not right: ' + '; '.join(bad))
+        diary(pc, 'Version %s was put in, but it was taken out again: %s' % (version, '; '.join(bad)[:150]))
         say('Going back to how it was...')
         try:
             go_back(pc, say)
@@ -1573,6 +1578,7 @@ def put_in(pc, a, say, first_time_ok=True):
     for d in sorted(os.listdir(os.path.join(pc.base, 'before')))[:-4]:           # the last four copies are kept
         shutil.rmtree(os.path.join(pc.base, 'before', d), ignore_errors=True)
     tell_list(pc, a, say)
+    diary(pc, 'Aurora %s was set up' % version if fresh else 'Aurora updated, %s to %s' % (st['version'], version) if st['version'] != version else 'Settings changed with  sudo aurora setup')
     FB.finish()
     say('GOOD: version %s is on your website: %s' % (version, a['address']))
     say('To change or add something later:  sudo aurora setup   (your answers are still filled in)')
@@ -1659,6 +1665,7 @@ def go_back(pc, say, wait=True):
         pc.service('start')
     else:
         undo_files(pc, B)
+    diary(pc, 'Went back from Aurora %s to %s' % (st.get('version'), w['version'] or 'WeeWX without it'))
     since = time.time()
     older = [d for d in sorted(os.listdir(os.path.join(pc.base, 'before'))) if d < os.path.basename(B)]
     if w['version'] is None:
@@ -1776,44 +1783,35 @@ def update(pc, file, say):
         shutil.rmtree(T, ignore_errors=True)
 
 
-def show_status(pc):
-    st, a = state(pc), answers(pc)
-    if not st.get('version'):
-        print('Aurora is not set up on this computer. Start with:  sudo aurora setup')
-        return 1
-    row = lambda ok, n, v: print('%-5s %-22s %s' % ('ok' if ok else 'LOOK', n, v)) or ok
-    good = row(pc.running(), 'WeeWX', 'running' if pc.running() else 'NOT running')
-    p = os.path.join(pc.made, '#onepush-AuroraPush.json')
-    age = (time.time() - os.path.getmtime(p)) / 60 if os.path.exists(p) else 9e9
-    good &= row(age < 40, 'Last upload', '%d minutes ago' % age if age < 9e8 else 'none yet')
-    bad = check(a, st['version'])
-    good &= row(not bad, 'Website', a['address'] if not bad else '; '.join(bad))
-    row(True, 'Version', '%s, since %s' % (st['version'], time.strftime('%b %-d, %Y %-I:%M %p', time.localtime(st['at']))))
+def diary(pc, words):
+    """a line for  sudo aurora status  about something we did. Never in the way of the work itself"""
     try:
-        w = json.loads(read(os.path.join(pc.made, 'aurora/snow.json')))
-        if w.get('silent'):
-            d = datetime.date.fromisoformat(w['silent'][0])
-            good &= row(False, 'Snowfall', 'no snow numbers from %s since %s %d.%s To pick another station:  sudo aurora setup' % (w['name'], d.strftime('%B'), d.day, ' The backup, %s, stands in.' % w['backup']['name'] if w.get('backup') else ''))
-    except (OSError, ValueError, KeyError, TypeError):
+        module('aurora_diary').note(pc.notes, words)
+    except Exception:
         pass
+
+
+def begin_diary(pc, had):
+    """what WeeWX's log still knows about the last 30 days, once. had: the version before. One from before 0.8.4 kept no diary"""
     try:
-        w = json.loads(read(os.path.join(pc.made, 'aurora/snow-depth.json')))
-        d, now = datetime.date.fromisoformat(w['last']), datetime.date.today()
-        if now.month in (11, 12, 1, 2, 3) and (now - d).days > 7 and (now - datetime.timedelta(7)).month in (11, 12, 1, 2, 3):
-            good &= row(False, 'Snow on ground', 'no number from %s since %s %d. To pick somebody else:  sudo aurora setup' % (w['who'][0], d.strftime('%B'), d.day))
-    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        d = module('aurora_diary')
+        if d.load(pc.notes).get('filled'):
+            if had and version_key(had) < (0, 8, 4):
+                d.leave(pc.notes)
+            return
+        FB.now('Looking in the log of WeeWX for older trouble')
+        s = status_part()
+        L = s.log_lines(30)
+        d.add(pc.notes, s.from_log(L), L[0][0] if L else None)
+    except Exception:                                            # it is only a help
         pass
-    B = st.get('before')
-    v = json.loads(read(os.path.join(B, 'what.json')))['version'] if B and os.path.exists(os.path.join(B, 'what.json')) else False
-    row(True, 'Going back gives', {None: 'WeeWX without Aurora', False: 'nothing older is kept'}.get(v, 'version %s' % v))
-    try:
-        n = json.loads(read(os.path.join(pc.notes, 'newest-release.json'))).get('version')
-        if n:
-            row(True, 'Newest release', n + (' - to get it:  sudo aurora update' if version_key(n) > version_key(st['version']) else ', and you have it'))
-    except (OSError, ValueError):
-        pass
-    print('\n' + ('GOOD: all is well.' if good else 'Look at the lines marked LOOK.'))
-    return 0 if good else 1
+
+
+def status_part():
+    if os.path.join(HERE, 'setup') not in sys.path:
+        sys.path.insert(0, os.path.join(HERE, 'setup'))
+    import status
+    return status
 
 
 # ------------------------------------------------------------------ the questions in this window
@@ -2076,6 +2074,8 @@ def main():
         return 0 if what in ('', 'help', '--help', '-h') else 2
     if os.getuid() != 0 and not os.environ.get('AURORA_BASE'):
         raise Problem('Please run it with sudo:  sudo aurora ' + ' '.join(sys.argv[1:]))
+    if what == 'status':                                         # also when WeeWX is broken, so before anything of it is needed
+        return status_part().show(sys.modules[__name__])
     weewx_python()
     import weewx
     if int(weewx.__version__.split('.')[0]) < 5:
@@ -2087,8 +2087,6 @@ def main():
     p = os.path.join(pc.own, 'aurora-own-settings.php')
     KNOWN['own_buoys'] = os.path.exists(p) and bool(re.search(r"^\s*'buoys'\s*=>\s*\[\s*'", read(p), re.M))
     KNOWN['own_ground'] = os.path.exists(p) and bool(re.search(r"^\s*'snow_depth'\s*=>\s*\[\s*'", read(p), re.M))
-    if what == 'status':
-        return show_status(pc)
     os.makedirs(pc.base, exist_ok=True)
     lock = open(os.path.join(pc.base, '.lock'), 'w')
     if what != 'put-in':                                         # that one is started by update, which holds the lock

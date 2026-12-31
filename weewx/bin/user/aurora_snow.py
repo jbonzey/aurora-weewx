@@ -1,10 +1,10 @@
 # aurora_snow.py - snowfall without a snow gauge: the official station's number of each day, past winters, and what spotters nearby report today.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.3   31-Dec-2026
+# Version 0.8.4   31-Dec-2026
 # Revision history
+#   0.8.4  31-Dec-2026  a look without an answer goes in the diary
 #   0.8.3  31-Dec-2026  the snow on the ground of each winter for every owner who wants it, with a score card for each volunteer in the setup; one winter is always
-#                       one person; no answer: after 15 minutes, then every 2 hours, after a day once a day; heights are given against the owner's own
 #   0.8.2  30-Dec-2026  the deepest snow on the ground of each winter, only where the owner's own settings name the stations
 #   0.8.0  30-Dec-2026  who reports every day comes before who is close by; CoCoRaHS volunteers; a backup station; a volunteer's number on the same day;
 #                       the snow on the ground; spotters who measure once a day are left out; nobody farther away than 25 miles. Who is near comes
@@ -48,6 +48,11 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+
+try:
+    from user import aurora_diary
+except ImportError:                           # run by itself, or by the setup before it is put in
+    import aurora_diary
 
 if __name__.startswith('user.'):
     from user.aurora_normals import ask, miles, neat, number
@@ -1003,6 +1008,7 @@ def refresh(site, S, folder, now=None):
         P['day'] = str(today)
         try:
             H = official(notes, S['station'], today)
+            aurora_diary.good(notes, 'snow')
             P['official'] = now + 7200                                        # every 2 hours until yesterday is in, then once for each new day
             if H['days'].get(yesterday) is not None:
                 P['official'] = now + 90000
@@ -1011,6 +1017,7 @@ def refresh(site, S, folder, now=None):
         except Exception as e:
             P['official'] = now + 3600
             log.info('aurora_snow: the official numbers: %s', e)
+            aurora_diary.bad(notes, 'snow', e)
     if H.get('kind') == VOLUNTEER and spotting(now):
         if P.get('mine_day') != str(today):                                   # today's, a little after he usually has it typed in
             P['mine_day'], P['mine'] = str(today), 0

@@ -20,9 +20,12 @@ PARTICULAR PURPOSE.  See the GNU General Public License for more details.
 You should have received a copy of the GNU General Public License along with
 this program.  If not, see https://www.gnu.org/licenses/.
 
-Version: 0.3.10                                         Date: 29 December 2026
+Version: 0.3.11                                         Date: 31 December 2026
 
 Revision History
+    31 December 2026    v0.3.11
+        - when the website takes no readings for 5 minutes, that goes in the
+          diary of Aurora (aurora_diary.py)
     29 December 2026    v0.3.10
         - new option 'token': a secret code that goes along with every HTTP
           POST, so that the website can refuse everybody else. It is never
@@ -248,6 +251,11 @@ from weewx.engine import StdService
 from weewx.units import ValueTuple, convert, ListOfDicts, getStandardUnitType, convertStd
 from weeutil.weeutil import to_bool, to_int
 
+try:
+    from user import aurora_diary
+except ImportError:                           # run by itself, or by the setup before it is put in
+    import aurora_diary
+
 # import/setup logging, WeeWX v3 is syslog based but WeeWX v4 is logging based,
 # try v4 logging and if it fails use v3 logging
 try:
@@ -302,7 +310,7 @@ except ImportError:
 
 
 # version number of this script
-RTCR_VERSION = '0.3.10'
+RTCR_VERSION = '0.3.11'
 
 
 def ensure_text(value):
@@ -893,6 +901,8 @@ class RealtimeClientrawThread(threading.Thread):
         self.remote_server_url = rtcr_config_dict.get('remote_server_url', None)
         # the secret code that tells the website that the data is from here
         self.token = rtcr_config_dict.get('token', None)
+        # where the diary of Aurora is kept
+        self.notes = rtcr_config_dict.get('notes', None)
         # timeout to be used for remote URL posts
         self.timeout = to_int(rtcr_config_dict.get('timeout', 2))
 
@@ -1279,14 +1289,17 @@ class RealtimeClientrawThread(threading.Thread):
                 if self.log_success or self.debug_post:
                     loginf("Data successfully posted. Received response: '%s %s'" % (response.getcode(),
                                                                                      response.msg))
+                aurora_diary.live(self.notes)
                 return
             # we received a bad response code, log it and continue
+            aurora_diary.live(self.notes, 'the website answered %s %s' % (response.getcode(), response.msg))
             if self.log_failure or self.debug_post:
                 loginf("Failed to post data. Received response: '%s %s'" % (response.getcode(),
                                                                             response.msg))
         except (urllib.error.URLError, socket.error,
                 http_client.BadStatusLine, http_client.IncompleteRead) as e:
             # an exception was thrown, log it and continue
+            aurora_diary.live(self.notes, e)
             if self.log_failure or self.debug_post:
                 loginf("Failed to post data. Exception error message: '%s'" % e)
 

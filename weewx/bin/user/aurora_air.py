@@ -1,8 +1,9 @@
 # aurora_air.py - finds the closest place with official air quality readings, so nobody has to look one up.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.4.4   28-Dec-2026
+# Version 0.8.4   31-Dec-2026
 # Revision history
+#   0.8.4  31-Dec-2026  a look without an answer goes in the diary
 #   0.4.4  28-Dec-2026  first version
 """
 Every half hour, on its own thread, one file is read: the newest readings of all reporting areas of AirNow, the air quality program of the EPA
@@ -20,6 +21,11 @@ import os
 import sys
 import threading
 import time
+
+try:
+    from user import aurora_diary
+except ImportError:                           # run by itself, or by the setup before it is put in
+    import aurora_diary
 
 try:
     from user.aurora_radio import about, fetch, miles
@@ -104,8 +110,10 @@ def station(site):
                 if found or time.time() - (new['air'] or {}).get('time', 0) > OLDEST:
                     new['air'] = found[0] if found else None
                 log.info('aurora_air: %s', '%(area)s %(state)s, about %(miles)d miles' % found[0] if found else 'no fresh readings within %d miles' % FARTHEST)
+                aurora_diary.good(notes, 'air')
             except Exception as e:
                 log.info('aurora_air: could not look for the air quality: %s', e)
+                aurora_diary.bad(notes, 'air', e)
             with open(path + '.tmp', 'w') as f:
                 json.dump(new, f)
             os.replace(path + '.tmp', path)

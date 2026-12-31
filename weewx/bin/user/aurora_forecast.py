@@ -1,8 +1,9 @@
 # aurora_forecast.py - the forecast words, the five days and the alerts at the top of the main page, for any place in the USA.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.0   30-Dec-2026
+# Version 0.8.4   31-Dec-2026
 # Revision history
+#   0.8.4  31-Dec-2026  a look without an answer goes in the diary
 #   0.8.0  30-Dec-2026  the night low and a few words for each day, for the phone
 #   0.4.1  27-Dec-2026  the plain headline never jumps over a day
 #   0.4.0  27-Dec-2026  first version for any place. Made from the headline writer of auburnweatherlive.com
@@ -24,6 +25,11 @@ import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
+
+try:
+    from user import aurora_diary
+except ImportError:                           # run by itself, or by the setup before it is put in
+    import aurora_diary
 
 log_ = logging.getLogger(__name__)
 LAT = LON = TOWN = PLACE = WEB = KEY = ''
@@ -631,8 +637,10 @@ def once(force=False):
                 A.append({'event': a['event'], 'text': a.get('headline') or a['event'], 'ends': a.get('ends') or a.get('expires')})
         rank = lambda a: next((i for i, w in enumerate(('Warning', 'Watch', 'Advisory')) if w in a['event']), 3)
         st['alerts'], st['alerts_at'] = sorted(A, key=rank), stamp
+        aurora_diary.good(os.path.dirname(STATE), 'alerts')
     except Exception as e:
         log('alerts: %s' % e)
+        aurora_diary.bad(os.path.dirname(STATE), 'alerts', e)
     # forecast, once an hour, and right after a period ends
     F = st.get('forecast') or []
     age = t.timestamp() - st.get('forecast_ts', 0)
@@ -646,8 +654,10 @@ def once(force=False):
             st['forecast_ts'], st['issued'] = t.timestamp(), new.get('updateTime')
             s = pt.get('astronomicalData') or {}
             st['sun'] = [s.get('sunrise'), s.get('sunset')]
+            aurora_diary.good(os.path.dirname(STATE), 'forecast')
         except Exception as e:
             log('forecast: %s' % e)
+            aurora_diary.bad(os.path.dirname(STATE), 'forecast', e)
     if not F or t.timestamp() - st.get('forecast_ts', 0) > 12 * 3600:
         save(STATE, st)
         return ''
