@@ -1,8 +1,9 @@
 # aurora_radio.py - finds the closest NOAA Weather Radio station that is playing on wxradio.org, so nobody has to look one up.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.4   31-Dec-2026
+# Version 0.8.5   31-Dec-2026
 # Revision history
+#   0.8.5  31-Dec-2026  same as 0.8.4, the number goes along with the release
 #   0.8.4  31-Dec-2026  a look without an answer goes in the diary
 #   0.8.3  31-Dec-2026  same as 0.8.2, the number goes along with the release
 #   0.8.2  30-Dec-2026  same as 0.8.1, the number goes along with the release
@@ -55,7 +56,7 @@ SOUND = 'https://wxradio.org/'
 FARTHEST = 75                                 # miles
 EVERY = 7 * 86400                             # seconds, a week
 AGAIN = 86400                                 # after a look that failed
-VERSION = '0.8.4'                             # another one than last time: look again
+VERSION = '0.8.5'                             # another one than last time: look again
 LIST = 'radio-stations.json'
 CALL = re.compile(r'(?<![A-Z0-9])([KW][A-Z]{1,2}\d{2,4})(?![0-9])')
 LINE = re.compile(r'\b(ST|COUNTY|SAME|SITENAME|SITESTATE|FREQ|CALLSIGN|LAT|LON|STATUS)\[(\d+)\]\s*=\s*(?:"([^"\n]*)"|\'([^\'\n]*)\'|([-\d.]+))')

@@ -1,8 +1,9 @@
 # aurora_snow.py - snowfall without a snow gauge: the official station's number of each day, past winters, and what spotters nearby report today.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.4   31-Dec-2026
+# Version 0.8.5   31-Dec-2026
 # Revision history
+#   0.8.5  31-Dec-2026  the score cards say who reports on time and who fills in later, and somebody who is late never comes before somebody who is on time
 #   0.8.4  31-Dec-2026  a look without an answer goes in the diary
 #   0.8.3  31-Dec-2026  the snow on the ground of each winter for every owner who wants it, with a score card for each volunteer in the setup; one winter is always
 #   0.8.2  30-Dec-2026  the deepest snow on the ground of each winter, only where the owner's own settings name the stations
@@ -893,6 +894,17 @@ def updown(feet, mine):
     return 'about as high up as you are' if abs(d) < 75 else '%s feet %s than you' % (format(abs(d), ','), 'higher' if d > 0 else 'lower')
 
 
+def speed(k):
+    """(0 on time, 1 mostly, 2 not known, 3 late; words): does somebody type his number in on the day he measures it? A number that is there now can have come weeks later"""
+    if k is None:
+        return 2, 'we don\'t know how quickly this person reports'
+    if not k[0]:
+        return 0, 'official station, reports by itself'
+    same, of = int(k[1]), int(k[2])
+    n = '. Typed in the same day on %d of %d days' % (same, of)
+    return (0, 'reports on time' + n) if same >= 0.78 * of else (1, 'mostly on time' + n) if same >= 0.5 * of else (3, 'often fills in later, not on the day itself' + n)
+
+
 def ground_cards(lat, lon, feet=None, station='', far=None):
     """{who: [{id, name, title, words, tag}], old: {id: [{the same}]}}: who measures the snow on the ground now, the best one first, and for each of them
     who could give the winters before that. The list: aurora_snow_depth.txt, the deepest snow of each of the last winters, * = many days without a number"""
@@ -904,6 +916,7 @@ def ground_cards(lat, lon, feet=None, station='', far=None):
         log.info('aurora_snow: the list of who measures the snow on the ground: %s', e)
         return {'who': [], 'old': {}}
     end = next((int(r[1]) for r in rows if r[0] == '# last winter'), 2025)
+    K = {p[5]: p[7:10] for p in people() if p[5]}                             # who types it in on the day itself, from the other list. Three blanks = an airport or a weather office
     for r in rows:
         if r[0][:1] == '#' or len(r) != 8 or abs(float(r[2]) - lat) > 0.7 or abs(float(r[3]) - lon) > 2.5:
             continue
@@ -914,7 +927,7 @@ def ground_cards(lat, lon, feet=None, station='', far=None):
         w = {end - len(v) + 1 + i: (float(x.rstrip('*')), x[-1] == '*') for i, x in enumerate(v) if x}
         if w:
             L.append({'id': r[0], 'name': town_of(neat(r[1])), 'miles': d, 'feet': float(r[4]) if r[4] else None, 'now': r[5] == '1', 'days': int(r[6]), 'w': w,
-                      'coco': bool(re.match(r'US1', r[0])), 'full': {y: x for y, (x, star) in w.items() if not star}})
+                      'coco': bool(re.match(r'US1', r[0])), 'full': {y: x for y, (x, star) in w.items() if not star}, 'speed': speed(K.get(r[0].partition(' ')[0]))})
     hill = lambda s: min(20.0, abs(s['feet'] - feet) / 150.0) if s['feet'] is not None and feet is not None else 0
     spell = lambda y: '%d' % y if y > end - WINTERS + 1 else ''
     top = lambda s: sorted(s['full'].values() or [x for x, _ in s['w'].values()])
@@ -940,15 +953,16 @@ def ground_cards(lat, lon, feet=None, station='', far=None):
     W = sorted((s for s in L if s['now']), key=lambda s: way(s) + hill(s))[:25]
     O = {s['id']: older(s) for s in W}
     few = lambda s: 6 if len(s['w']) + max([len(o[2]) for o in O[s['id']]] or [0]) < 8 else 0     # a page with hardly any winters
-    W = sorted(W, key=lambda s: (s['miles'] > NEAR and s['id'] != station, way(s) + hill(s) + (100 - s['days']) / 3.0 - (4 if s['id'] == station else 0) + few(s)))[:5]
+    # somebody who fills in late never comes before somebody who is on time, also when he is closer by. For the older winters that makes no difference
+    W = sorted(W, key=lambda s: (s['miles'] > NEAR and s['id'] != station, s['speed'][0] == 3, 3 * s['speed'][0] + way(s) + hill(s) + (100 - s['days']) / 3.0 - (4 if s['id'] == station else 0) + few(s)))[:5]
     far_off = 'more than %d miles away, so it can be quite different at your house' % NEAR
     who, old = [], {}
     for s in W:
         a, t = min(s['w']), top(s)
         deep = round(sum(t) / len(t))
-        who.append(card(s, [updown(s['feet'], feet), 'reports on %d%% of the winter days%s' % (s['days'], ', since ' + spell(a) if spell(a) else ''),
+        who.append(card(s, [updown(s['feet'], feet), s['speed'][1], 'has numbers for %d%% of the past winter days%s' % (s['days'], ', since ' + spell(a) if spell(a) else ''),
                             'hardly ever any snow on the ground' if deep < 1 else '%s %d inch%s at the deepest' % ('usually' if len(t) > 2 else 'so far', deep, '' if deep == 1 else 'es'),
-                            far_off if s['miles'] > NEAR else ''], 'far' if s['miles'] > NEAR else ''))
+                            far_off if s['miles'] > NEAR else ''], 'late' if s['speed'][0] == 3 else 'far' if s['miles'] > NEAR else ''))
         if O[s['id']] or a > end - WINTERS + 1:
             old[s['id']] = [card(o, ['gives you %d older winters, from %d-%02d to %d-%02d' % (len(add), min(add), (min(add) + 1) % 100, max(add), (max(add) + 1) % 100),
                                      'in the same winters it %s' % ('had about as much snow on the ground' if abs(d) < 2 else 'was usually %d inches %s' % (abs(d), 'deeper' if d > 0 else 'less')),
