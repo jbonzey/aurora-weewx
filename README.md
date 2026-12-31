@@ -17,14 +17,16 @@ You answer a few questions in your web browser. Aurora does the rest.
 - **Live readings.** New numbers every 10 seconds or so. A tile lights up when its number changes.
 - **The forecast in plain words.** A headline and five days, from the National Weather Service, over a sky that shows the weather that is coming.
 - **Weather alerts.** Watches, warnings and advisories for your place, right at the top.
-- **Radar.** A moving map from NOAA that shows rain and snow in different colors, with the alerts drawn on it. No account and no key needed.
+- **Radar.** A moving map from NOAA that shows rain and snow in different colors, with the alerts drawn on it. No account and no key needed. Satellite pictures, weather fronts and hurricanes are on the same page.
 - **Graphs.** The last day, month, year and two hours. Slide along any graph to read it.
 - **Record alerts.** "New station high", "New station record: wettest December day". On your front page the moment it happens, until midnight. For stations with 10 years of readings.
 - **History.** Every day since your station began, highs and lows, this date in other years, monthly reports, sun and moon.
-- **Snowfall, without a snow gauge.** Today, this winter and the last 20 winters, from a snow station near you that reports on time, with what spotters report while it is snowing, and how much is on the ground. In winter a snowman grows until you reach an average winter. Or measure it yourself, or leave snow out.
+- **Snowfall, without a snow gauge.** Today, this winter and the last 20 winters, from a snow station near you that reports on time, with what spotters report while it is snowing, and how much is on the ground. A graph shows the deepest snow on the ground of each of those winters. In winter a snowman grows until you reach an average winter. Or measure it yourself, or leave snow out.
 - **A real phone version.** Not a shrunken page: big numbers, big buttons, and it opens by itself on a phone.
 - **NOAA Weather Radio.** The station closest to you, one tap away, and every other one that is playing.
 - **Buoys, if you live near the water.** Water temperature, wind and waves around you, on a map with your town in the middle. For the oceans, the Gulf and the Great Lakes. Aurora finds the buoys and draws the map on your own computer. You can say no to it in the setup.
+- **Your webcam**, if you have one, on the front page and on a page of its own.
+- **More on the front page.** Air quality or how fast you would sunburn, how high the fire risk is, and the warmest, coldest and wettest places in the USA yesterday.
 - **A More menu.** Airport weather, earthquakes, sun and moon, buoys, a page about your station, and a way to contact you.
 - **A Station page.** Shows at a glance whether everything is working, from the battery to the last upload.
 
@@ -99,7 +101,7 @@ Type your password if it asks. Nothing shows while you type, and that is normal.
 | Your station | Name, town, place on the map, time zone | Check the town. It can show a bigger town nearby. Visitors only ever get a rounded place, within about a mile |
 | Website FTP login | Your web address and the login from your web host | Click **Test this login**. The folder is often `/public_html`. If your login opens right in the folder of the website, it is just `/` |
 | Weather history | A folder with older monthly reports, if you used another weather program before WeeWX | The WeeWX history is found by itself. See [Older reports](#older-reports) |
-| Snowfall | Where the snow numbers come from: automatic, measured by you, or no snow at all. Then which station, and a backup | See [Snowfall](#snowfall) |
+| Snowfall | Where the snow numbers come from: automatic, measured by you, or no snow at all. Then which station, a backup, and who measures the snow on the ground near you | You see a card for each volunteer, and you pick. See [Snowfall](#snowfall) |
 | Webcam | Do you have a webcam picture online? | It has to be one picture with a file name that never changes, for example `latest.jpg`. The setup looks whether it is there. No is fine. The rest fills the space |
 | Extra sensors | Which ones to show, and a name for each | For example Greenhouse or Garage |
 | Extras | A page with the buoys near you (on by itself within about 100 miles of one, and you can say no), CWOP number, contact, a few words about your station | Everything can stay blank |
@@ -189,7 +191,9 @@ A winter is July to June. Snow is kept apart: it never touches your weather hist
 | Get the newest version | `sudo aurora update` |
 | Go back to the version before | `sudo aurora undo` |
 
-Your Station page tells you when there is a new version. Aurora never updates by itself.
+Your Station page tells you when there is a new version. Aurora never updates by itself. When a new version has something for you to choose, the update asks you in the terminal window, with an answer already filled in.
+
+Is NOAA or another weather service down for a while? Aurora tries again by itself and fills in what is missing when it is back. There is nothing for you to do.
 
 ## Your things stay yours
 
