@@ -1,8 +1,9 @@
 # aurora_diary.py - remembers what went wrong and when it worked again, for  sudo aurora status
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.6   31-Dec-2026
+# Version 0.8.7   31-Dec-2026
 # Revision history
+#   0.8.7  31-Dec-2026  own_moment(): every website asks the weather services at its own moment
 #   0.8.6  31-Dec-2026  watch(): how each sensor is doing, for the Station page and the report; the restart of the first update is in it also when there was an older gap
 #   0.8.5  31-Dec-2026  the restart that comes with the first update is in it too
 #   0.8.4  31-Dec-2026  first version
@@ -33,10 +34,11 @@ import shutil
 import threading
 import time
 import urllib.request
+import zlib
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.8.6'
+VERSION = '0.8.7'
 FILE_NAME = 'diary.json'
 KEEP = 90 * 86400
 MOST = 1500                                   # lines. A connection that comes and goes all day must not make the file big
@@ -49,6 +51,11 @@ NAMES = {'upload': 'Upload', 'live': 'Live readings', 'site': 'Website', 'gap': 
 
 _lock = threading.RLock()
 _have = {}                                    # {path: (stamp of the file, what was in it)}
+
+
+def own_moment(lat, lon, most=55):
+    """seconds to wait before a question that every website asks after each round of WeeWX, so they don't all ask in the same second. Always the same for one place"""
+    return zlib.crc32(('%.4f,%.4f' % (float(lat), float(lon))).encode()) % (most + 1)
 
 
 def _path(notes):

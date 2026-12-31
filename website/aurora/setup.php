@@ -148,7 +148,7 @@ function au_extra(): array
     if (is_array($r) && is_string($r['link'] ?? null) && preg_match('#^https://wxradio\.org/[\w./%-]+$#D', $r['link']) && is_string($r['name'] ?? null) && $r['name'] !== '' && is_string($r['call'] ?? null) && is_numeric($r['miles'] ?? null)) {
         $x['radio'] = ['link' => $r['link'], 'name' => $r['name'], 'call' => $r['call'], 'freq' => is_numeric($r['freq'] ?? null) ? (string)$r['freq'] : '', 'miles' => (int)$r['miles'], 'local' => ($r['local'] ?? false) === true];
     }
-    $a = $j['air'] ?? null;                                                 // official air quality, looked up every half hour. After 6 hours it is not "now" any more
+    $a = $j['air'] ?? null;                                                 // official air quality, looked up once an hour. After 6 hours it is not "now" any more
     if (is_array($a) && is_string($a['area'] ?? null) && $a['area'] !== '' && is_numeric($a['time'] ?? null) && time() - $a['time'] <= 21600) {
         $v = fn(string $k): ?int => is_numeric($a[$k] ?? null) && $a[$k] >= 0 && $a[$k] <= 500 ? (int)$a[$k] : null;
         $v = [$v('pm25'), $v('pm10'), $v('o3')]; $on = array_filter($v, 'is_int');

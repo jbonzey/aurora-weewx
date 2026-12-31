@@ -1,8 +1,9 @@
 # aurora_extra.py - the few numbers the website needs that aurora_search.py does not have, in aurora-extra.json.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.6   31-Dec-2026
+# Version 0.8.7   31-Dec-2026
 # Revision history
+#   0.8.7  31-Dec-2026  the air quality is looked up once an hour
 #   0.8.6  31-Dec-2026  how each sensor is doing, for the Station page (aurora_diary.py does the counting)
 #   0.8.5  31-Dec-2026  same as 0.8.4, the number goes along with the release
 #   0.8.4  31-Dec-2026  after each round the diary looks for gaps, restarts and silent sensors (aurora_diary.py)
@@ -40,7 +41,7 @@
     station    the kind of station, from weewx.conf (station_type), and the version of its driver when the driver tells it
     aurora_latest   the newest release of Aurora for WeeWX, looked up once a day
     newest          the newest release of WeeWX itself, and of the RTLDavis driver when this station uses it, looked up at the same time
-    air        the closest official air quality readings, from AirNow, looked up every half hour
+    air        the closest official air quality readings, from AirNow, looked up once an hour
     sure       today's high, low, top gust and rain, each only when other readings of today agree with it. The record alerts need that
     silent     main readings (barometer, humidity, wind, gust, rain) without a value for 7 days. The website leaves those out until one comes in
     silent_since    when each of those had its last value; one that never had any is not in it
@@ -73,7 +74,7 @@ except ImportError:                           # run by itself, or by the setup b
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.8.6'
+VERSION = '0.8.7'
 FILE_NAME = 'aurora-extra.json'
 FRESH = 1800                                  # a reading older than this many seconds is not sent
 LOOK_BACK = 90 * 86400                        # no storm is looked for further back than this

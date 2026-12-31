@@ -2,8 +2,9 @@
 // usa-extremes-refresh.php - the warmest, coldest and wettest place in the USA, for the front page.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.8.1   30-Dec-2026
+// Version 0.8.7   31-Dec-2026
 // Revision history
+//   0.8.7  31-Dec-2026  NOAA's list is fetched once a day, not every hour
 //   0.8.1  30-Dec-2026  the checks are always finished, also on a web host that stops a page once it has answered
 //   0.7.7  30-Dec-2026  the places around it decide; tried on 131 days of 2026
 //   0.7.6  30-Dec-2026  leaves out a broken thermometer that got through: far from every place around it, or standing still all day
@@ -16,6 +17,7 @@ require __DIR__ . '/aurora/setup.php';
 $S = au_settings(true);
 if ($S === null) { http_response_code(503); echo "The website is not set up yet, or aurora-settings.php has a mistake.\n"; exit; }
 define('USA_AGENT', $S['agent']);
+const USA_OUT = 10;   // hour in UTC. NOAA's list of yesterday comes out later than this, so before this nobody has to ask
 const USA_STATES = ['AL', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM',
     'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'PR', 'VI'];
 $cacheFileDir = __DIR__ . '/cache/';
@@ -31,35 +33,72 @@ ignore_user_abort(true);   // finish even if the timed job stops waiting
 ob_start();
 echo "usa-extremes-refresh.php run at " . gmdate('Y-m-d H:i:s') . " UTC\n";
 
-$url = gen_url($utcYMD1);
-echo "Fetching: $url\n";
-list($data, $rc) = curl_get_contents($url);
-
-if ($data === false || $rc != '200') {
-    echo "Primary fetch failed (RC=$rc). Trying fallback date $utcYMD2...\n";
-    $url = gen_url($utcYMD2);
-    echo "Fetching: $url\n";
-    list($data, $rc) = curl_get_contents($url);
+// NOAA's list of a day comes out once and does not change after that (seen for all of December 2026), so it is fetched once and kept (0.8.7). After that only the checks go on, with the saved list: every hour
+// while something is still open, and every 3 hours when all three places are settled, because daily records can still come in later.
+$busy = @fopen($cacheFileDir . 'usa-busy.txt', 'c');                        // two at the same time would ask everything twice
+if ($busy && !flock($busy, LOCK_EX | LOCK_NB)) { echo "Another run is still busy.\nSTATUS: SUCCESS\n"; exit; }
+$jsonFile = $cacheFileDir . 'usa-extremes.json';
+$have = usa_list_day($cacheFile2);                                          // the day of the list that is saved here, or ''
+$want = str_replace('-', '', $utcYMD1); $before = str_replace('-', '', $utcYMD2);
+$rc = ''; $data = false; $asked = false;
+if ($have !== $want && ($have !== $before || (int)gmdate('G') >= USA_OUT)) {
+    foreach ($have === $before ? [$utcYMD1] : [$utcYMD1, $utcYMD2] as $ymd) {
+        $url = gen_url($ymd); $asked = true;
+        echo "Fetching: $url\n";
+        list($data, $rc) = curl_get_contents($url);
+        if ($data !== false && $rc == '200') { break; }
+        echo "Not there (RC=$rc).\n";
+        $data = false;
+    }
+    if ($data !== false) {
+        $bytes = file_put_contents($cacheFile2 . '.new', $data, LOCK_EX);   // in one step, so half a list is never kept
+        if ($bytes === strlen($data)) { rename($cacheFile2 . '.new', $cacheFile2); }
+        echo "SUCCESS: wrote $bytes bytes to $cacheFile2\n";
+    }
 }
+$old = is_file($jsonFile) ? json_decode((string)file_get_contents($jsonFile), true) : null;
+$fresh = $data !== false;
+$due = $fresh || !is_array($old) || ($old['next'] ?? 0) <= time() || ($old['next'] ?? 0) > time() + 4 * 3600;
+if (!$fresh && $due && $have !== '') { $data = (string)file_get_contents($cacheFile2); }
 
-if ($data !== false && $rc == '200') {
-    $bytes = file_put_contents($cacheFile2, $data);
-    echo "SUCCESS: wrote $bytes bytes to $cacheFile2\n";
+if ($data !== false && $data !== '') {
+    echo $fresh ? '' : "The list of $have is saved here, so it is not fetched again.\n";
     echo "STATUS: SUCCESS\n";
     // The checks can take half a minute and the timed job waits only 10 seconds, so it gets its answer first.
-    // ?show=1 waits for the checks and prints them (go-live.sh). The last ones are always in cache/usa-check.txt
+    // ?show=1 waits for the checks and prints them. The last ones are always in cache/usa-check.txt
     // The station's own WeeWX waits too: some web hosts stop a page as soon as it has answered, and then the checks were never finished (0.8.1)
     if (empty($_GET['show']) && !str_contains((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 'weewx-aurora-website')) { usa_answer(); }
     ob_start();
-    usa_pick($data, $cacheFileDir . 'usa-extremes.json');
+    $was = is_file($jsonFile) ? (int)filemtime($jsonFile) : 0;
+    usa_pick($data, $jsonFile);
+    if ($was && $asked && !$fresh && $rc != '404') { @touch($jsonFile, $was); }   // NOAA itself could not be reached: keep the old date, so sudo aurora status tells
     $said = (string)ob_get_clean();
     @file_put_contents($cacheFileDir . 'usa-check.txt', gmdate('Y-m-d H:i:s') . " UTC\n" . $said, LOCK_EX);
     echo $said;
+} elseif (!$due) {
+    // Nothing to do. The date of the file says that this page still runs; when NOAA can not be reached at all it stays old, and sudo aurora status tells
+    if (!$asked || $rc == '404') { @touch($jsonFile); }
+    echo "Everything is settled. The next look at the daily records is at " . gmdate('H:i', (int)$old['next']) . " UTC.\n";
+    if (!empty($_GET['show'])) { echo "The last checks:\n" . @file_get_contents($cacheFileDir . 'usa-check.txt'); }
+    echo "STATUS: SUCCESS\n";
 } else {
     echo "FAILED: could not fetch fresh data (RC=$rc). Existing cache file left untouched, so the site keeps showing the last good data.\n";
-
     // One failed run is normal (a NOAA hiccup). The next run tries again.
     echo "STATUS: FAILED\n";
+}
+
+# ---------------------------------------------------------------------
+# The day of a saved list, as 20261230. '' = there is none, or it can not be read
+function usa_list_day(string $file): string {
+    $h = @fopen($file, 'r');
+    if (!$h) { return ''; }
+    $day = '';
+    for ($i = 0; $i < 50 && $day === '' && ($l = fgets($h)) !== false; $i++) {
+        $v = explode(',', $l);
+        if (count($v) >= 17 && preg_match('/^\d{8}$/', $v[5])) { $day = $v[5]; }
+    }
+    fclose($h);
+    return $day;
 }
 
 # ---------------------------------------------------------------------
@@ -165,7 +204,7 @@ function usa_pick(string $data, string $file): void {
         foreach (['hi', 'lo', 'rain'] as $k) { if (isset($old[$k])) { $old[$k][3] ??= $old['date']; } }      // before 0.6.0 there was one date for all
         if (($old['date'] ?? '') !== $date) { unset($old['seen']); }
         $seen = is_array($old['seen'] ?? null) ? $old['seen'] : [];
-        $out = ['date' => $date, 'v' => 3]; $broken = [];
+        $out = ['date' => $date, 'v' => 3]; $broken = []; $open = !$up;
         foreach (['hi' => ['warmest', 0, ' F'], 'lo' => ['coldest', 0, ' F'], 'rain' => ['most rain', 2, ' in']] as $k => [$word, $dec, $u]) {
             $pick = null; $cut = $k === 'rain' && !$up; $asked = 0; $mute = 0;
             foreach ($cut ? [] : $line[$k] as $t) {
@@ -201,6 +240,7 @@ function usa_pick(string $data, string $file): void {
                 echo "USA CHECK: skipped $word $say, {$seen[$key]}\n";
             }
             if ($pick !== null) { $pick[3] = $date; }
+            if ($cut || $pick === null) { $open = true; }
             if (isset($old[$k], $broken[$k][$old[$k][1]])) { unset($old[$k]); }      // the number that is up now came from a broken one
             if (($cut || $pick === null) && isset($old[$k])) { $pick = $old[$k]; echo 'USA CHECK: kept from before (' . $old[$k][3] . '), '; } else { echo 'USA CHECK: '; }
             if ($pick === null) { echo "$word: nothing passed" . ($cut ? ' yet, the next run goes on' : '') . ", the website shows --\n"; continue; }
@@ -208,6 +248,7 @@ function usa_pick(string $data, string $file): void {
             echo "$word " . number_format((float)$pick[0], $dec) . "$u at $pick[1] ($pick[2])\n";
         }
         $out['seen'] = $seen;
+        $out['next'] = time() + ($open ? 0 : 3 * 3600 - 600);              // this page is opened once an hour
         file_put_contents($file . '.new', json_encode($out), LOCK_EX);
         rename($file . '.new', $file);
     } catch (\Throwable $e) { echo "USA CHECK: failed, line " . $e->getLine() . "\n"; }

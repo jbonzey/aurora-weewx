@@ -58,7 +58,7 @@ You answer a few questions in your web browser. Aurora does the rest.
 ## What you need
 
 - A weather station in the **United States**, because the forecast, radar and alerts come from the National Weather Service
-- A Linux computer that runs **WeeWX 5**
+- A Linux computer that runs **WeeWX 5**, installed as a package or with pip. Tested with 5.5.2 and 5.6.0
 - A **paid web host** with PHP 8.3 or newer, an address that starts with https, and its FTP login. A cheap plan is fine. Free web hosts are not supported.
 
   *I use [Hetzner](https://www.hetzner.com/webhosting/) for auburnweatherlive.com and pay about $2 a month (December 2026). A web address of your own costs extra, from Hetzner or anywhere else. They don't pay me to say this.*
@@ -205,8 +205,9 @@ Is NOAA or another weather service down for a while? Aurora tries again by itsel
 - **Your web host:** one login for each round of reports, never more. After a refused password, an hour of rest.
 - **The list of stations:** only if you say yes. Your site's name, town, state and web address are then shown on auburnweatherlive.com. Change your answer with `sudo aurora setup`, and you are off it.
 - **Updates:** never by themselves. The Station page tells when there is a new release. GitHub is asked once a day, by your computer.
+- **Easy on the weather services:** Aurora asks for something new only as often as it's needed. Alerts at most every 5 minutes, the forecast and air quality once an hour, NOAA's list for the USA once a day. Each station asks for alerts and air quality at its own moment, so they don't all come at once.
 - **Normals:** found by themselves. Once, your computer gets NOAA's 1991-2020 normal high, low and rain of the closest official station, up to 50 miles away. Your Station page names it under About. They are never mixed with your own readings.
-- **Air quality:** found by itself. Every half hour your computer reads the EPA's AirNow list and uses the closest place with official readings, up to 50 miles away. Nothing that close? Then the sunburn forecast is shown in its place.
+- **Air quality:** found by itself. Once an hour your computer reads the EPA's AirNow list and uses the closest place with official readings, up to 50 miles away. Nothing that close? Then the sunburn forecast is shown in its place.
 - **Snowfall:** only if you chose it in the setup. A few short looks a day for the official number, and once an hour from October to May for spotter reports. What you type in yourself is in a file of its own on your web host. No update touches it, and your computer keeps a copy.
 - **A sensor that is silent:** shows as `--`, and after 7 days without any value it is left out. It comes back by itself with the first new value.
 - **NOAA Weather Radio:** found by itself. Once a week, and after an update, your computer looks which stations are playing on wxradio.org, and the closest one that is meant for your county starts by itself on the radio page, up to 75 miles away. When none is that close, nothing plays until a visitor picks one. Visitors can pick any other station from a list or a map. Want another one to open first, or none? See `radio_link` and `radio_auto` in `website/aurora-settings.sample.php`.

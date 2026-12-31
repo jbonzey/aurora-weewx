@@ -1,8 +1,9 @@
 /* Shared script of the inner pages: Radar, Forecast, Webcam, Graphs, Records, Station. Also used by the phone version.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.8.6   31-Dec-2026
+   Version 0.8.7   31-Dec-2026
    Revision history
+     0.8.7  31-Dec-2026  the Webcam page loads its picture once when it opens
      0.8.6  31-Dec-2026  how each sensor is doing, on the Station page
      0.8.3  31-Dec-2026  the snow on the ground on the Station page; why buoys on the lakes are gray in winter
      0.8.2  30-Dec-2026  the deepest snow on the ground of each winter, only where the owner's own settings ask for it
@@ -413,7 +414,7 @@ sync();}
 
 /* ================= WEBCAM ================= */
 function webcam(){var c=$('cam'),note=$('camnote').textContent;if(!c)return;c.onload=function(){c.style.visibility='';$('camnote').textContent=note;};c.onerror=function(){c.style.visibility='hidden';$('camnote').textContent='The webcam picture is not available right now. This page keeps trying.';};
-var go=function(){if(!document.hidden)c.src=bust(CFG.webcam);};go();setInterval(go,12e4);document.addEventListener('visibilitychange',go);}
+var at=c.complete&&!c.naturalWidth?0:Date.now(),go=function(){if(document.hidden||Date.now()-at<6e4)return;at=Date.now();c.src=bust(CFG.webcam);};go();setInterval(go,12e4);document.addEventListener('visibilitychange',go);}
 
 /* ================= RADAR ================= */
 /* the satellite picture for the owner's part of the country: the West is seen by the other satellite */

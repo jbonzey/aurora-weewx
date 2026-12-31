@@ -1,8 +1,9 @@
 # aurora_forecast.py - the forecast words, the five days and the alerts at the top of the main page, for any place in the USA.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.4   31-Dec-2026
+# Version 0.8.7   31-Dec-2026
 # Revision history
+#   0.8.7  31-Dec-2026  the Weather Service is asked at most once every 5 minutes, also when WeeWX saves every minute, and each website asks at its own moment
 #   0.8.4  31-Dec-2026  a look without an answer goes in the diary
 #   0.8.0  30-Dec-2026  the night low and a few words for each day, for the phone
 #   0.4.1  27-Dec-2026  the plain headline never jumps over a day
@@ -628,23 +629,28 @@ def once(force=False):
     no_ai = not KEY
     st, t = load(STATE), now()
     stamp = t.isoformat(timespec='seconds')
-    # alerts, every run
-    try:
-        A = []
-        for f in get(NWS + '/alerts/active?point=%s,%s' % (LAT, LON))['features']:
-            a = f['properties']
-            if a.get('status') == 'Actual' and a.get('messageType') != 'Cancel':
-                A.append({'event': a['event'], 'text': a.get('headline') or a['event'], 'ends': a.get('ends') or a.get('expires')})
-        rank = lambda a: next((i for i, w in enumerate(('Warning', 'Watch', 'Advisory')) if w in a['event']), 3)
-        st['alerts'], st['alerts_at'] = sorted(A, key=rank), stamp
-        aurora_diary.good(os.path.dirname(STATE), 'alerts')
-    except Exception as e:
-        log('alerts: %s' % e)
-        aurora_diary.bad(os.path.dirname(STATE), 'alerts', e)
+    # The Weather Service is asked at most once in every 5 minutes of the clock. A station that saves every 5 minutes or less often asks each time;
+    # going by the clock and not by the time since the last one, a round that is a few seconds early is never left out
+    part = int(t.timestamp() // 300)
+    turn = force or st.get('part') != part
+    st['part'] = part
+    if turn:
+        try:
+            A = []
+            for f in get(NWS + '/alerts/active?point=%s,%s' % (LAT, LON))['features']:
+                a = f['properties']
+                if a.get('status') == 'Actual' and a.get('messageType') != 'Cancel':
+                    A.append({'event': a['event'], 'text': a.get('headline') or a['event'], 'ends': a.get('ends') or a.get('expires')})
+            rank = lambda a: next((i for i, w in enumerate(('Warning', 'Watch', 'Advisory')) if w in a['event']), 3)
+            st['alerts'], st['alerts_at'] = sorted(A, key=rank), stamp
+            aurora_diary.good(os.path.dirname(STATE), 'alerts')
+        except Exception as e:
+            log('alerts: %s' % e)
+            aurora_diary.bad(os.path.dirname(STATE), 'alerts', e)
     # forecast, once an hour, and right after a period ends
     F = st.get('forecast') or []
     age = t.timestamp() - st.get('forecast_ts', 0)
-    if force or not F or age > 3300 or datetime.fromisoformat(F[0]['endTime']) <= t:
+    if turn and (force or not F or age > 3300 or datetime.fromisoformat(F[0]['endTime']) <= t):
         try:
             pt = get(NWS + '/points/%s,%s' % (LAT, LON))['properties']
             new = get(pt['forecast'])['properties']
@@ -734,8 +740,11 @@ def configure(lat, lon, town, place, zone, web, folder, state, key=''):
 
 def start():
     """one round on its own thread, unless the last one is still busy"""
+    byhand = threading.current_thread() is threading.main_thread()
+
     def work():
         try:
+            time.sleep(0 if byhand or not os.path.exists(OUT) else aurora_diary.own_moment(LAT, LON))      # the first one right away
             once()
         except Exception as e:                              # never let the forecast disturb the weather station
             log_.warning('headline: %s: %s', type(e).__name__, str(e)[:200])

@@ -2,8 +2,9 @@
 // now.php - the main page. index.php at the top of the website shows it
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.8.0   30-Dec-2026
+// Version 0.8.7   31-Dec-2026
 // Revision history
+//   0.8.7  31-Dec-2026  the webcam picture is not loaded a second time right after the page opened
 //   0.8.0  30-Dec-2026  the snow tile says when it was measured
 //   0.7.6  30-Dec-2026  the title over the USA numbers is as big as Radar and Webcam
 //   0.7.5  30-Dec-2026  no temperature box beside the headline any more (the Temp tile above it says the same); the headline is bold; the USA numbers are as big as the forecast temperatures
@@ -244,8 +245,8 @@ function walk(n,sc){
  for(const c of [...n.childNodes])walk(c,sc)}
 function draw(){vals=comp.renderVals();for(const f of B)f()}
 walk(document.getElementById('page'),()=>vals);draw();if(comp.componentDidMount)comp.componentDidMount();
-/* the webcam picture: a new one every 2 minutes while somebody is looking */
-(function(){var i=document.getElementById('aw-cam');if(!i)return;var u=AURORA.webcam,go=function(){if(!document.hidden)i.src=u+(u.includes('?')?'&':'?')+'t='+Date.now();};setInterval(go,120000);document.addEventListener('visibilitychange',go);})();
+/* the webcam picture: a new one every 2 minutes while somebody is looking, and when somebody comes back, not the same one twice */
+(function(){var i=document.getElementById('aw-cam');if(!i)return;var u=AURORA.webcam,at=Date.now(),go=function(){if(document.hidden||Date.now()-at<6e4)return;at=Date.now();i.src=u+(u.includes('?')?'&':'?')+'t='+Date.now();};setInterval(go,120000);document.addEventListener('visibilitychange',go);})();
 </script>
 </body>
 </html>

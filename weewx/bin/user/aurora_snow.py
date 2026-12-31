@@ -1,8 +1,9 @@
 # aurora_snow.py - snowfall without a snow gauge: the official station's number of each day, past winters, and what spotters nearby report today.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.6   31-Dec-2026
+# Version 0.8.7   31-Dec-2026
 # Revision history
+#   0.8.7  31-Dec-2026  each snowfall list of the Weather Service is read once, not again every hour
 #   0.8.6  31-Dec-2026  the score cards for the older winters say how many of them have many missing days
 #   0.8.5  31-Dec-2026  the score cards say who reports on time and who fills in later, and somebody who is late never comes before somebody who is on time
 #   0.8.4  31-Dec-2026  a look without an answer goes in the diary
@@ -468,14 +469,26 @@ def list_reports(text):
     return out
 
 
+_lists = {}                                                                   # the snowfall lists of today that were read already. A correction comes out as a new one
+
+
 def spotter_lists(office, since):
-    out = []
+    out, still = [], {}
     for p in web(NWS + '/products/types/PNS/locations/' + office).get('@graph', [])[:25]:
         try:
             if datetime.datetime.fromisoformat(p['issuanceTime']).timestamp() >= since:
-                out += list_reports(web(p['@id'] if NWS == 'https://api.weather.gov' else NWS + '/products/' + p['id']).get('productText') or '')
+                k = p['id']
+                if k not in _lists:
+                    text = web(p['@id'] if NWS == 'https://api.weather.gov' else NWS + '/products/' + k).get('productText')
+                    if not text:                                              # not ready yet: the next look tries again
+                        continue
+                    _lists[k] = list_reports(text)
+                still[k] = _lists[k]
+                out += [dict(r) for r in still[k]]
         except (KeyError, TypeError, ValueError):
             continue
+    _lists.clear()                                                            # yesterday's are not needed any more
+    _lists.update(still)
     return out
 
 

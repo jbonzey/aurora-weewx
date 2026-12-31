@@ -1,12 +1,13 @@
 # aurora_air.py - finds the closest place with official air quality readings, so nobody has to look one up.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.4   31-Dec-2026
+# Version 0.8.7   31-Dec-2026
 # Revision history
+#   0.8.7  31-Dec-2026  once an hour instead of every half hour, and each website at its own moment
 #   0.8.4  31-Dec-2026  a look without an answer goes in the diary
 #   0.4.4  28-Dec-2026  first version
 """
-Every half hour, on its own thread, one file is read: the newest readings of all reporting areas of AirNow, the air quality program of the EPA
+Once an hour, on its own thread, one file is read: the newest readings of all reporting areas of AirNow, the air quality program of the EPA
 (docs.airnowapi.org/docs/ReportingAreaFactSheet.pdf). The closest area with a fresh reading is used, at most 50 miles away.
 The agency that measures there is named in the same file, so each website credits its own agency.
 AirNow asks that its readings are shown as they are, with credit, and are called preliminary. Please keep it that way.
@@ -37,7 +38,7 @@ log = logging.getLogger(__name__)
 READINGS = 'https://files.airnowtech.org/airnow/today/reportingarea.dat'
 FARTHEST = 50                                 # miles
 OLDEST = 6 * 3600                             # an older reading is not "now"
-EVERY = 1800                                  # seconds
+EVERY = 3600                                  # seconds
 FEWEST = 50                                   # there are hundreds of areas. Fewer: the file has changed, and a guess would be worse than the last answer
 KINDS = {'PM2.5': 'pm25', 'PM10': 'pm10', 'OZONE': 'o3'}
 ZONES = {'AST': -4, 'ADT': -3, 'EST': -5, 'EDT': -4, 'CST': -6, 'CDT': -5, 'MST': -7, 'MDT': -6, 'PST': -8, 'PDT': -7, 'HST': -10}
@@ -88,7 +89,7 @@ _asking = threading.Lock()
 
 
 def station(site):
-    """The air quality for the website, from a small file, or None. When that is half an hour old, it is looked up again on its own thread."""
+    """The air quality for the website, from a small file, or None. When that is an hour old, it is looked up again on its own thread."""
     try:
         notes, lat, lon = site['notes'], float(site['latitude']), float(site['longitude'])
     except (KeyError, TypeError, ValueError):
@@ -102,8 +103,11 @@ def station(site):
     except (OSError, ValueError, KeyError, TypeError):
         had = {}
 
+    wait = aurora_diary.own_moment(lat, lon) if had and threading.current_thread() is not threading.main_thread() else 0      # the first look, and one by hand, right away
+
     def ask():
         try:
+            time.sleep(wait)
             new = {'here': here, 'air': had.get('air'), 'next': time.time() + EVERY - 60}
             try:
                 found = look(lat, lon)
