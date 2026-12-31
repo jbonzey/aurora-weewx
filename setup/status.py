@@ -1,8 +1,9 @@
 # status.py - what  sudo aurora status  shows: everything that helps to find out why something does not work, and what went wrong before
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.4   31-Dec-2026
+# Version 0.8.5   31-Dec-2026
 # Revision history
+#   0.8.5  31-Dec-2026  asks GitHub for the newest release; a main reading that is silent for 7 days is no trouble any more, just like on the website; says what common lines in the log mean
 #   0.8.4  31-Dec-2026  first version. Before, this was a short list in the program aurora
 """
 It only looks. The one thing it writes is the report file, aurora-report.txt.
@@ -407,7 +408,7 @@ def numbers(r, pc, L):
     for n in [n for n in R if isinstance(R[n], dict) and R[n].get('skin') and n != 'Defaults' and str(R[n].get('enable', 'true')).lower() in ('true', 'yes', '1', 'on')]:
         g = G.get(n)
         total += g['sec'] if g else 0
-        r.row(None, 'Report ' + n if len(n) < 14 else n, '%s, took %.1f seconds, at most %.1f' % (ago(g['at']), g['sec'], g['most']) if g else 'on')
+        r.row(None, n, '%s, took %.1f seconds, at most %.1f' % (ago(g['at']), g['sec'], g['most']) if g else 'on')
     if total:
         r.row(total < every * 0.6, 'All reports', '%.1f seconds of every %s' % (total, each(every)))
         if total >= every * 0.6:
@@ -532,8 +533,12 @@ def readings(r, pc, sensors):
             db.close()
             r.row(True if fine else None, 'Working', ', '.join(fine) or 'none')
             for t, at in silent:
+                if t in dia.MAIN.values() and t != 'Outdoor temperature' and last - at > 7 * 86400:         # the website leaves it out by now
+                    r.row(None, t, 'no readings since %s, so your website does not show it' % when(at))
+                    continue
                 r.row(False, t, 'no readings since %s' % when(at))
-                r.trouble(t, 'This sensor gave no readings since %s.' % when(at), 'Look at its battery, its cable, and its distance to the receiver.', 5)
+                r.trouble(t, 'No readings since %s.' % when(at), 'If your station doesn\'t have one, there is nothing to do. It goes off this list by itself after 7 days.' if t == 'Barometer' else
+                          'Look at its battery, its cable, and its distance to the receiver.', 5)
             if never:
                 r.row(None, 'Not there', ', '.join(never) + ' (nothing in 30 days)')
         except sqlite3.DatabaseError as e:
@@ -751,7 +756,15 @@ def services(r, pc, a, D, h):
 
 def aurora_part(r, pc, st, a, new):
     r.row(None, 'Version', '%s, since %s' % (st['version'], '%s, %s' % (time.strftime('%b %-d, %Y', time.localtime(st['at'])), clock(st['at']))))
-    if new:
+    A.FB.now('Asking GitHub for the newest release')
+    code, b = A.web('https://api.github.com/repos/%s/releases/latest' % A.PROJECT, 10)
+    try:
+        new = str(json.loads(b)['tag_name']).lstrip('vV') if code == 200 else new
+    except (ValueError, KeyError, TypeError):
+        pass
+    if new and A.version_key(new) < A.version_key(st['version']):  # an older look, from before the last update
+        r.row(None, 'Newest release', 'GitHub does not answer now')
+    elif new:
         old = A.version_key(new) > A.version_key(st['version'])
         r.row(None if old else True, 'Newest release', new + (' - to get it:  sudo aurora update' if old else ', and you have it'))
     B = st.get('before')
@@ -768,17 +781,32 @@ def aurora_part(r, pc, st, a, new):
     r.row(None, 'Switched on', ', '.join(on) or 'nothing extra')
 
 
+MEANS = [                                       # lines that look worse than they are
+    ('failed to tune', 'The radio receiver was slow to change its frequency. A few an hour are normal.'),
+    ('outside limits', 'An impossible reading. WeeWX threw it away, as it should.'),
+    ('connection was dropped', 'Your web host hung up. Aurora sends the rest by itself.'),
+    ('Failed to publish record', 'Another weather service did not answer. That is not Aurora.')]
+
+
 def log_part(r, L):
     E = errors(L)
     if not L:
         r.row(None, 'Log', 'no log of WeeWX was found')
         return
+    told = set()
+    n, hours = sum('failed to tune' in w for _, _, w in L), max(1, (L[-1][0] - L[0][0]) / 3600)
+    if n > 30 * hours and n > 100:
+        r.trouble('Radio receiver', 'It failed to change its frequency %d times an hour. A few are normal, this many lose readings.' % (n / hours), 'Plug it into another USB port, straight into the computer and not into a hub.', 6)
     r.row(None, 'Looked at', '%s lines, since %s' % (format(len(L), ','), when(L[0][0])))
     if not E:
         r.row(True, 'Errors', 'none')
     for i, (t, n, w) in enumerate(E[:40]):
         w = r.hide(w)
         r.put('      %-20s %s%s' % (when(t), '%d times, last: ' % n if n > 1 else '', w[:220] if w else HIDDEN), i >= 8)
+        x = next((x for k, x in MEANS if k in w), '')
+        if x and x not in told:
+            told.add(x)
+            r.put('%27s%s' % ('', x), i >= 8)
     if len(E) > 8:
         r.put('      ...and %d other kinds. They are in the report file.' % (len(E) - 8))
 

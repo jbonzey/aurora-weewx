@@ -1,8 +1,9 @@
 # aurora_diary.py - remembers what went wrong and when it worked again, for  sudo aurora status
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.4   31-Dec-2026
+# Version 0.8.5   31-Dec-2026
 # Revision history
+#   0.8.5  31-Dec-2026  the restart that comes with the first update is in it too
 #   0.8.4  31-Dec-2026  first version
 """
 The diary is one small file, notes/diary.json, on this computer. It never goes to the website.
@@ -34,7 +35,7 @@ import urllib.request
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.8.4'
+VERSION = '0.8.5'
 FILE_NAME = 'diary.json'
 KEEP = 90 * 86400
 MOST = 1500                                   # lines. A connection that comes and goes all day must not make the file big
@@ -214,8 +215,8 @@ def after_round(notes, db, now, have, sensors):
         if k == 'gap' and not w and any(a < x[0] <= b + 60 for x in starts):                         # an older one, and the log knows of a start in it
             k, w = 'off', 'WeeWX had restarted'
         lines.append([int(a), int(b), k, w, 1])
-    if new and d.get('run') and not any(x[2] == 'off' for x in lines):                               # nothing is missing: a short restart, or the station kept the readings itself
-        lines.append([run, run, 'start', 'The computer had restarted, and WeeWX with it' if boot > d['run'][1] + 60 else 'WeeWX restarted', 1])
+    if new and d and not any(x[2] == 'off' for x in lines):                               # nothing is missing: a short restart, or the station kept the readings itself
+        lines.append([run, run, 'start', 'The computer had restarted, and WeeWX with it' if boot > (d.get('run') or [0, run - 600])[1] + 60 else 'WeeWX restarted', 1])
     for name, title, most in [(k, v, SILENT['main']) for k, v in MAIN.items()] + [(k, v, SILENT['extra']) for k, v in sensors.items()]:
         if name not in have or not title:
             continue
