@@ -1,8 +1,9 @@
 /* Shared script of the inner pages: Radar, Forecast, Webcam, Graphs, Records, Station. Also used by the phone version.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.8.2   30-Dec-2026
+   Version 0.8.3   31-Dec-2026
    Revision history
+     0.8.3  31-Dec-2026  the snow on the ground on the Station page; why buoys on the lakes are gray in winter
      0.8.2  30-Dec-2026  the deepest snow on the ground of each winter, only where the owner's own settings ask for it
      0.8.1  30-Dec-2026  rings for stations on shore on the map of the buoys
      0.8.0  30-Dec-2026  who measures the snow; a storm typed in as one number is not the biggest day; the days of the backup station
@@ -313,10 +314,10 @@ function station(){
 var miss=0,lamp=function(c,t,why){var b=$('stb'),x=$('state'),k=why.join('|');b.className='stb '+c;b.textContent=t;b.setAttribute('aria-label','Station status: '+t);if(x.dataset.k===k)return;x.dataset.k=k;x.className=why.length?'why '+c:'';x.replaceChildren(why.length?el('ul',{},why.map(function(w){return el('li',{text:w});})):'');};
 every(6e4,function(){get(bust(ROOT+'aurora/aurora-data.php?p=station'),'json',25000).then(function(d){if(!d||!d.ok||!d.top){if(++miss>1||!$('health').querySelector('.kv'))lamp('idk','Can\u2019t check',['The station status is not coming through right now. This page tries again every minute.']);if(!$('health').querySelector('.kv')){sorry('health','The station status is not coming through right now.');sorry('comp','');sorry('counts','');}return;}miss=0;
 var bad=[],G=function(ok,t){return el('span',{cls:ok?'good':'badv',text:t});},rx=function(v){return v==null?NO:G(v>80,num(v,1,'%'));},ct=function(v){return v==null?NO:G(!(v>0),String(v));};
-d.files.forEach(function(f){if(!f[1])bad.push(f[0]+(f[3]?' is not current. Last update: '+f[3]+' ('+f[2]+' ago)':' is missing'));});if(d.iss&&d.iss!=='OK')bad.push(d.isslabel+' is '+d.iss);if(d.rx!=null&&d.rx<=80)bad.push('Reception Quality is '+num(d.rx,1,'%')+'. It should be above 80%');if(d.snow&&d.snow[0]==='bad')bad.push('Snowfall: '+d.snow[1]);d.sensors.forEach(function(s){if(s[2]==null)bad.push('No reading from the '+s[0]+' sensor');});
+d.files.forEach(function(f){if(!f[1])bad.push(f[0]+(f[3]?' is not current. Last update: '+f[3]+' ('+f[2]+' ago)':' is missing'));});if(d.iss&&d.iss!=='OK')bad.push(d.isslabel+' is '+d.iss);if(d.rx!=null&&d.rx<=80)bad.push('Reception Quality is '+num(d.rx,1,'%')+'. It should be above 80%');if(d.snow&&d.snow[0]==='bad')bad.push('Snowfall: '+d.snow[1]);if(d.ground&&d.ground[0]==='bad')bad.push('Snow on the ground: '+d.ground[1]);d.sensors.forEach(function(s){if(s[2]==null)bad.push('No reading from the '+s[0]+' sensor');});
 lamp(bad.length?'no':'yes',bad.length?bad.length+(bad.length>1?' problems':' problem'):'All good',bad);
 var line=function(l,v){return el('div',{cls:'kv'},el('span',{text:l}),el('b',{},v==null?NO:v));};
-clear('health').append(el('div',{cls:'panel'},d.top.map(function(r){return line(r[0],r[1]);}),versions(d,line),d.snow?line('Snowfall',SN(d.snow)):'',(d.silent||[]).map(function(s){return line(s[0],SN(s[1]));}),d.isslabel?line(d.isslabel,d.iss==null?null:G(d.iss==='OK',d.iss)):''));
+clear('health').append(el('div',{cls:'panel'},d.top.map(function(r){return line(r[0],r[1]);}),versions(d,line),d.snow?line('Snowfall',SN(d.snow)):'',d.ground?line('Snow on the ground',SN(d.ground)):'',(d.silent||[]).map(function(s){return line(s[0],SN(s[1]));}),d.isslabel?line(d.isslabel,d.iss==null?null:G(d.iss==='OK',d.iss)):''));
 clear('comp').append(table([['Component','l'],['Status'],['Age h:m:s'],['Latest update time as of '+d.asof,'h']],d.files.map(function(f){return [f[0],G(f[1],f[1]?'Current':'NOT Current'),f[2]==null?NO:f[2],f[3]==null?NO:f[3]];}),'Component status'));
 var P=['24hr','48hr','72hr','Week','Month','6 Months'],R=function(l,v,f){return [l].concat(P.map(function(p){return p in v?f(v[p]):'';}));},qc=el('span',{},'QC Checks ',el('span',{cls:'q',text:'(bad readings caught before they reach the website)'}));
 /* only what this station has: no table, title or picture for the rest */
@@ -349,13 +350,14 @@ function arrow(a){var i=el('i',{cls:'arr','aria-hidden':'true',text:'\u2191'});i
 function buoys(d){var NA='n/a',put=function(e,la,lo){e.style.left=(lo-BM.west)/BM.wide*100+'%';e.style.top=(BM.north-la)/BM.high*100+'%';return e;},gone=function(r){return !r||Date.now()/1000-r[0]>21600;};
 var deg=function(v){return v==null?NA:num(v,0,D);},wind=function(r){return r[4]==null?null:r[4]<.5?'Calm':(dir(r[3])+' '+num(r[4],0)).trim();},tr=function(v){return v==null?NA:(v>0?'+':'')+num(v,2);};
 var KIND=[['Water',function(r){return r[2]==null?null:num(r[2],0,D);},'Water temperature'],['Air',function(r){return r[1]==null?null:num(r[1],0,D);},'Air temperature'],['Wind',function(r){return wind(r);},'Wind in mph. The arrow points the way the wind is blowing.'],['Waves',function(r){return r[6]==null?null:num(r[6],1,' ft');},'Wave height in feet']];
+var mo=new Date().getMonth(),lakes=(mo>9||mo<4)&&!!BM&&!!BM.at&&d.buoys.some(function(b){return /^45/.test(b[0])&&gone(b[2]);});
 var map=el('div',{cls:'bm'},el('img',{src:BM?BM.picture:'',alt:BM&&BM.words||'Map of the coast'})),note=el('p',{cls:'bnote',role:'status'}),card=el('div',{cls:'panel bc'}),pick=el('div',{cls:'chips',role:'group','aria-label':'What the map shows'}),pins={},now=0,ring=d.buoys.some(function(b){return ashore(b[0]);}),word=ring?' stations':' buoys';
 if(BM)(BM.towns||[]).forEach(function(t){map.append(put(el('span',{cls:'bt '+t[3],text:t[0]}),t[1],t[2]));});
 if(BM)d.buoys.forEach(function(b){var p=BM.at&&BM.at[b[0]]||b[3];if(!p)return;var e=put(el('button',{type:'button',cls:'bpin'+(BM&&BM.labels&&BM.labels[b[0]]?' '+BM.labels[b[0]]:'')+(ashore(b[0])?' shore':'')+(BM&&BM.at?' auto':'')},el('i'),el('span')),p[0],p[1]);e.onclick=function(){show(b);};pins[b[0]]=e;map.append(e);});
 KIND.forEach(function(k,i){pick.append(el('button',{type:'button',text:k[0],onclick:function(){kind(i);}}));});
 function kind(i){now=i;var n=0,all=0;Array.from(pick.children).forEach(function(c,j){c.setAttribute('aria-pressed',i===j);});
 d.buoys.forEach(function(b){var e=pins[b[0]],r=b[2],v=gone(r)?null:KIND[i][1](r);if(!e)return;all++;if(v!=null)n++;e.classList.toggle('none',v==null);e.lastChild.replaceChildren(el('small',{text:b[0]}));if(v!=null)e.lastChild.append(el('b',{text:v}),i===2&&r[3]!=null&&r[4]>=.5?arrow(r[3]):'');e.setAttribute('aria-label',b[1]+', '+b[0]+': '+KIND[i][0]+' '+(v==null?'no reading':v));});
-note.textContent=KIND[i][2].replace(/\.$/,'')+'. '+(n<all?n+' of '+all+word+' have it right now. The gray ones do not.':'All '+all+word+' have it right now.')+(ring?' Rings are stations on shore.':'');map.classList.toggle('wind',i===2);}
+note.textContent=KIND[i][2].replace(/\.$/,'')+'. '+(n<all?n+' of '+all+word+' have it right now. The gray ones do not.'+(lakes?' Many lake buoys are taken out of the water for the winter and come back in spring.':''):'All '+all+word+' have it right now.')+(ring?' Rings are stations on shore.':'');map.classList.toggle('wind',i===2);}
 function show(b){var r=b[2];Object.keys(pins).forEach(function(k){pins[k].setAttribute('aria-pressed',k===b[0]);});
 card.replaceChildren(el('h3',{text:b[1]}),el('p',{cls:'q',text:(ashore(b[0])?'Shore station ':'Buoy ')+b[0]+(r?', '+when(r[0]*1000):'')}));
 if(!r)card.append(el('p',{text:ashore(b[0])?'No recent report from this station.':'No recent report from this buoy.'}));else card.append(kv('Air',deg(r[1])),kv('Water',deg(r[2])),kv('Wind',r[4]==null?NA:wind(r)+(r[4]<.5?'':' mph')),kv('Gusts',r[5]==null?NA:num(r[5],0,' mph')),kv('Waves',r[6]==null?NA:num(r[6],1,' ft')),kv('Time between waves',r[7]==null?NA:num(r[7],0,' seconds')),kv('Barometer',r[8]==null?NA:num(r[8],2)),kv('Trend',tr(r[9])));

@@ -166,11 +166,13 @@ Spotter reports are only for today. Your records get official numbers only.
 
 - Volunteers have days off. A backup station steps in, shown with the name of its town. It has to measure within two hours of your station, or the same snow could count twice. When your own station sends its number late, that one takes over.
 - Your computer loads the last 20 winters once. After that it looks at the last 30 days again every day, because numbers are sometimes corrected. A day that is missing is asked for again until it is there.
-- If your station goes quiet for a week in winter, `sudo aurora status` and your private snow page tell you.
+- If your station goes quiet for a week in winter, `sudo aurora status` and your private snow page tell you, and so does the Station page.
 
 **4. It shows how much is on the ground**
 
 One line in the snow table is how deep the snow is right now, from the closest reliable volunteer within 15 miles.
+
+If you like, the Snowfall page also shows the deepest snow of each of the last 20 winters. The setup shows you a score card for each volunteer near you: how far away, how much higher or lower than you, how often he reports, and how deep the snow usually gets there. You pick, because you know your hills and valleys. When he does not go back 20 winters, an older station can fill in the winters before him. One winter is always one person, never a mix.
 
 All of this happens on your own computer, a few small questions a day. We never get your location for this. The numbers come from the National Weather Service and its volunteers, the Regional Climate Centers, the Iowa Environmental Mesonet and [CoCoRaHS](https://www.cocorahs.org/), a network of volunteers all over the country. If you own a ruler, they would love to have you.
 

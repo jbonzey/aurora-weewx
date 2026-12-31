@@ -1,8 +1,9 @@
 # buoys.py - finds the buoys around a station and draws the map for them, on the owner's own computer.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.2   30-Dec-2026
+# Version 0.8.3   31-Dec-2026
 # Revision history
+#   0.8.3  31-Dec-2026  more stations on the shore of the lakes, because the buoys there are out of the water in winter
 #   0.8.2  30-Dec-2026  one side may have two more buoys than the other; three buoys that send nothing the map can show are off the list
 #   0.8.1  30-Dec-2026  first version
 """
@@ -92,6 +93,11 @@ def around(lat, lon, gap=14):
     out = [s for P in got for s in sorted(P, key=lambda s: s['far'])[:n if n >= 2 and len(P) == n else most]]
     if len(out) < 2:                                             # a small lake: then they may be closer together
         return around(lat, lon, 5) if gap == 14 else []
+    # most buoys on the lakes are only in the water in summer. Shore stations report all year, so some come along where there is room. They never make the map wider
+    for s in A:
+        if s['shore'] and s['lake'] and s not in out and len(out) < 10 and sum(q['shore'] for q in out) < 4 and s['far'] <= max(q['far'] for q in out) \
+                and all(miles(s['lat'], s['lon'], q['lat'], q['lon']) >= gap for q in out):
+            out.append(s)
     return sorted(out, key=lambda s: s['along'])
 
 

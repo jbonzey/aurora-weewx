@@ -1,8 +1,9 @@
 # aurora_normals.py - finds the closest official station with NOAA's 1991-2020 normals, so nobody has to look one up.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.6.0   28-Dec-2026
+# Version 0.8.3   31-Dec-2026
 # Revision history
+#   0.8.3  31-Dec-2026  the setup gives the real distance, and the height against the owner's own
 #   0.6.0  28-Dec-2026  ask() is used by the snowfall too
 #   0.5.0  28-Dec-2026  first version
 """
@@ -140,9 +141,9 @@ def year_of(sid):
     return days, rain
 
 
-def choices(lat, lon):
+def choices(lat, lon, feet_here=None):
     """[(station number, words)] of the closest five, for the setup"""
-    return [(sid, '%s, about %d miles away%s' % (name, about(far), '' if feet is None else ', %s feet up' % format(int(feet), ','))) for far, name, sid, feet in around(lat, lon)[:5]]
+    return [(sid, '%s, about %d miles away%s' % (name, max(1, round(far)), '' if feet is None else ', %s feet up' % format(int(feet), ',') if feet_here is None else ', about as high up as you are' if abs(feet - feet_here) < 75 else ', %s feet %s than you' % (format(int(abs(feet - feet_here)), ','), 'higher' if feet > feet_here else 'lower'))) for far, name, sid, feet in around(lat, lon)[:5]]
 
 
 def look(lat, lon, wish=''):

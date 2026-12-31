@@ -1,8 +1,9 @@
 /* The phone version. Uses the shared parts of aurora-pages.js (window.AW). Reads only.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.8.2   30-Dec-2026
+   Version 0.8.3   31-Dec-2026
    Revision history
+     0.8.3  31-Dec-2026  the snow on the ground on the Station Status
      0.8.2  30-Dec-2026  no loose end like "Sunny and light" in the words of a day
      0.8.1  30-Dec-2026  the words of a day go with its picture; tonight has one number
      0.8.0  30-Dec-2026  the main screen has a line for each day instead of the small radar; snow with the time it was measured
@@ -129,7 +130,7 @@ setInterval(cam,12e4);
 function status(){if($('v-status').hidden||document.hidden)return;A.get(A.bust(BASE+'aurora-data.php?p=station'),'json',25000).then(function(d){var x=$('stat');if(!d||!d.ok||!d.top){if(!x.querySelector('.kv'))A.sorry('stat','The station status is not coming through right now.');return;}
 var g=function(ok,t){return el('span',{cls:ok?'good':'badv',text:t});},rx=function(v){return v==null?NO:g(v>80,num(v,1,'%'));},ct=function(v){return v==null?NO:g(!(v>0),String(v));},line=function(l,v){return el('div',{cls:'kv'},el('span',{text:l}),el('b',{},v==null?NO:v));},P=['24hr','48hr','72hr','Week','Month','6 Months'];
 var ev=function(l,v,f){return el('div',{cls:'ev'},el('h3',{text:l}),el('p',{},P.filter(function(p){return p in v;}).map(function(p){return el('span',{},p+': ',f(v[p]));})));};
-x.replaceChildren(el('section',{cls:'panel'},d.top.map(function(r){return line(r[0],r[1]);}),A.versions(d,line,true),d.snow?line('Snowfall',A.SN(d.snow)):'',(d.silent||[]).map(function(s){return line(s[0],A.SN(s[1]));}),d.isslabel?line(d.isslabel,d.iss==null?null:g(d.iss==='OK',d.iss)):''),
+x.replaceChildren(el('section',{cls:'panel'},d.top.map(function(r){return line(r[0],r[1]);}),A.versions(d,line,true),d.snow?line('Snowfall',A.SN(d.snow)):'',d.ground?line('Snow on the ground',A.SN(d.ground)):'',(d.silent||[]).map(function(s){return line(s[0],A.SN(s[1]));}),d.isslabel?line(d.isslabel,d.iss==null?null:g(d.iss==='OK',d.iss)):''),
 el('section',{cls:'panel'},el('h2',{text:'Component'}),d.files.map(function(f){return el('div',{cls:'co'},el('b',{text:f[0]}),g(f[1],f[1]?'Current':'NOT Current'),el('small',{},el('span',{text:'Age '+(f[2]==null?NO:f[2])}),el('span',{text:f[3]==null?NO:f[3]})));}),el('p',{cls:'q',style:'font-size:15px;padding-top:6px',text:'Latest update time as of '+d.asof})),
 d.low||d.events.length?el('section',{cls:'panel'},d.low?el('h2',{},'Reception Quality: ',rx(d.rx)):'',d.low?el('img',{cls:'stn',src:A.bust(ROOT+'rxcheck72h.png'),alt:'72-hour reception quality'}):'',d.low?ev('Lowest Reception Quality',d.low,rx):'',d.events.map(function(e){return ev(e[0],e[1],ct);})):'',
 d.sensors.length?el('section',{cls:'panel'},el('h2',{text:A.C.sensors}),d.sensors.some(function(s){return s[1]!=null;})?el('p',{cls:'q',style:'font-size:15px',text:'(readings received, last 24 hrs) and now'}):'',d.sensors.map(function(s){return el('div',{cls:'kv'},el('span',{text:s[0]}),el('b',{},s[1]==null?'':g(s[1]>=99,+s[1].toFixed(2)+'%'),s[1]==null?'':'\u2003',s[2]==null?g(false,NO):s[2]));})):'',

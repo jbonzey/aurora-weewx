@@ -1,8 +1,9 @@
 # setup_page.py - shows the setup questions on a page in the web browser, and starts the installation from there.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.1   30-Dec-2026
+# Version 0.8.3   31-Dec-2026
 # Revision history
+#   0.8.3  31-Dec-2026  the score cards for the snow on the ground
 #   0.8.1  30-Dec-2026  a button to check the webcam picture; the question about buoys
 #   0.8.0  30-Dec-2026  the backup snow station; the page always shows what is being done right now, and for how long already
 #   0.7.2  29-Dec-2026  tells the page how many files are on their way
@@ -42,7 +43,10 @@ class Setup(object):
         h = self.pc.history()
         words = 'Found weather history from %s to today.' % time.strftime('%B %-d, %Y', time.localtime(h[0])) if h[0] else 'There is no weather history yet. It starts now.'
         S = [[t, w, [[x if x != '@history' else words for x in f] for f in L]] for t, w, L in self.m.STEPS]
-        return {'steps': S, 'answers': a, 'had': [k for k in self.m.SECRET if self.a.get(k)], 'sensors': self.m.sensors_here(self.pc), 'version': self.m.state(self.pc).get('version'), 'state': self.state, 'home': self.m.HOME, 'nobody': self.m.NOBODY, 'water': self.water()}
+        return {'steps': S, 'answers': a, 'had': [k for k in self.m.SECRET if self.a.get(k)], 'sensors': self.m.sensors_here(self.pc), 'version': self.m.state(self.pc).get('version'), 'state': self.state, 'home': self.m.HOME, 'nobody': self.m.NOBODY, 'water': self.water(), 'ground': self.ground()}
+
+    def ground(self):
+        return bool(self.m.ground_near(self.a)['who']) and not self.m.KNOWN['own_ground']
 
     def water(self):
         """are there buoys near enough to ask about"""
@@ -182,13 +186,15 @@ def handler(S, names):
                     return self.out(409, {'error': 'It is busy installing.'})
                 if self.path == '/answers':
                     w = S.take(d)
-                    return self.out(200, {'wrong': w, 'water': S.water()})
+                    return self.out(200, {'wrong': w, 'water': S.water(), 'ground': S.ground()})
                 if self.path == '/place':
                     return self.out(200, {'place': S.m.place(d.get('latitude'), d.get('longitude'))})
                 if self.path == '/normals':                                  # the closest official stations, to pick one
                     return self.out(200, {'result': S.look('normals', 'Asking the Climate Centers for the closest official stations', lambda: S.m.normals_near(S.a), 20)})
                 if self.path == '/stations':                                 # official snow stations that are up to date. None = no answer now
                     return self.out(200, {'result': S.look('stations', 'Looking in our list', lambda: S.m.snow_stations(S.a, S.m.FB.now), 45)})
+                if self.path == '/ground':                                   # the score cards, from our own list
+                    return self.out(200, {'result': S.m.ground_near(S.a)})
                 if self.path == '/towns':
                     return self.out(200, {'result': S.look('towns', 'Looking how high up the towns are', lambda: S.m.towns_near(S.a), 20)})
                 if self.path == '/past':                                     # how many years there are, and whether the older reports can be read

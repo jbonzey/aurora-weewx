@@ -2,8 +2,9 @@
 # aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.2   30-Dec-2026
+# Version 0.8.3   31-Dec-2026
 # Revision history
+#   0.8.3  31-Dec-2026  asks who measures the snow on the ground, with score cards; an old GitHub key does not stop an update
 #   0.8.2  30-Dec-2026  near the water the page of the buoys comes by itself, also with an update; No in the setup switches it off
 #   0.8.1  30-Dec-2026  asks about buoys near the water, looks whether the webcam picture is there, and Enter always leads to an answer that works
 #   0.8.0  30-Dec-2026  the snow stations are sorted by who reports on time, a backup for a volunteer, and a word when nobody near reports; status says when the snow station went quiet. Everything that takes a while
@@ -407,7 +408,7 @@ STEPS = [
     ('Weather history', 'Aurora uses the history WeeWX already has. It is only read. Nothing in it is changed or deleted.', [
         ('history', 'note', 'Your history', '@history', 0),
         ('old_reports', 'text', 'Did you use another weather program before WeeWX?', OLDER, 0),
-        ('normals_from', 'normals', 'Official station for NOAA\'s normal highs and lows', 'We picked the closest one. In hilly country one at about your own height can fit better. Not sure? Leave it as it is.', 0)]),
+        ('normals_from', 'normals', 'Official station for NOAA\'s normal highs and lows', 'We picked the closest one. In hilly country one at about your own height can fit better. These are NOAA\'s averages of the years 1991 to 2020, so it does not matter if this station misses a day now. Not sure? Leave it as it is.', 0)]),
     ('Snowfall', 'Your weather station can\'t measure snow, but your website can still show it: today, this winter, and past winters.', [
         ('snow_mode', 'pick', 'Where should your snow numbers come from?', 'You can change this at any time by running the setup again.', 1, [
             ['auto', 'Automatic', 'Your website gets the official number every day from a snow station near you, and the last 20 winters to start with. Nothing for you to do. You can still use your own number for any day.'],
@@ -423,6 +424,8 @@ STEPS = [
             ['nothing', 'Don\'t show anything until tomorrow', 'Your website leaves out today\'s snow and shows only official numbers.']], 'snow_station=airport'),
         ('snow_towns', 'towns', 'Put your towns in order, best one first', 'We use the first town on your list with a report from the last 4 hours. If it has none, we try the next one. The order is yours: distance does not count here.', 1, None, 'snow_today=towns'),
         ('snow_otherwise', 'pick', 'If none of your towns has reported today', '', 1, [['nothing', 'Show nothing', ''], ['closest', 'Use the closest other report', 'At most 15 miles away. The name of the town is always shown.']], 'snow_today=towns'),
+        ('ground_who', 'cards', 'Who should your "snow on the ground" come from?', 'This is how deep the snow is lying, not how much fell. Your website then shows the deepest day of each winter. Volunteers near you measure it. Who fits best? You know your hills and valleys better than we do.', 0, None, 'ground'),
+        ('ground_old', 'cards', 'Add older winters from somebody else?', 'The one you picked does not go back 20 winters. Somebody else can fill in the winters before that. They get their own color and name on your website, and the two are never mixed in one winter.', 0, None, 'ground'),
         ('snow_password', 'password', 'Make up a snow password', 'For your private page to type in snow, at your website\'s address with /snow-input.php behind it. At least 8 characters. '
             'If you picked Automatic, you never have to use that page. It is only there in case you want to change a day. You can leave this blank then, and there is no such page.', 0, None, SNOW_ON)]),
     ('Webcam', 'No is fine. Then it is left out of the website, and the rest fills the space.', [
@@ -460,10 +463,35 @@ def shown(a, f):
     k, eq, v = f[6].partition('=')
     if k == 'water':                                             # close enough to buoys, and no page of the owner's own for them
         return bool(near_buoys(a, False)) and not KNOWN['own_buoys']
+    if k == 'ground':                                            # snow on this website, somebody near measures it, and the owner's own settings don't name anybody
+        return a.get('snow_mode') in ('auto', 'hand') and not KNOWN['own_ground'] and bool(ground_near(a)['who'])
     return shown(a, FIELDS[k]) and ((snow_kind(a) if k == 'snow_station' else a.get(k)) in v.split('|') if eq else bool(a.get(k)))
 
 
-KNOWN = {'own_buoys': False, 'asking': False}                   # the owner's own settings have buoys already; the questions are being asked now
+KNOWN = {'own_buoys': False, 'own_ground': False, 'asking': False}      # the owner's own settings have these already; the questions are being asked now
+
+
+def ground_near(a, cache={}):
+    """the score cards: who measures the snow on the ground near here, from our own list (ground_cards in aurora_snow.py). Nobody is asked, so it takes no time"""
+    k = tuple(str(a.get(x)) for x in ('latitude', 'longitude', 'elevation_ft', 'snow_station'))
+    if k not in cache:
+        try:
+            cache[k] = module('aurora_snow').ground_cards(float(k[0]), float(k[1]), float(k[2]) if re.match(r'-?[\d.]+$', k[2]) else None, k[3])
+        except Exception:
+            cache[k] = {'who': [], 'old': {}}
+    return cache[k]
+
+
+def ground_picked(a):
+    """[number|name] for WeeWX: the one of now, and the one of the older winters"""
+    G = ground_near(a) if shown(a, FIELDS['ground_who']) else {'who': [], 'old': {}}
+    who = next((x for x in G['who'] if x['id'] == a.get('ground_who')), None)
+    old = next((x for x in G['old'].get(who['id'], []) if x['id'] == a.get('ground_old')), None) if who else None
+    names = dict(re.findall(r'([^|]+)\|(.+)', '\n'.join(a.get('ground_kept') or [])))      # somebody who is not on a newer list any more stays
+    L = [who] if who else [{'id': a['ground_who'], 'name': names[a['ground_who']]}] if a.get('ground_who') in names and not KNOWN['own_ground'] and a.get('snow_mode') in ('auto', 'hand') else []
+    if L:
+        L += [old] if old else [{'id': a['ground_old'], 'name': names[a['ground_old']]}] if a.get('ground_old') in names else []
+    return ['%s|%s' % (x['id'], x['name']) for x in L]
 
 
 def near_buoys(a, map=True, cache={}):
@@ -660,7 +688,7 @@ def normals_near(a):
     n = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(n)
     try:
-        return n.choices(float(a['latitude']), float(a['longitude']))
+        return n.choices(float(a['latitude']), float(a['longitude']), float(a['elevation_ft']) if re.match(r'-?[\d.]+$', str(a.get('elevation_ft') or '')) else None)
     except Exception:
         return []
 
@@ -745,6 +773,8 @@ def wrong(a):
         elif f[1] == 'stations' and here and not re.match(r'[\w ]{4,24}$', str(v or '')):
             e[k] = 'Please choose a station. When there is none near you, choose "I\'ll measure it myself".'
         elif f[1] == 'backup' and v and (not here or not re.match(r'[\w ]{4,24}$', str(v)) or v == a.get('snow_station')):
+            a[k] = ''
+        elif f[1] == 'cards' and v and not re.match(r'[\w ]{4,24}$', str(v)):
             a[k] = ''
         elif f[1] == 'towns':
             a[k] = v = [x for x in dict.fromkeys(re.sub(r'[^\w .\'-]', '', str(x)).strip()[:40] for x in (v if isinstance(v, list) else [])) if x][:8]
@@ -996,6 +1026,8 @@ def new_conf(pc, a):
         A['Snow'] = {'mode': 'auto', 'station': a['snow_station'], 'backup': a.get('snow_backup') or '' if snow_kind(a) == 'volunteer' else '', 'today': a['snow_today'], 'towns': a['snow_towns'] if towns else [], 'otherwise': a['snow_otherwise'] if towns else 'nothing'}
     elif a.get('snow_mode') == 'hand':
         A['Snow'] = {'mode': 'hand'}
+    if A.get('Snow') and ground_picked(a):
+        A['Snow']['ground'] = ground_picked(a)
     Q = c.setdefault('Engine', {}).setdefault('Services', {})
     for k, s in SERVICES:
         L = listed(Q.get(k, []))
@@ -1061,6 +1093,8 @@ def settings_php(a):
     s['post_key'] = hashlib.sha256(a['post_code'].encode()).hexdigest()      # the web host only gets a scrambled form of the code
     if a.get('snow_mode') in ('auto', 'hand'):
         s['snow'] = a['snow_mode']
+        if ground_picked(a):
+            s['snow_depth'] = dict(x.split('|', 1) for x in ground_picked(a))
         if a.get('snow_password'):                               # only a scrambled form of it goes to the web host
             s['snow_salt'] = a['snow_salt']
             s['snow_key'] = hashlib.pbkdf2_hmac('sha256', a['snow_password'].encode(), a['snow_salt'].encode(), 100000).hex()
@@ -1448,6 +1482,8 @@ def put_in(pc, a, say, first_time_ok=True):
     FB.now('Making the settings')
     if a.get('snow_password') and not a.get('snow_salt'):
         a['snow_salt'] = secrets.token_hex(8)
+    if ground_picked(a):                                         # their names, in case they are not on a newer list
+        a['ground_kept'] = ground_picked(a)
     if not a.get('post_code'):                                   # the live readings carry it, so the website knows they are from this computer. New in 0.7.0; made once, never shown
         a['post_code'] = secrets.token_hex(32)
     p = os.path.join(pc.notes, 'begun')                          # a reading without a sensor stays on the website for 7 days from here
@@ -1668,13 +1704,13 @@ def remember_program(pc):
 
 
 # ------------------------------------------------------------------ update
-def newest(pc):
+def newest(pc, use_key=True):
     """(version, address of the zip) of the newest release on GitHub"""
     if not PROJECT:
         raise Problem('Aurora is not on GitHub yet. Download the new version and use:  sudo aurora update FILE.zip')
     h = {'User-Agent': 'Aurora for WeeWX', 'Accept': 'application/vnd.github+json'}
     key = os.path.join(pc.notes, 'github-key')
-    if os.path.exists(key):
+    if use_key and os.path.exists(key):
         h['Authorization'] = 'Bearer ' + read(key).strip()
     try:
         with urllib.request.urlopen(urllib.request.Request('https://api.github.com/repos/%s/releases/latest' % PROJECT, headers=h), timeout=30) as f:
@@ -1690,6 +1726,8 @@ def newest(pc):
                 FB.now('Downloading version %s: %.1f MB so far' % (d['tag_name'].lstrip('vV'), n / 1e6))
         return d['tag_name'].lstrip('vV'), t.name
     except (OSError, KeyError, StopIteration, ValueError) as e:
+        if 'Authorization' in h and getattr(e, 'code', 0) in (401, 403, 404):       # a key that ran out. The project is public, so it works without one
+            return newest(pc, False)
         raise Problem('GitHub did not give the new release (%s). Nothing was changed. Try again later.' % str(e)[:120])
 
 
@@ -1757,6 +1795,13 @@ def show_status(pc):
             d = datetime.date.fromisoformat(w['silent'][0])
             good &= row(False, 'Snowfall', 'no snow numbers from %s since %s %d.%s To pick another station:  sudo aurora setup' % (w['name'], d.strftime('%B'), d.day, ' The backup, %s, stands in.' % w['backup']['name'] if w.get('backup') else ''))
     except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        w = json.loads(read(os.path.join(pc.made, 'aurora/snow-depth.json')))
+        d, now = datetime.date.fromisoformat(w['last']), datetime.date.today()
+        if now.month in (11, 12, 1, 2, 3) and (now - d).days > 7 and (now - datetime.timedelta(7)).month in (11, 12, 1, 2, 3):
+            good &= row(False, 'Snow on ground', 'no number from %s since %s %d. To pick somebody else:  sudo aurora setup' % (w['who'][0], d.strftime('%B'), d.day))
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
         pass
     B = st.get('before')
     v = json.loads(read(os.path.join(B, 'what.json')))['version'] if B and os.path.exists(os.path.join(B, 'what.json')) else False
@@ -1830,6 +1875,23 @@ def pick_backup(a, k, q, tip, L):
     a[k] = O[number_of(len(O), next((i for i, x in enumerate(O) if x[0] and x[0] == a.get(k)), 0))][0]
 
 
+def pick_card(a, k, q, tip):
+    """who measures the snow on the ground, or (ground_old) who gives the winters before that"""
+    G = ground_near(a)
+    L = G['who'] if k == 'ground_who' else G['old'].get(a.get('ground_who'), [])
+    if not L:
+        a[k] = ''
+        return
+    print('\n' + q + '\n  ' + tip)
+    no = 'Don\'t show the snow on the ground' if k == 'ground_who' else 'No, leave those winters out'
+    for i, x in enumerate(L):
+        print('  %d = %s%s\n      %s' % (i + 1, x['title'], ' (suggested)' if not i else '', x['words']))
+    print('  %d = %s' % (len(L) + 1, no))
+    at = next((i for i, x in enumerate(L) if x['id'] == a.get(k)), len(L) if a.get(k) == 'none' else 0)
+    n = number_of(len(L) + 1, at)
+    a[k] = L[n]['id'] if n < len(L) else 'none'
+
+
 def ask_here(pc, only=None):
     """only: just these questions (the new ones of an update), without the login test"""
     a = suggest(pc)
@@ -1849,6 +1911,9 @@ def ask_here(pc, only=None):
                     break
                 if kind == 'backup':
                     pick_backup(a, k, q, tip, snow)
+                    break
+                if kind == 'cards':
+                    pick_card(a, k, q, tip)
                     break
                 if kind == 'pick':
                     O = f[5]
@@ -2021,6 +2086,7 @@ def main():
     pc = Computer()
     p = os.path.join(pc.own, 'aurora-own-settings.php')
     KNOWN['own_buoys'] = os.path.exists(p) and bool(re.search(r"^\s*'buoys'\s*=>\s*\[\s*'", read(p), re.M))
+    KNOWN['own_ground'] = os.path.exists(p) and bool(re.search(r"^\s*'snow_depth'\s*=>\s*\[\s*'", read(p), re.M))
     if what == 'status':
         return show_status(pc)
     os.makedirs(pc.base, exist_ok=True)
@@ -2048,7 +2114,8 @@ def main():
         if new and sys.stdin.isatty():
             print('This version has something new to ask you.')
             a = ask_here(pc, new)
-            a.setdefault('snow_backup', '')                      # asked once, also when there was nothing to pick
+            for k in ('snow_backup', 'ground_who', 'ground_old'):
+                a.setdefault(k, '')                              # asked once, also when there was nothing to pick
         fresh = not asked and shown(a, FIELDS['has_buoys'])
         if not asked:                                            # nobody was asked. Near the water the page of the buoys comes by itself, and the setup can switch it off
             a.pop('has_buoys', None)

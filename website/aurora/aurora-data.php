@@ -650,7 +650,7 @@ function aw_station(): array
         'low' => $has($low) || $rx !== null ? $low : null,
         'events' => array_values(array_filter([['Lost Transmitter Events', $n4('stall')], ['Receiver Re-sync Events', $n4('resync')], ['ISS Battery Low Condition', $bat]], fn(array $e): bool => $has($e[1]))),
         'qc' => array_values(array_filter([['Wind Spikes (QCJump)', $n4('windqc')], ['Temperature & Other Spikes (QCJump)', $n4('qcother')], ['Out of Limits (StdQC)', $n4('stdqc')]], fn(array $e): bool => $has($e[1]))),
-        'snow' => as_state($SITE), 'silent' => aw_silent(), 'sensors' => aw_sensors(), 'news' => array_slice(au_extra()['news'], 0, 8)];
+        'snow' => as_state($SITE), 'ground' => as_ground_state($SITE), 'silent' => aw_silent(), 'sensors' => aw_sensors(), 'news' => array_slice(au_extra()['news'], 0, 8)];
 }
 
 // the main readings that are left out because nothing came in for 7 days. Only those that did work once: a station without a barometer has no use for a reminder

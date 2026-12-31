@@ -2,8 +2,9 @@
 // aurora-snow.php - the snowfall behind every page: the official numbers, what the owner typed in, winters, and the line on the Station page.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.8.2   30-Dec-2026
+// Version 0.8.3   31-Dec-2026
 // Revision history
+//   0.8.3  31-Dec-2026  the state of the snow on the ground for the Station page; a week without numbers in winter counts as a problem there
 //   0.8.2  30-Dec-2026  the deepest snow on the ground of each winter, only where the owner's own settings ask for it
 //   0.8.0  30-Dec-2026  a volunteer's number with its time, a backup station, the snow on the ground; what the owner types in is only for today unless he keeps it
 //   0.7.0  29-Dec-2026  an ordinary winter is the average of the last 20, and NOAA's normal only where there are fewer than 10
@@ -151,15 +152,33 @@ function as_state(array $s): ?array
     $a = as_all($s);
     if ($s['snow'] === 'hand') { $d = $a && $a['typed'] ? (string)array_key_last($a['typed']) : null; return ['good', $d === null ? 'Measured here' : 'Measured here, last ' . as_ago($d)]; }
     if ($a === null) { return ['wait', 'Waiting for the first numbers']; }
-    if ($a['silent']) { $d = date('F j', (int)strtotime($a['silent'][0] . ' 12:00')); return ['wait', ($a['silent'][1] ?? false) ? $a['name'] . ' is reporting, but without snow numbers since ' . $d : 'No report from ' . $a['name'] . ' since ' . $d]; }
+    if ($a['silent']) { $d = date('F j', (int)strtotime($a['silent'][0] . ' 12:00')); return [as_cold() ? 'bad' : 'wait', ($a['silent'][1] ?? false) ? $a['name'] . ' is reporting, but without snow numbers since ' . $d : 'No report from ' . $a['name'] . ' since ' . $d]; }
     $last = null;
     foreach (array_reverse($a['official'], true) as $d => $v) { if ($v !== null) { $last = (string)$d; break; } }
     if ($last === null) { return ['wait', $a['name'] . ', no numbers yet']; }
     return [$last >= as_day(1) ? 'good' : 'wait', $a['name'] . ($last >= as_day(1) ? ', last number ' : ', waiting for the next number. Last one ') . as_ago($last)];
 }
 
-// the deepest snow on the ground of each winter, from the WeeWX computer (snow-depth.json). null = off, and it is off unless the owner's own settings name
-// the stations (snow_depth). ['who' => [names], 'winters' => [2025 => [inches, day, which station, days without a number]]]
+// November to March: a week without a number is worth a word at the top of the Station page. Else people may just not write down the days without snow
+function as_cold(): bool { return in_array(date('n'), ['11', '12', '1', '2', '3'], true) && in_array(date('n', time() - 604800), ['11', '12', '1', '2', '3'], true); }
+
+// the line about the snow on the ground on the Station page: [good, wait or bad, words]. null = not on this website
+function as_ground_state(array $s): ?array
+{
+    if (!$s['snow'] || !$s['snow_depth']) { return null; }
+    $f = as_file('snow-depth.json');
+    if (!is_array($f) || !is_array($f['who'] ?? null) || !is_string($f['who'][0] ?? null)) { return ['wait', 'Waiting for NOAA. It fills in by itself']; }
+    $last = (string)($f['last'] ?? ''); $asked = (string)($f['asked'] ?? '');
+    if (!preg_match('/^\d{4}-\d\d-\d\d$/', $last) || !preg_match('/^\d{4}-\d\d-\d\d$/', $asked)) { return ['wait', $f['who'][0] . ', no numbers yet']; }
+    $say = fn(string $d): string => date('F j', (int)strtotime($d . ' 12:00'));
+    if (!as_cold()) { return ['good', $f['who'][0] . ', last number ' . as_ago($last)]; }
+    if ($asked < as_day(7)) { return ['bad', 'No answer from NOAA since ' . $say($asked)]; }
+    if ($last < as_day(7)) { return ['bad', 'No report from ' . $f['who'][0] . ' since ' . $say($last)]; }
+    return $last >= as_day(1) ? ['good', $f['who'][0] . ', last number ' . as_ago($last)] : ['wait', $f['who'][0] . ', waiting for the next number. Last one ' . as_ago($last)];
+}
+
+// the deepest snow on the ground of each winter, from the WeeWX computer (snow-depth.json). null = off: the owner did not pick anybody in the setup.
+// ['who' => [names], 'winters' => [2025 => [inches, day, which station, days without a number]]]
 function as_depth(array $s): ?array
 {
     $f = $s['snow_depth'] ? as_file('snow-depth.json') : null; $W = [];
