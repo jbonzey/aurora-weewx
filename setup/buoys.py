@@ -1,8 +1,9 @@
 # buoys.py - finds the buoys around a station and draws the map for them, on the owner's own computer.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.3   31-Dec-2026
+# Version 0.8.6   31-Dec-2026
 # Revision history
+#   0.8.6  31-Dec-2026  every map is as big as the one of auburnweatherlive.com, about 345 by 276 miles, and slides to where the most buoys are. All of them that fit are on it
 #   0.8.3  31-Dec-2026  more stations on the shore of the lakes, because the buoys there are out of the water in winter
 #   0.8.2  30-Dec-2026  one side may have two more buoys than the other; three buoys that send nothing the map can show are off the list
 #   0.8.1  30-Dec-2026  first version
@@ -10,7 +11,7 @@
 Asks no other website. The buoys come from setup/buoys.txt, a list made for each release out of the pages of the National Data Buoy Center. One that sent
 nothing for a year is not in it. The coast is setup/coast.txt.gz, made from GSHHG, us-atlas (U.S. Census Bureau) and Natural Earth.
 
-The station is always in the middle of the map, with about as many buoys on one side of it along the coast as on the other: two more at most. No name is ever written over another one.
+Every map shows the same size of the world, and lies where the most buoys are. The station is somewhere on it, never close to an edge. No name is ever written over another one.
 """
 import gzip
 import hashlib
@@ -20,6 +21,8 @@ import random
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAR = 100                    # miles. Nobody who lives farther from the closest buoy is asked
+HIGH = 4.0                   # degrees from the top of the map to the bottom, about 276 miles
+EDGE = 0.22                  # the station is never closer to an edge than this part of the map
 W, H = 640, 512              # the page never shows the map narrower than this, so names that do not touch here never do
 # well-known towns on the water, the best known of a coast first
 TOWNS = ('New York City NY,Los Angeles CA,Chicago IL,Boston MA,San Francisco CA,Seattle WA,Miami FL,San Diego CA,New Orleans LA,Tampa FL,Cleveland OH,Milwaukee WI,Detroit MI,Buffalo NY,Honolulu HI,Anchorage AK,Jacksonville FL,'
@@ -49,14 +52,13 @@ def stations():
     return out
 
 
-def around(lat, lon, gap=14):
-    """the ones for this station, at least so many miles apart, along the coast from one end to the other. [] = too far from the water"""
+def window(lat, lon, gap=10):
+    """[(west, north, the ones on it)]: the best places for the map, the one with the most buoys first. The buoys are at least so many miles apart. [] = too far from the water"""
     A = []
     for s in stations():
-        if abs(s['lat'] - lat) < 4.5:
+        if abs(s['lat'] - lat) < HIGH:
             s['far'] = miles(lat, lon, s['lat'], s['lon'])
-            if s['far'] <= 250:
-                s['x'], s['y'] = (s['lon'] - lon) * math.cos(math.radians(lat)) * 69.1, (s['lat'] - lat) * 69.1
+            if s['far'] <= 300:
                 A.append(s)
     A.sort(key=lambda s: s['far'])
     if A:                                                        # only the water that is closest: the ocean, the Great Lakes, or Lake Champlain
@@ -64,41 +66,40 @@ def around(lat, lon, gap=14):
         A = [s for s in A if water(s) == water(A[0])]
     if len(A) < 2 or A[0]['far'] > FAR:
         return []
-    # which way the coast runs: the line through the station that fits all of them best
-    t = 0.5 * math.atan2(2 * sum(s['x'] * s['y'] for s in A), sum(s['x'] ** 2 - s['y'] ** 2 for s in A))
-    ux, uy = math.cos(t), math.sin(t)
-    if uy < 0:
-        ux, uy = -ux, -uy
-    sides = ([], [])
-    for s in A:
-        s['along'] = s['x'] * ux + s['y'] * uy
-        sides[s['along'] > 0].append(s)
-    got, taken = [], []
-    for side in sides:
-        P = []
-
-        def take(L, most):
-            for s in L:
-                if len(P) < most and s not in P and all(miles(s['lat'], s['lon'], q['lat'], q['lon']) >= gap for q in P + taken):
+    A.sort(key=lambda s: (s['shore'], s['far']))                 # buoys first
+    clash, NONE = {}, set()
+    for i, s in enumerate(A):
+        for q in A[:i]:
+            if miles(s['lat'], s['lon'], q['lat'], q['lon']) < (gap * 2.5 if s['shore'] else gap):      # stations on the shore stand close together, so they are spread out
+                clash.setdefault(s['id'], set()).add(q['id'])
+    wide = HIGH * W / H / math.cos(math.radians(lat))
+    found = {}
+    for i in range(29):
+        for j in range(29):
+            x, y = EDGE + (1 - 2 * EDGE) * i / 28, EDGE + (1 - 2 * EDGE) * j / 28            # where the station is on it
+            west, north = lon - x * wide, lat + y * HIGH
+            P, ids = [], set()
+            for s in A:
+                if 0.04 < (s['lon'] - west) / wide < 0.96 and 0.04 < (north - s['lat']) / HIGH < 0.95 and not clash.get(s['id'], NONE) & ids:
+                    # stations on the shore: on the lakes, where most buoys are only in the water in summer, and where there are not many buoys
+                    if s['shore'] and sum(q['shore'] for q in P) >= (4 if s['lake'] else min(8, 12 - sum(not q['shore'] for q in P))):
+                        continue
                     P.append(s)
-        take([s for s in side if not s['shore'] and s['far'] <= 150], 7)
-        if len(P) < 4:
-            take([s for s in side if s['far'] <= 170], 4)
-        if len(P) < 3:
-            take(side, 3)
-        got.append(P)
-        taken += P
-    n = min(5, len(got[0]), len(got[1]))
-    most = min(n + 2, 10 - n) if n >= 2 else 5                   # n < 2: the end of a coast or a lake. Nearly all of them are on one side, so there is nothing to make equal
-    out = [s for P in got for s in sorted(P, key=lambda s: s['far'])[:n if n >= 2 and len(P) == n else most]]
-    if len(out) < 2:                                             # a small lake: then they may be closer together
-        return around(lat, lon, 5) if gap == 14 else []
-    # most buoys on the lakes are only in the water in summer. Shore stations report all year, so some come along where there is room. They never make the map wider
-    for s in A:
-        if s['shore'] and s['lake'] and s not in out and len(out) < 10 and sum(q['shore'] for q in out) < 4 and s['far'] <= max(q['far'] for q in out) \
-                and all(miles(s['lat'], s['lon'], q['lat'], q['lon']) >= gap for q in out):
-            out.append(s)
-    return sorted(out, key=lambda s: s['along'])
+                    ids.add(s['id'])
+            good = sum(0.3 if s['shore'] else 1 if s['now'] else 0.8 for s in P) - 2.5 * math.hypot(x - 0.5, y - 0.5)
+            k = tuple(sorted(ids))                               # of the places with the same ones on it only the best counts
+            if k not in found or good > found[k][0]:
+                found[k] = (good, west, north, P)
+    best = sorted(found.values(), key=lambda v: -v[0])
+    if len(best[0][3]) < 2:                                         # a small lake: then they may be closer together
+        return window(lat, lon, 5) if gap == 10 else []
+    return [v[1:] for v in best[:6] if len(v[3]) > 1]
+
+
+def around(lat, lon, gap=10):
+    """the ones for this station, from the south to the north. [] = too far from the water"""
+    G = window(lat, lon, gap)
+    return sorted(G[0][2], key=lambda s: (s['lat'], s['lon'])) if G else []
 
 
 def title(L):
@@ -106,8 +107,10 @@ def title(L):
 
 
 # ------------------------------------------------------------------ the map
-def coast():
-    """(kind, points): U the outlines of the land, of the big lakes in it and of the islands in those, S the lines between states and countries"""
+def coast(keep=[]):
+    """[(kind, points, and its west, east, south, north)]: U the outlines of the land, of the big lakes in it and of the islands in those, S the lines between states and countries"""
+    if keep:
+        return keep
     with gzip.open(os.path.join(HERE, 'coast.txt.gz'), 'rt') as f:
         for l in f:
             v = l.split()
@@ -116,7 +119,8 @@ def coast():
             for a, b in zip(v[1::2], v[2::2]):
                 x, y = x + int(a), y + int(b)
                 P.append((x / 1000, y / 1000))
-            yield v[0], P
+            keep.append((v[0], P, min(p[0] for p in P), max(p[0] for p in P), min(p[1] for p in P), max(p[1] for p in P)))
+    return keep
 
 
 def cut(P, w, e, s, n):
@@ -137,14 +141,12 @@ def cut(P, w, e, s, n):
     return P
 
 
-def draw(lat, lon, town, L):
+def draw(lat, lon, town, west, north, L):
     """(the picture, the settings of the page's map)"""
     k = math.cos(math.radians(lat))
-    # the station in the middle, and just far enough out for every buoy, with a quarter extra for the names
-    high = max([2.6] + [2.5 * abs(s['lat'] - lat) for s in L] + [2.5 * abs(s['lon'] - lon) * k * H / W for s in L])
-    wide = high * W / H / k
-    west, north = lon - wide / 2, lat + high / 2
+    high, wide = HIGH, HIGH * W / H / k
     X, Y = lambda a: (a - west) / wide * W, lambda b: (north - b) / high * H
+    hx, hy = X(lon), Y(lat)                                      # the station
     box = (west - wide * 0.02, west + wide * 1.02, north - high * 1.02, north + high * 0.02)
     rings, path = [], {'U': [], 'S': []}
 
@@ -155,9 +157,8 @@ def draw(lat, lon, town, L):
             if not out or abs(q[0] - out[-1][0]) + abs(q[1] - out[-1][1]) >= near:
                 out.append(q)
         return out
-    for c, P in coast():
-        xs, ys = [p[0] for p in P], [p[1] for p in P]
-        if max(xs) < box[0] or min(xs) > box[1] or max(ys) < box[2] or min(ys) > box[3]:
+    for c, P, x0, x1, y0, y1 in coast():
+        if x1 < box[0] or x0 > box[1] or y1 < box[2] or y0 > box[3]:
             continue
         if c == 'S':
             Q = []
@@ -178,19 +179,25 @@ def draw(lat, lon, town, L):
            '<path stroke="#6d93d6" d="%s"/></g><path d="%s" fill="none" stroke="#a9c0ea" stroke-width="1" stroke-dasharray="6 4" opacity=".75"/></svg>\n'
            % (W, H, W, H, ''.join(path['U']), ''.join(path['S'])))
 
-    land = lambda x, y: sum(1 for R in rings for i in range(len(R)) if (R[i][1] > y) != (R[i - 1][1] > y) and x < (R[i - 1][0] - R[i][0]) * (y - R[i][1]) / (R[i - 1][1] - R[i][1]) + R[i][0]) % 2
+    rows = {}                                                    # the edges of the land in each row of the picture, so that a look only takes the ones of its own row
+    for R in rings:
+        for i, (c, d) in enumerate(R):
+            e, f = R[i - 1]
+            for r in range(int(min(d, f) // 4), int(max(d, f) // 4) + 1) if d != f else ():
+                rows.setdefault(r, []).append((c, d, e, f))
+    land = lambda x, y: sum(1 for c, d, e, f in rows.get(int(y // 4), ()) if (d > y) != (f > y) and x < (e - c) * (y - d) / (f - d) + c) % 2
 
     def wet(x, y):
         """is there room for a whole dot on the water"""
-        return math.hypot(x - W / 2, y - H / 2) >= 17 and not any(land(x + 6 * math.cos(a * math.pi / 4), y + 6 * math.sin(a * math.pi / 4)) for a in range(8)) and not land(x, y)
+        return math.hypot(x - hx, y - hy) >= 17 and not any(land(x + 6 * math.cos(a * math.pi / 4), y + 6 * math.sin(a * math.pi / 4)) for a in range(8)) and not land(x, y)
     B = []
     for s in L:                                                  # a buoy close to shore is moved a little, at most 3 miles or so, so that its dot is on the water. It is a small map
         x, y = X(s['lon']), Y(s['lat'])
         if not s['shore'] and not wet(x, y):
             x, y = next(((x + r * math.cos(a * math.pi / 12), y + r * math.sin(a * math.pi / 12)) for r in range(1, 17) for a in range(24) if wet(x + r * math.cos(a * math.pi / 12), y + r * math.sin(a * math.pi / 12))), (x, y))
-        if s['shore'] and math.hypot(x - W / 2, y - H / 2) < 17:     # it would cover the dot of the town
-            d = math.atan2(y - H / 2, x - W / 2)
-            x, y = W / 2 + 17 * math.cos(d), H / 2 + 17 * math.sin(d)
+        if s['shore'] and math.hypot(x - hx, y - hy) < 17:     # it would cover the dot of the town
+            d = math.atan2(y - hy, x - hx)
+            x, y = hx + 17 * math.cos(d), hy + 17 * math.sin(d)
         B.append((s, x, y))
 
     # the names. Each one tries six places around its dot, and is only written where it touches nothing: the name of a buoy over water when it can, the name of a town over land
@@ -208,7 +215,6 @@ def draw(lat, lon, town, L):
             return None
         boxes.append(min(C)[2])
         return min(C)[1]
-    hx, hy = W / 2, H / 2
     boxes += [(x - 8, y - 8, x + 8, y + 8) for _, x, y in B] + [(hx - 6, hy - 6, hx + 6, hy + 6)]
     T = []
     side = spot(hx, hy, len(town) * 9.6 + 2, 18, 9)
@@ -285,16 +291,17 @@ def draw(lat, lon, town, L):
 def settings(lat, lon, town):
     """(settings for the website, the picture), or None when there is no water near"""
     best = None
-    for gap in (14, 20, 28):                                     # where they are close together, some are left out until every name fits
-        L = around(lat, lon, gap)
-        if not L:
-            break
-        svg, m = draw(lat, lon, town, L)
-        bad = sum('bare' in x for x in m['labels'].values())
-        if best is None or bad < best[0]:
-            best = (bad, L, svg, m)
-        if not bad:
-            break
+    for west, north, L in window(lat, lon):
+        L = sorted(L, key=lambda s: (s['lat'], s['lon']))
+        while True:                                              # where they are close together, the ones without room for their name are left out
+            svg, m = draw(lat, lon, town, west, north, L)
+            bare = [s for s in L if 'bare' in m['labels'].get(s['id'], '')]
+            if not bare or len(L) < 3:
+                break
+            L = [s for s in L if s is not max(bare, key=lambda s: (s['shore'], not s['now'], s['far']))]
+        good = sum(0.3 if s['shore'] else 1 if s['now'] else 0.8 for s in L) - 0.2 * sum('none' in x for x in m['labels'].values()) - 2.5 * math.hypot((lon - west) / m['wide'] - 0.5, (north - lat) / HIGH - 0.5)
+        if best is None or good > best[0]:
+            best = (good, L, svg, m)
     if not best:
         return None
     _, L, svg, m = best

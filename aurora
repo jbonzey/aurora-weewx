@@ -2,8 +2,9 @@
 # aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.5   31-Dec-2026
+# Version 0.8.6   31-Dec-2026
 # Revision history
+#   0.8.6  31-Dec-2026  before a website that is there already is replaced, a plain warning, and a copy of every file that is written over; an update lets an upload finish first, and does not show an old one as busy
 #   0.8.5  31-Dec-2026  same as 0.8.4, the number goes along with the release
 #   0.8.4  31-Dec-2026  status is a full report now (setup/status.py), with what went wrong before; a diary is kept from here on
 #   0.8.3  31-Dec-2026  asks who measures the snow on the ground, with score cards; an old GitHub key does not stop an update
@@ -193,7 +194,11 @@ class Computer(object):
     def running(self):
         return subprocess.run(['systemctl', 'is-active', 'weewx'], capture_output=True, text=True).stdout.strip() == 'active'
 
+    began = 0                                                    # when WeeWX was last started by us. What its uploader wrote before that is old
+
     def service(self, what):
+        if what == 'start':
+            self.began = time.time()
         subprocess.run(['systemctl', what, 'weewx'], capture_output=True)
 
     def newest_record(self):
@@ -437,7 +442,7 @@ STEPS = [
     ('Extra sensors', 'These gave a reading in the last 7 days. Tick the ones people may see, and give each a name.', [
         ('sensors', 'sensors', 'Your extra sensors', '', 0)]),
     ('Extras', 'All of these can stay blank. A blank one is not shown.', [
-        ('has_buoys', 'yes', 'Do you want the buoys near you on your website?', 'You live close enough to the water. Your website then gets a page with a map, your town in the middle, and the water temperature, wind and waves around you. Aurora finds the buoys by itself.', 0, None, 'water'),
+        ('has_buoys', 'yes', 'Do you want the buoys near you on your website?', 'You live close enough to the water. Your website then gets a page with a map of the water near you, and the water temperature, wind and waves around you. Aurora finds the buoys by itself.', 0, None, 'water'),
         ('madis_id', 'text', 'Do you send your readings to CWOP? Your station number', CWOP, 0),
         ('contact_link', 'text', 'How visitors can reach you', 'Your email address, for example me@example.com, or the address of a contact page. Your website then gets a Contact button. Everybody can see it. Leave blank for no button.', 0),
         ('tip_link', 'text', 'Donation page', 'Some owners let visitors chip in for the costs. If you have a page for that, type its address, for example https://buymeacoffee.com/yourname. Your website then gets a "Support this station" button. Leave blank for no button.', 0),
@@ -943,15 +948,17 @@ def try_login(pc, a):
         mine = b'Aurora for WeeWX' in (web(a['address'] + '/aurora/aurora-top.css')[1])
         block = [x for x in old if x not in ('index.php', 'cell.php')]           # most web hosts show index.html before index.php
         if old and not block and not mine and a.get('replace') == path:
-            out.append((True, 'The website that is in this folder now (%s) will be replaced. A copy of those files is in %s' % (', '.join(old), os.path.join(pc.base, 'was-on-the-website'))))
+            out.append((True, 'The website that is in this folder now (%s) will be replaced. sudo aurora undo  does not bring it back. A copy of the files that Aurora writes over goes in %s' % (', '.join(old), os.path.join(pc.base, 'was-on-the-website'))))
         elif block or old and not mine:
             save = os.path.join(pc.base, 'was-on-the-website')
             os.makedirs(save, exist_ok=True)
             for x in old:                                        # a copy of every page that Aurora would write over
                 with open(os.path.join(save, x), 'wb') as f:
                     f.write(fetch(con.c, 'RETR ' + path + x)) if ftp else con.f.getfo(path + x, f)
-            out.append((False, 'There is already a website in this folder (%s). Aurora would %s. Give Aurora its own folder, for example %sweather with the address %s/weather' % (
-                ', '.join(old), 'write over it' if not block else 'stay hidden behind it', path, a['address']), *([] if block else ['replace'])))
+            if block:
+                out.append((False, 'There is already a website in this folder (%s). Aurora would stay hidden behind it. Give Aurora its own folder, for example %sweather with the address %s/weather' % (', '.join(old), path, a['address'])))
+            else:
+                out.append((False, 'Stop and read this. There is already a website in this folder (%s). If you go on, Aurora writes over it, and  sudo aurora undo  will not bring it back. The safest choice is a folder of its own, for example %sweather with the address %s/weather. If you still want to replace it, download a full copy of your website first.' % (', '.join(old), path, a['address']), 'replace'))
         return out
     finally:
         try:
@@ -967,6 +974,48 @@ def try_login(pc, a):
                     pass
         finally:
             con.close(True)
+
+
+def keep_old_site(pc, a):
+    """the owner said that the website in this folder may be replaced: a copy of every file there that Aurora writes over, before the first one goes. Returns how many"""
+    path = '/' + a['ftp_path'].strip('/') + ('/' if a['ftp_path'].strip('/') else '')
+    save = os.path.join(pc.base, 'was-on-the-website')
+    done = os.path.join(save, 'aurora-copied.txt')
+    if a.get('replace') != path or os.path.exists(done) or b'Aurora for WeeWX' in web(a['address'] + '/aurora/aurora-top.css')[1]:      # that one is ours already
+        return None
+    sys.path.insert(0, os.path.join(HERE, 'weewx/bin/user'))
+    import aurora_push as p
+    host, _, port = a['ftp_host'].partition(':')
+    ftp, ours = a['ftp_method'] != 'sftp', {n.replace(os.sep, '/') for n in tree(os.path.join(HERE, 'website'))}
+    made = {'': r'(clientraw\w*\.txt|WEEWXtags\.php|[\w-]+\.png|aurora-[\w-]+\.(json|php))$', 'NOAA': r'NOAA-\d{4}(-\d\d)?\.txt$'}
+    con = (p.Ftp if ftp else p.Sftp)({'method': a['ftp_method'], 'host': host, 'port': int(port or 0), 'user': a['ftp_user'], 'password': a['ftp_password'],
+                                      'verify': not os.environ.get('AURORA_NOVERIFY'), 'hostkeys': os.path.join(pc.notes, 'hostkeys')})
+    FB.now('Copying your old website')
+    try:
+        con.open()
+        todo = []
+        for d in sorted({os.path.dirname(n) for n in ours} | {'NOAA'}):
+            try:
+                L = fetch(con.c, 'NLST ' + path + d).decode('utf-8', 'replace').split('\n') if ftp else con.f.listdir(path + d)
+            except Exception:                                    # there is no such folder
+                continue
+            for x in sorted({os.path.basename(x.strip().rstrip('/')) for x in L} - {'', '.', '..'}):
+                n = d + '/' + x if d else x
+                if n in ours or d in made and re.match(made[d], x):
+                    todo.append(n)
+        for i, n in enumerate(todo):
+            FB.now('Copying your old website: %d of %d files' % (i + 1, len(todo)))
+            t = os.path.join(save, n)
+            os.makedirs(os.path.dirname(t), exist_ok=True)
+            with open(t, 'wb') as f:
+                f.write(fetch(con.c, 'RETR ' + path + n)) if ftp else con.f.getfo(path + n, f)
+        os.makedirs(save, exist_ok=True)
+        write(done, '%s\n%s\n' % (time.strftime('%B %-d, %Y, %-I:%M %p'), '\n'.join(todo)))
+        return len(todo)
+    except Exception as e:
+        raise Problem('The copy of your old website could not be made (%s). Nothing was changed. Please try again.' % (str(e) or type(e).__name__)[:150])
+    finally:
+        con.close(True)
 
 
 # ------------------------------------------------------------------ making the settings
@@ -1385,9 +1434,25 @@ def sending(pc):
     """how far the upload is, while we wait for it: {state, sent, all, why, time}. None = it has not started"""
     try:
         d = json.loads(read(os.path.join(pc.made, '#onepush-AuroraPush-now.json')))
-        return d if d['time'] > getattr(pc, 'waiting', 9e99) else None
+        if d['time'] <= max(getattr(pc, 'waiting', 9e99), getattr(pc, 'began', 0)) or d['state'] == 'sending' and time.time() - d['time'] > 120:      # from before the restart, or it was cut off
+            return None
+        return d
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def let_finish(pc, seconds=90):
+    """an upload that is busy right now may finish before WeeWX is stopped, so that the web host is not left with half a round"""
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            d = json.loads(read(os.path.join(pc.made, '#onepush-AuroraPush-now.json')))
+            if d['state'] != 'sending' or time.time() - d['time'] > 20:
+                return
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        FB.now('WeeWX is just sending something: %d of %d files. It may finish first' % (d['sent'], d['all']))
+        time.sleep(1)
 
 
 def wait_for_site(pc, a, version, since, say, minutes=None):
@@ -1482,6 +1547,9 @@ def put_in(pc, a, say, first_time_ok=True):
         'This takes about %s. You don\'t have to do anything.' % ('10 minutes, sometimes 25' if fresh else '5 minutes, sometimes 15'), say is say_here)
     FB.step('copy')
     FB.now('Copying')
+    n = keep_old_site(pc, a)
+    if n:
+        say('A copy of %d files of your old website is in %s' % (n, os.path.join(pc.base, 'was-on-the-website')))
     B = keep(pc)
     FB.now('Making the settings')
     if a.get('snow_password') and not a.get('snow_salt'):
@@ -1544,6 +1612,7 @@ def put_in(pc, a, say, first_time_ok=True):
         for good, t in past(pc, later=True):
             good and say(t)
         begin_diary(pc, st.get('version'))
+        seed_reception(pc, st.get('version'))
         if fresh:
             first_headline(pc, a, say)
     except BaseException:
@@ -1559,6 +1628,7 @@ def put_in(pc, a, say, first_time_ok=True):
     state(pc, {'version': version, 'at': since, 'before': B, 'plugin': sorted(plugin), 'sums': sums(pc, plugin)})
     if restart:
         FB.step('restart')
+        let_finish(pc)
         FB.now('Stopping WeeWX')
         pc.service('stop')
         write(pc.conf, text, like=os.stat(pc.conf))
@@ -1792,6 +1862,17 @@ def diary(pc, words):
         pass
 
 
+def seed_reception(pc, had):
+    """how often a RTLDavis receiver lost the station, as far as WeeWX's log still knows. Once"""
+    try:
+        r = module('aurora_reception')
+        if str(pc.load().get('Station', {}).get('station_type')).lower() == 'rtldavis' and not r.load(pc.notes):
+            FB.now('Looking in the log of WeeWX how often the receiver lost the station')
+            r.seed(pc.notes, status_part().log_lines(30))
+    except Exception:                                            # it is only a help
+        pass
+
+
 def begin_diary(pc, had):
     """what WeeWX's log still knows about the last 30 days, once. had: the version before. One from before 0.8.4 kept no diary"""
     try:
@@ -2013,7 +2094,7 @@ def ask_here(pc, only=None):
         R = try_login(pc, a)
     for r in R:
         print(('  ok    ' if r[0] else '  LOOK  ') + r[1])
-    if len(R[-1]) > 2 and input('\nOr shall Aurora replace the website that is there? A copy is kept on this computer. (yes/no): ').strip().lower() in ('y', 'yes'):
+    if len(R[-1]) > 2 and input('\nReplace the website that is there? You can not get it back with  sudo aurora undo . (yes/no): ').strip().lower() in ('y', 'yes'):
         a['replace'] = '/' + a['ftp_path'].strip('/') + ('/' if a['ftp_path'].strip('/') else '')
         R = R[:-1]
     if not all(r[0] for r in R):

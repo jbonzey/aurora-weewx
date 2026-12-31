@@ -2,8 +2,9 @@
 // aurora-data.php - hands the station's numbers to the pages as JSON.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.8.1   30-Dec-2026
+// Version 0.8.6   31-Dec-2026
 // Revision history
+//   0.8.6  31-Dec-2026  how each sensor is doing, for the Station page
 //   0.8.1  30-Dec-2026  a buoy that has sent nothing for over a year is left out
 //   0.8.0  30-Dec-2026  snow with the time it was measured, TBD while the official number is not in, the backup station, and the snow on the ground
 //   0.7.0  29-Dec-2026  snow is compared with the average of the last 20 winters, on every page
@@ -650,7 +651,7 @@ function aw_station(): array
         'low' => $has($low) || $rx !== null ? $low : null,
         'events' => array_values(array_filter([['Lost Transmitter Events', $n4('stall')], ['Receiver Re-sync Events', $n4('resync')], ['ISS Battery Low Condition', $bat]], fn(array $e): bool => $has($e[1]))),
         'qc' => array_values(array_filter([['Wind Spikes (QCJump)', $n4('windqc')], ['Temperature & Other Spikes (QCJump)', $n4('qcother')], ['Out of Limits (StdQC)', $n4('stdqc')]], fn(array $e): bool => $has($e[1]))),
-        'snow' => as_state($SITE), 'ground' => as_ground_state($SITE), 'silent' => aw_silent(), 'sensors' => aw_sensors(), 'news' => array_slice(au_extra()['news'], 0, 8)];
+        'snow' => as_state($SITE), 'ground' => as_ground_state($SITE), 'silent' => $x['watch'] ? [] : aw_silent(), 'watch' => $x['watch'], 'sensors' => aw_sensors(), 'news' => array_slice(au_extra()['news'], 0, 8)];
 }
 
 // the main readings that are left out because nothing came in for 7 days. Only those that did work once: a station without a barometer has no use for a reminder

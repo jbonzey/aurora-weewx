@@ -1,8 +1,9 @@
 # aurora_diary.py - remembers what went wrong and when it worked again, for  sudo aurora status
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.5   31-Dec-2026
+# Version 0.8.6   31-Dec-2026
 # Revision history
+#   0.8.6  31-Dec-2026  watch(): how each sensor is doing, for the Station page and the report; the restart of the first update is in it also when there was an older gap
 #   0.8.5  31-Dec-2026  the restart that comes with the first update is in it too
 #   0.8.4  31-Dec-2026  first version
 """
@@ -35,12 +36,13 @@ import urllib.request
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.8.5'
+VERSION = '0.8.6'
 FILE_NAME = 'diary.json'
 KEEP = 90 * 86400
 MOST = 1500                                   # lines. A connection that comes and goes all day must not make the file big
 LOW_DISK = 300e6
 SILENT = {'main': 30, 'extra': 90}            # minutes
+GOOD = 95                                     # percent of the records of the last 24 hours
 MAIN = {'outTemp': 'Outdoor temperature', 'outHumidity': 'Humidity', 'barometer': 'Barometer', 'windSpeed': 'Wind', 'rain': 'Rain'}
 NAMES = {'upload': 'Upload', 'live': 'Live readings', 'site': 'Website', 'gap': 'Readings', 'off': 'Readings', 'disk': 'Disk', 'forecast': 'Forecast', 'alerts': 'Weather alerts', 'air': 'Air quality',
          'radio': 'NOAA Radio list', 'normals': "NOAA's normals", 'snow': 'Snowfall numbers', 'release': 'Look for updates'}
@@ -201,6 +203,44 @@ def silent_for(db, name, now):
     return (m and m[0]) or 0, row[0]
 
 
+def odd_rain(ask, table, now):
+    """True for a station that only says something about rain while it rains. Then no news is good news"""
+    row = next(iter(ask('SELECT COUNT(rain), SUM(rain > 0), COUNT(*) FROM %s WHERE dateTime > ? AND dateTime <= ?' % table, (now - 7 * 86400, now))), None)
+    return bool(row and row[2] and row[0] < row[2] * 0.5 and row[0] == (row[1] or 0))
+
+
+def watch(ask, table, now, have, sensors, last_of):
+    """how each sensor is doing. ask: runs a question to the weather history and gives the lines. sensors: {column: name}, the extra ones the owner picked. last_of(column): when an
+    older value came in, or None. Reads the records of the last 24 hours, and only those: WeeWX being off is not the fault of a sensor
+
+        [{'name', 'kind': 'main' or 'extra', 'state', 'last': when, 'got': percent, 'out': how often it dropped out}]
+        state   ok = working, some = pieces are missing, off = silent for 30 minutes (90 for an extra one), gone = a main one that is silent for more than 7 days, so the website leaves it out
+    """
+    names = [(k, v, 'main') for k, v in MAIN.items() if k in have] + [(k, v, 'extra') for k, v in sensors.items() if k in have and v]
+    if not names:
+        return []
+    rows = list(ask('SELECT dateTime, `interval`, %s FROM %s WHERE dateTime > ? AND dateTime <= ? ORDER BY dateTime' % (', '.join(k for k, _, _ in names), table), (now - 86400, now)))
+    if not rows:
+        return []
+    out, odd = [], odd_rain(ask, table, now) if 'rain' in have else False
+    for i, (k, title, kind) in enumerate(names, 2):
+        if k == 'rain' and odd:
+            continue
+        got = [r for r in rows if r[i] is not None]
+        last = got[-1][0] if got else last_of(k)
+        if not last and kind == 'main':                          # this station does not have one
+            continue
+        quiet = sum(r[1] or 5 for r in rows if r[0] > (last or 0)) if got else 1440
+        every = rows[-1][1] or 5
+        n = 100.0 * len(got) / len(rows)
+        state = 'ok' if n >= GOOD else 'some'
+        if quiet >= max(SILENT[kind], every * 2 + 1 if every > 5 else 0) or not got:
+            state = 'gone' if kind == 'main' and k != 'outTemp' and last and now - last > 7 * 86400 else 'off'
+        drops = sum(1 for a, b in zip(rows, rows[1:]) if a[i] is not None and b[i] is None) + (rows[0][i] is None and bool(got))
+        out.append({'name': title, 'kind': kind, 'state': state, 'last': int(last) if last else None, 'got': int(n) if n < 100 else 100, 'out': drops})
+    return out
+
+
 @_safe
 def after_round(notes, db, now, have, sensors):
     """db: the weather history, only read. have: its columns. sensors: {column: name} the owner picked"""
@@ -215,10 +255,11 @@ def after_round(notes, db, now, have, sensors):
         if k == 'gap' and not w and any(a < x[0] <= b + 60 for x in starts):                         # an older one, and the log knows of a start in it
             k, w = 'off', 'WeeWX had restarted'
         lines.append([int(a), int(b), k, w, 1])
-    if new and d and not any(x[2] == 'off' for x in lines):                               # nothing is missing: a short restart, or the station kept the readings itself
+    if new and d and not any(x[2] == 'off' and x[0] < run <= x[1] + 60 for x in lines):      # nothing is missing around this start: a short restart, or the station kept the readings itself
         lines.append([run, run, 'start', 'The computer had restarted, and WeeWX with it' if boot > (d.get('run') or [0, run - 600])[1] + 60 else 'WeeWX restarted', 1])
+    odd = odd_rain(db.genSql, db.table_name, now) if 'rain' in have else False
     for name, title, most in [(k, v, SILENT['main']) for k, v in MAIN.items()] + [(k, v, SILENT['extra']) for k, v in sensors.items()]:
-        if name not in have or not title:
+        if name not in have or not title or name == 'rain' and odd:
             continue
         key, s = 'sensor:' + title, silent_for(db, name, now)
         if s and s[0] >= most and key not in d.get('open', {}):

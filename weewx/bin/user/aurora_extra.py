@@ -1,8 +1,9 @@
 # aurora_extra.py - the few numbers the website needs that aurora_search.py does not have, in aurora-extra.json.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.5   31-Dec-2026
+# Version 0.8.6   31-Dec-2026
 # Revision history
+#   0.8.6  31-Dec-2026  how each sensor is doing, for the Station page (aurora_diary.py does the counting)
 #   0.8.5  31-Dec-2026  same as 0.8.4, the number goes along with the release
 #   0.8.4  31-Dec-2026  after each round the diary looks for gaps, restarts and silent sensors (aurora_diary.py)
 #   0.8.3  31-Dec-2026  same as 0.8.2, the number goes along with the release
@@ -43,6 +44,7 @@
     sure       today's high, low, top gust and rain, each only when other readings of today agree with it. The record alerts need that
     silent     main readings (barometer, humidity, wind, gust, rain) without a value for 7 days. The website leaves those out until one comes in
     silent_since    when each of those had its last value; one that never had any is not in it
+    watch      how each sensor is doing: working, pieces missing or silent, its last reading, and how much came in in the last 24 hours. For the Station page
     radio      the closest NOAA Weather Radio station playing on wxradio.org, looked up once a week. All the others go in aurora/radio-stations.json
 
 It only reads the weather database. It never writes to it. After the reports it also starts the headline maker, aurora_forecast.py.
@@ -71,7 +73,7 @@ except ImportError:                           # run by itself, or by the setup b
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.8.5'
+VERSION = '0.8.6'
 FILE_NAME = 'aurora-extra.json'
 FRESH = 1800                                  # a reading older than this many seconds is not sent
 LOOK_BACK = 90 * 86400                        # no storm is looked for further back than this
@@ -372,6 +374,28 @@ def newest_release(site, station=''):
     return had
 
 
+def older(db, name):
+    """when this one had its last value, however long ago, from the small table with one line a day"""
+    try:
+        row = db.getSql('SELECT MAX(maxtime) FROM %s_day_%s WHERE count > 0' % (db.table_name, name))
+        return row[0] if row else None
+    except Exception:                         # no such table
+        return None
+
+
+def own_words(notes):
+    """{name of a sensor: [state, words]}: for an owner whose sensor has a stand-in, so that nothing ever is missing in the history. notes/own_sensors.py is a small
+    program of the owner's own with  words()  in it. Nobody else has such a file"""
+    p = os.path.join(notes or '', 'own_sensors.py')
+    if not notes or not os.path.isfile(p):
+        return {}
+    import importlib.util
+    s = importlib.util.spec_from_file_location('aurora_own_sensors', p)
+    m = importlib.util.module_from_spec(s)
+    s.loader.exec_module(m)
+    return {str(k): [str(v[0]), str(v[1])[:120]] for k, v in (m.words() or {}).items()}
+
+
 class AuroraGenerator(weewx.reportengine.ReportGenerator):
     """Writes aurora-extra.json every time WeeWX makes its reports."""
 
@@ -418,6 +442,14 @@ class AuroraGenerator(weewx.reportengine.ReportGenerator):
             pass
         except Exception as e:
             log.error('aurora_extra: the silent sensors: %s', e)
+        try:
+            out['watch'] = aurora_diary.watch(db.genSql, db.table_name, now, columns(db), {s['id']: s['name'] for s in out['sensors'] if s['id'] not in ADD_UP | LAST_TODAY}, lambda k: older(db, k))
+            words = own_words(site.get('notes'))
+            for w in out['watch']:
+                if w['name'] in words:
+                    w['state'], w['words'] = words[w['name']]
+        except Exception as e:                # the Station page then goes without that box
+            log.error('aurora_extra: how the sensors are doing: %s', e)
         try:
             from user import aurora_snow
             aurora_snow.keep(site, aurora_snow.options(self.config_dict), os.path.join(folder, 'aurora'))

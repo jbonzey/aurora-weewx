@@ -20,9 +20,12 @@ PARTICULAR PURPOSE.  See the GNU General Public License for more details.
 You should have received a copy of the GNU General Public License along with
 this program.  If not, see https://www.gnu.org/licenses/.
 
-Version: 0.3.11                                         Date: 31 December 2026
+Version: 0.3.12                                         Date: 31 December 2026
 
 Revision History
+    31 December 2026    v0.3.12
+        - each loop packet also goes to aurora_reception.py, which counts how
+          often a RTLDavis receiver loses the station
     31 December 2026    v0.3.11
         - when the website takes no readings for 5 minutes, that goes in the
           diary of Aurora (aurora_diary.py)
@@ -252,9 +255,10 @@ from weewx.units import ValueTuple, convert, ListOfDicts, getStandardUnitType, c
 from weeutil.weeutil import to_bool, to_int
 
 try:
-    from user import aurora_diary
+    from user import aurora_diary, aurora_reception
 except ImportError:                           # run by itself, or by the setup before it is put in
     import aurora_diary
+    import aurora_reception
 
 # import/setup logging, WeeWX v3 is syslog based but WeeWX v4 is logging based,
 # try v4 logging and if it fails use v3 logging
@@ -310,7 +314,7 @@ except ImportError:
 
 
 # version number of this script
-RTCR_VERSION = '0.3.11'
+RTCR_VERSION = '0.3.12'
 
 
 def ensure_text(value):
@@ -415,6 +419,9 @@ class RealtimeClientraw(StdService):
         # seed our RealtimeClientrawThread object
         self.queue_stats(int(time.time()))
 
+        # Aurora: counts how often a RTLDavis receiver loses the station
+        self.reception = aurora_reception.start(config_dict)
+
         # bind ourself to the relevant WeeWX events
         self.bind(weewx.NEW_LOOP_PACKET, self.new_loop_packet)
         self.bind(weewx.NEW_ARCHIVE_RECORD, self.new_archive_record)
@@ -422,6 +429,8 @@ class RealtimeClientraw(StdService):
 
     def new_loop_packet(self, event):
         """Puts new loop packets in the queue."""
+
+        aurora_reception.seen(self.reception, event.packet)
 
         # package the loop packet in a dict since this is not the only data
         # we send via the queue

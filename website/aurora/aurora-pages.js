@@ -1,8 +1,9 @@
 /* Shared script of the inner pages: Radar, Forecast, Webcam, Graphs, Records, Station. Also used by the phone version.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.8.3   31-Dec-2026
+   Version 0.8.6   31-Dec-2026
    Revision history
+     0.8.6  31-Dec-2026  how each sensor is doing, on the Station page
      0.8.3  31-Dec-2026  the snow on the ground on the Station page; why buoys on the lakes are gray in winter
      0.8.2  30-Dec-2026  the deepest snow on the ground of each winter, only where the owner's own settings ask for it
      0.8.1  30-Dec-2026  rings for stations on shore on the map of the buoys
@@ -289,6 +290,10 @@ b.append(el('p',{cls:'note',text:(SI.mode==='hand'?'Snow is measured by the owne
 
 /* the Snowfall line: a colored light and the words */
 function SN(s){return el('span',{cls:'snl'},el('i',{cls:s[0],role:'img','aria-label':{good:'Good',wait:'Waiting',bad:'Problem'}[s[0]]}),s[1]);}
+/* how each sensor is doing: a colored light and a word, the last reading, how much came in in the last 24 hours. watchSay is what is wrong, for the top of the page */
+function watchOf(w){var s=w[1],n=w[4];return w[5]?[s==='ok'?'good':s==='some'?'wait':'bad',w[5].charAt(0).toUpperCase()+w[5].slice(1)]:s==='ok'?['good','Working']:s==='some'?['wait',n>1?'Comes and goes':'Pieces are missing']:s==='gone'?['wait','Silent, so it is not shown']:['bad','Silent'];}
+function watchLast(w){if(!w[2])return 'never';var m=Math.max(0,Math.round((Date.now()/1000-w[2])/60));return m<1?'just now':m<60?m+(m===1?' minute ago':' minutes ago'):tz(w[2]*1000,{dateStyle:'short'})===tz(Date.now()-864e5,{dateStyle:'short'})?'yesterday, '+clock(w[2]*1000):when(w[2]*1000);}
+function watchBad(W){return (W||[]).filter(function(w){return w[1]==='off';}).map(function(w){return w[5]?w[0]+': '+w[5]:w[0]+' is silent'+(w[2]?'. Its last reading came in '+watchLast(w):'');});}
 /* the versions, in columns that line up: this station's, the newest, and whether there is an update. small: a phone has no room for that, so there
    a red number means that a newer one is out, and a note below says so and names it */
 function versions(d,line,small){var V=d.versions,up=V.filter(function(v){return v[3];}),any=V.some(function(v){return v[2]!=null;}),au=function(v){return /^Aurora/.test(v[0]);};
@@ -314,10 +319,11 @@ function station(){
 var miss=0,lamp=function(c,t,why){var b=$('stb'),x=$('state'),k=why.join('|');b.className='stb '+c;b.textContent=t;b.setAttribute('aria-label','Station status: '+t);if(x.dataset.k===k)return;x.dataset.k=k;x.className=why.length?'why '+c:'';x.replaceChildren(why.length?el('ul',{},why.map(function(w){return el('li',{text:w});})):'');};
 every(6e4,function(){get(bust(ROOT+'aurora/aurora-data.php?p=station'),'json',25000).then(function(d){if(!d||!d.ok||!d.top){if(++miss>1||!$('health').querySelector('.kv'))lamp('idk','Can\u2019t check',['The station status is not coming through right now. This page tries again every minute.']);if(!$('health').querySelector('.kv')){sorry('health','The station status is not coming through right now.');sorry('comp','');sorry('counts','');}return;}miss=0;
 var bad=[],G=function(ok,t){return el('span',{cls:ok?'good':'badv',text:t});},rx=function(v){return v==null?NO:G(v>80,num(v,1,'%'));},ct=function(v){return v==null?NO:G(!(v>0),String(v));};
-d.files.forEach(function(f){if(!f[1])bad.push(f[0]+(f[3]?' is not current. Last update: '+f[3]+' ('+f[2]+' ago)':' is missing'));});if(d.iss&&d.iss!=='OK')bad.push(d.isslabel+' is '+d.iss);if(d.rx!=null&&d.rx<=80)bad.push('Reception Quality is '+num(d.rx,1,'%')+'. It should be above 80%');if(d.snow&&d.snow[0]==='bad')bad.push('Snowfall: '+d.snow[1]);if(d.ground&&d.ground[0]==='bad')bad.push('Snow on the ground: '+d.ground[1]);d.sensors.forEach(function(s){if(s[2]==null)bad.push('No reading from the '+s[0]+' sensor');});
+d.files.forEach(function(f){if(!f[1])bad.push(f[0]+(f[3]?' is not current. Last update: '+f[3]+' ('+f[2]+' ago)':' is missing'));});if(d.iss&&d.iss!=='OK')bad.push(d.isslabel+' is '+d.iss);if(d.rx!=null&&d.rx<=80)bad.push('Reception Quality is '+num(d.rx,1,'%')+'. It should be above 80%');if(d.snow&&d.snow[0]==='bad')bad.push('Snowfall: '+d.snow[1]);if(d.ground&&d.ground[0]==='bad')bad.push('Snow on the ground: '+d.ground[1]);bad=bad.concat(watchBad(d.watch));d.sensors.forEach(function(s){if(s[2]==null&&!(d.watch||[]).some(function(w){return w[0]===s[0];}))bad.push('No reading from the '+s[0]+' sensor');});
 lamp(bad.length?'no':'yes',bad.length?bad.length+(bad.length>1?' problems':' problem'):'All good',bad);
 var line=function(l,v){return el('div',{cls:'kv'},el('span',{text:l}),el('b',{},v==null?NO:v));};
 clear('health').append(el('div',{cls:'panel'},d.top.map(function(r){return line(r[0],r[1]);}),versions(d,line),d.snow?line('Snowfall',SN(d.snow)):'',d.ground?line('Snow on the ground',SN(d.ground)):'',(d.silent||[]).map(function(s){return line(s[0],SN(s[1]));}),d.isslabel?line(d.isslabel,d.iss==null?null:G(d.iss==='OK',d.iss)):''));
+var W=d.watch||[];$('watch-s').hidden=!W.length;if(W.length)clear('watch').append(table([['Sensor','l'],['Status','l'],['Last reading'],['Last 24 hours'],['Dropped out']],W.map(function(w){return [w[0],SN(watchOf(w)),watchLast(w),G(w[3]>=95,w[3]+'%'),w[4]?w[4]+(w[4]===1?' time':' times'):'0'];}).concat(d.isslabel&&d.iss!=null?[[d.isslabel.replace(/ Status$/,''),SN([d.iss==='OK'?'good':'bad',d.iss==='OK'?'OK':'Low']),'','','']]:[]),'How each sensor is doing'));
 clear('comp').append(table([['Component','l'],['Status'],['Age h:m:s'],['Latest update time as of '+d.asof,'h']],d.files.map(function(f){return [f[0],G(f[1],f[1]?'Current':'NOT Current'),f[2]==null?NO:f[2],f[3]==null?NO:f[3]];}),'Component status'));
 var P=['24hr','48hr','72hr','Week','Month','6 Months'],R=function(l,v,f){return [l].concat(P.map(function(p){return p in v?f(v[p]):'';}));},qc=el('span',{},'QC Checks ',el('span',{cls:'q',text:'(bad readings caught before they reach the website)'}));
 /* only what this station has: no table, title or picture for the rest */
@@ -426,7 +432,7 @@ B.forEach(function(b){b.onclick=function(){at=b.dataset.k;show();};});every(6e5,
 (function(){var nav=document.querySelector('.chips[data-tabs]');if(!nav)return;var A=Array.from(nav.querySelectorAll('a')),S=Array.from(document.querySelectorAll('[data-tab]'));
 function pick(){var h=location.hash.slice(1);if(!A.some(function(a){return a.hash==='#'+h;}))h=A[0].hash.slice(1);var t=h.slice(2);A.forEach(function(a){if(a.hash==='#'+h)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});S.forEach(function(x){x.hidden=x.dataset.tab!==t;});}
 addEventListener('hashchange',pick);pick();})();
-if(document.body.dataset.page==='phone'){window.AW={versions:versions,SN:SN,B:ROOT,C:CFG,el:el,get:get,nws:nws,bust:bust,num:num,p2:p2,dir:dir,tz:function(d,o){return tz(d,Object.assign({timeZone:TZ},o));},local:local,icon:icon,say:say,clear:clear,sorry:sorry,every:every,forecast:forecast,radio:radioPlayer,MAPS:MAPS,D:D,NO:NO};return;}
+if(document.body.dataset.page==='phone'){window.AW={versions:versions,SN:SN,watchOf:watchOf,watchLast:watchLast,B:ROOT,C:CFG,el:el,get:get,nws:nws,bust:bust,num:num,p2:p2,dir:dir,tz:function(d,o){return tz(d,Object.assign({timeZone:TZ},o));},local:local,icon:icon,say:say,clear:clear,sorry:sorry,every:every,forecast:forecast,radio:radioPlayer,MAPS:MAPS,D:D,NO:NO};return;}
 every(1e4,live);document.addEventListener('visibilitychange',function(){if(!document.hidden)live();});
 ({forecast:forecast,graphs:graphs,records:records,station:station,more:morePage,radio:radioPage,webcam:webcam,radar:radar}[document.body.dataset.page]||function(){})();
 })();

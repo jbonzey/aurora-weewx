@@ -1,8 +1,9 @@
 # aurora_snow.py - snowfall without a snow gauge: the official station's number of each day, past winters, and what spotters nearby report today.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.5   31-Dec-2026
+# Version 0.8.6   31-Dec-2026
 # Revision history
+#   0.8.6  31-Dec-2026  the score cards for the older winters say how many of them have many missing days
 #   0.8.5  31-Dec-2026  the score cards say who reports on time and who fills in later, and somebody who is late never comes before somebody who is on time
 #   0.8.4  31-Dec-2026  a look without an answer goes in the diary
 #   0.8.3  31-Dec-2026  the snow on the ground of each winter for every owner who wants it, with a score card for each volunteer in the setup; one winter is always
@@ -963,8 +964,10 @@ def ground_cards(lat, lon, feet=None, station='', far=None):
         who.append(card(s, [updown(s['feet'], feet), s['speed'][1], 'has numbers for %d%% of the past winter days%s' % (s['days'], ', since ' + spell(a) if spell(a) else ''),
                             'hardly ever any snow on the ground' if deep < 1 else '%s %d inch%s at the deepest' % ('usually' if len(t) > 2 else 'so far', deep, '' if deep == 1 else 'es'),
                             far_off if s['miles'] > NEAR else ''], 'late' if s['speed'][0] == 3 else 'far' if s['miles'] > NEAR else ''))
+        holes = lambda o, add: sum(o['w'][y][1] for y in add)
         if O[s['id']] or a > end - WINTERS + 1:
             old[s['id']] = [card(o, ['gives you %d older winters, from %d-%02d to %d-%02d' % (len(add), min(add), (min(add) + 1) % 100, max(add), (max(add) + 1) % 100),
+                                     'hardly any days are missing' if not holes(o, add) else '%s of these winters %s many missing days' % ('all' if holes(o, add) == len(add) else holes(o, add), 'has' if holes(o, add) == 1 else 'have'),
                                      'in the same winters it %s' % ('had about as much snow on the ground' if abs(d) < 2 else 'was usually %d inches %s' % (abs(d), 'deeper' if d > 0 else 'less')),
                                      updown(o['feet'], feet), far_off if o['miles'] > NEAR else '']) for _, o, add, d in O[s['id']]]
     return {'who': who, 'old': old}

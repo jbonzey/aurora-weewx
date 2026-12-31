@@ -1383,7 +1383,18 @@ def aurora_extras(settings, timespan, db_lookup):
                       ('windqc', 'windqc-counts.txt'), ('qcother', 'qcother-counts.txt'),
                       ('stdqc', 'stdqc-counts.txt')):
         result[tag + '24h'], result[tag + '72h'], result[tag + 'Week'], result[tag + 'Month'] = lines(name, 4)[:4]
-    result['stallToday'], result['stallWeek'] = lines('stall-counts.txt', 2)[:2]
+    # Aurora counts the first and the last of these by itself for RTLDavis
+    # stations (aurora_reception.py). A file of the owner's own comes first
+    try:
+        from user import aurora_reception
+        for tag, key in (('stall', 'lost'), ('resync', 'resync')):
+            if ''.join(result[tag + p] for p in ('24h', '72h', 'Week', 'Month')) == '':
+                for p, n in aurora_reception.counts(settings.get('Website', {}).get('notes')).get(key, {}).items():
+                    result[tag + p] = '' if n is None else str(n)
+    except Exception as e:
+        logdbg("the reception counts: %s" % e)
+    result['stallToday'], week = lines('stall-counts.txt', 2)[:2]
+    result['stallWeek'] = week or result['stallWeek']
     (result['issLow24h'], result['issLowWeek'], result['issLowMonth'],
      result['issLow6m']) = lines('iss-battery-low.txt', 4)[:4]
     (result['wxInstalled'], result['wxLatest'], result['rtldInstalled'],

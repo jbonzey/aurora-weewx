@@ -24,11 +24,11 @@ You answer a few questions in your web browser. Aurora does the rest.
 - **Snowfall, without a snow gauge.** Today, this winter and the last 20 winters, from a snow station near you that reports on time, with what spotters report while it is snowing, and how much is on the ground. A graph shows the deepest snow on the ground of each of those winters. In winter a snowman grows until you reach an average winter. Or measure it yourself, or leave snow out.
 - **A real phone version.** Not a shrunken page: big numbers, big buttons, and it opens by itself on a phone.
 - **NOAA Weather Radio.** The station closest to you, one tap away, and every other one that is playing.
-- **Buoys, if you live near the water.** Water temperature, wind and waves around you, on a map with your town in the middle. For the oceans, the Gulf and the Great Lakes. Aurora finds the buoys and draws the map on your own computer. You can say no to it in the setup.
+- **Buoys, if you live near the water.** Water temperature, wind and waves around you, on a map of the coast or the lakes around you, with as many buoys as fit. For the oceans, the Gulf and the Great Lakes. Aurora finds the buoys and draws the map on your own computer. You can say no to it in the setup.
 - **Your webcam**, if you have one, on the front page and on a page of its own.
 - **More on the front page.** Air quality or how fast you would sunburn, how high the fire risk is, and the warmest, coldest and wettest places in the USA yesterday.
 - **A More menu.** Airport weather, earthquakes, sun and moon, buoys, a page about your station, and a way to contact you.
-- **A Station page.** Shows at a glance whether everything is working, from the battery to the last upload.
+- **A Station page.** Shows at a glance whether everything is working, from the battery to the last upload. Every sensor has a line of its own: working, comes and goes, or silent. With a RTLDavis receiver it also counts how often the station was lost.
 
 ### The week ahead and hour by hour
 ![The forecast page, with weather alerts and the week ahead](docs/forecast.jpg)

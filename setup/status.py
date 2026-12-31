@@ -1,8 +1,9 @@
 # status.py - what  sudo aurora status  shows: everything that helps to find out why something does not work, and what went wrong before
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.5   31-Dec-2026
+# Version 0.8.6   31-Dec-2026
 # Revision history
+#   0.8.6  31-Dec-2026  a line for each sensor, also for one that comes and goes; how often a RTLDavis receiver lost the station; a crash is one line, with its cause; a warning that keeps coming is not "all is well"
 #   0.8.5  31-Dec-2026  asks GitHub for the newest release; a main reading that is silent for 7 days is no trouble any more, just like on the website; says what common lines in the log mean
 #   0.8.4  31-Dec-2026  first version. Before, this was a short list in the program aurora
 """
@@ -249,15 +250,46 @@ def from_log(L):
     return out
 
 
-def errors(L):
-    """[(newest time, how often, words)]: the same message counts as one, also when the numbers in it differ"""
-    G = {}
+def folded(L):
+    """[(time, level, words)] of the errors and warnings. The many lines of a crash become one, with its cause"""
+    out, crash = [], None
+
+    def why(t, level, cause, stars):
+        """goes with the line before, which says what was being done. One cause is enough"""
+        if out and t - out[-1][0] <= 3 and (stars or re.search('xception|rror', out[-1][2])):
+            if 'It stopped with' not in out[-1][2]:
+                out[-1] = (t, out[-1][1], '%s. It stopped with: %s' % (out[-1][2].rstrip('.: '), cause))
+        else:
+            out.append((t, level, 'Something stopped with: ' + cause))
     for t, level, w in L:
         if level not in ('ERROR', 'CRITICAL', 'WARNING'):
             continue
-        w = re.sub(r'^\*{4}\s*', '', w) if (w.startswith('****') and re.match(r'\*{4}\s+[\w.]*(Error|Exception)\b', w)) else '' if w.startswith('****') else w
-        if not w.strip():
+        plain = re.sub(r'^(\*{4}|paramiko\.transport:)\s*', '', w).strip()
+        stars = w.startswith('****')
+        if crash and (t - crash[0] > 3 or crash[1] > 80):
+            crash = None
+        if 'Traceback (most recent call last)' in w:
+            crash = [t, 0]
             continue
+        if crash:
+            crash[1] += 1
+            if re.match(r'[\w.]*(Error|Exception|Exit|Interrupt|Timeout|EOF|Refused)\w*(:|$)', plain):          # the last line of it, the cause
+                crash = None
+                why(t, level, plain, stars)
+            continue
+        if stars:                                                # what WeeWX adds to the line before
+            if re.match(r'[\w.]*(Error|Exception)\b', plain):
+                why(t, level, plain, True)
+            continue
+        if plain and not re.match(r'[\w.]+:$', plain):
+            out.append((t, level, plain))
+    return out
+
+
+def errors(L):
+    """[(newest time, how often, words)]: the same message counts as one, also when the numbers in it differ"""
+    G = {}
+    for t, level, w in folded(L):
         k = re.sub(r'\d+', '#', w)[:120]
         n = G.get(k, (0, 0, ''))
         G[k] = (t, n[1] + 1, w)
@@ -422,7 +454,7 @@ def numbers(r, pc, L):
     if good or bad:
         for n in sorted(set(good) | set(bad)):
             g, b = good.get(n, []), bad.get(n, [])
-            r.row(bool(g) and (not b or g[-1][0] >= b[-1][0]), n, ('last sent %s, ' % ago(g[-1][0]) if g else 'nothing sent, ') + ('no failures' if not b else '%d failed, the last one %s' % (len(b), when(b[-1][0]))) + ' in 7 days')
+            r.row(bool(g) and (not b or g[-1][0] >= b[-1][0]), n, ('last sent %s, ' % ago(g[-1][0]) if g else 'nothing sent, ') + ('no failures in 7 days' if not b else '%d failed in 7 days, the last one %s' % (len(b), when(b[-1][0]))))
             if b and (not g or g[-1][0] < b[-1][0]):
                 r.trouble(n, 'WeeWX can\'t send your readings to %s now: %s' % (n, r.hide(b[-1][1])[:140]), 'Aurora has nothing to do with this one. Check that service in weewx.conf, under [StdRESTful].', 8)
     else:
@@ -452,8 +484,8 @@ def files_part(r, pc, L):
         r.trouble('Plugin', 'A part of the plugin is not in WeeWX.', SETUP + '   and go through it once. Your answers are still filled in.', 2)
     old = [s for v in c.get('Engine', {}).get('Services', {}).values() for s in A.listed(v) if NOT_OURS.match(s)]
     old += [n for n, v in c.get('StdReport', {}).items() if isinstance(v, dict) and v.get('skin') in ('WEEWXtags', 'Clientraw', 'Saratoga') and str(v.get('enable', 'true')).lower() in ('true', 'yes', '1', 'on')]
-    r.row(None, 'weewx-saratoga', 'also on, beside Aurora: ' + ', '.join(old) if old else 'not on. Aurora has its own version of it')
     if old:
+        r.row(None, 'weewx-saratoga', 'also on, beside Aurora: ' + ', '.join(old))
         mine, his = c.get('WeewxAurora', {}).get('RealtimeClientraw', {}), c.get('WeewxSaratoga', {}).get('RealtimeClientraw', {})
         if his.get('remote_server_url') and str(his['remote_server_url']).lower() == str(mine.get('remote_server_url')).lower():
             r.trouble('weewx-saratoga', 'The original weewx-saratoga plugin sends live readings to the same website as Aurora.', 'Only one is needed. Take the address out of [WeewxSaratoga] [[RealtimeClientraw]] in weewx.conf.', 5)
@@ -517,30 +549,38 @@ def readings(r, pc, sensors):
             n, m = one('SELECT count(*), sum(`interval`) FROM archive WHERE dateTime > ? AND dateTime <= ?', now - 86400, now)
             r.row((m or 0) >= 1440 * 0.95, 'Last 24 hours', '%d records, %d%% of the day' % (n, min(100, round((m or 0) / 14.4))))
             have = {c[1] for c in db.execute('PRAGMA table_info(archive)')}
-            fine, never, silent = [], [], []
-            dia = A.module('aurora_diary')
-            for k, title, most in [(k, v, 30) for k, v in dia.MAIN.items()] + [(k, v, 90) for k, v in sensors.items() if k in have]:
-                if k not in have:
-                    never.append(title)
-                    continue
-                row = one('SELECT dateTime FROM archive WHERE %s IS NOT NULL AND dateTime > ? ORDER BY dateTime DESC LIMIT 1' % k, last - 30 * 86400)
-                if not row:
-                    never.append(title)
-                elif (one('SELECT sum(`interval`) FROM archive WHERE dateTime > ?', row[0])[0] or 0) >= most:
-                    silent.append((title, row[0]))
+            dia, words = A.module('aurora_diary'), {w['name']: w for w in x.get('watch') or [] if w.get('words')}
+
+            def older(k):
+                try:
+                    return one('SELECT MAX(maxtime) FROM archive_day_%s WHERE count > 0' % k)[0]
+                except sqlite3.DatabaseError:
+                    return None
+            now_and_then = ('lightning_strike_count', 'lightning_disturber_count', 'lightning_noise_count', 'hail', 'lightning_distance', 'lightning_energy')
+            W = dia.watch(lambda q, a: db.execute(q, a), 'archive', last, have, {k: v for k, v in sensors.items() if k not in now_and_then}, older)
+            for w in W:
+                w.update(words.get(w['name'], {}))
+                n, state = w['name'], w['state']
+                drops = ', dropped out %d time%s' % (w['out'], '' if w['out'] == 1 else 's') if w['out'] else ''
+                if w.get('words'):
+                    r.row(state == 'ok', n, r.hide(w['words']))
+                    if state != 'ok':
+                        r.trouble(n, r.hide(w['words'][:1].upper() + w['words'][1:]) + '.', 'Look at its cable, its power and its distance to the receiver.', 5)
+                elif state == 'ok':
+                    r.row(True, n, 'working, %d%% of the last 24 hours%s' % (w['got'], drops))
+                elif state == 'some':
+                    r.row(False, n, '%s: only %d%% of the last 24 hours%s' % ('comes and goes' if w['out'] > 1 else 'pieces are missing', w['got'], drops))
+                    r.trouble(n, 'Only %d%% of its readings of the last 24 hours came in%s.' % (w['got'], drops), 'Often a weak battery, a loose cable, or too far from the receiver.', 6)
+                elif state == 'gone':                            # the website leaves it out by now
+                    r.row(None, n, 'no readings since %s, so your website does not show it' % when(w['last']))
                 else:
-                    fine.append(title)
+                    r.row(False, n, 'SILENT, no readings since %s' % when(w['last']) if w['last'] else 'SILENT, there never was a reading')
+                    r.trouble(n, 'No readings since %s.' % when(w['last']) if w['last'] else 'There never was a reading.', 'If your station doesn\'t have one, there is nothing to do. It goes off this list by itself after 7 days.' if n == 'Barometer' else
+                              'Look at its battery, its cable, and its distance to the receiver.', 5)
+            never = [v for k, v in dia.MAIN.items() if v not in [w['name'] for w in W] and not (k == 'rain' and k in have and dia.odd_rain(lambda q, a: db.execute(q, a), 'archive', last))]
             db.close()
-            r.row(True if fine else None, 'Working', ', '.join(fine) or 'none')
-            for t, at in silent:
-                if t in dia.MAIN.values() and t != 'Outdoor temperature' and last - at > 7 * 86400:         # the website leaves it out by now
-                    r.row(None, t, 'no readings since %s, so your website does not show it' % when(at))
-                    continue
-                r.row(False, t, 'no readings since %s' % when(at))
-                r.trouble(t, 'No readings since %s.' % when(at), 'If your station doesn\'t have one, there is nothing to do. It goes off this list by itself after 7 days.' if t == 'Barometer' else
-                          'Look at its battery, its cable, and its distance to the receiver.', 5)
             if never:
-                r.row(None, 'Not there', ', '.join(never) + ' (nothing in 30 days)')
+                r.row(None, 'Not there', ', '.join(never))
         except sqlite3.DatabaseError as e:
             r.row(False, 'History', 'the file can\'t be read (%s)' % r.hide(e))
             r.trouble('Weather history', 'The file with your weather history can\'t be read (%s).' % r.hide(e), 'If this stays: don\'t delete anything. Ask for help with this report, and make a copy of  %s' % r.hide(pc.db), 1)
@@ -548,6 +588,16 @@ def readings(r, pc, sensors):
         r.row(x['reception'] >= 80, 'Reception', '%s%% now' % x['reception'])
         if x['reception'] < 80:
             r.trouble('Reception', 'Only %s%% of the radio signal of your station gets through.' % x['reception'], 'Move the receiver or its antenna, away from other electronics.', 6)
+    n = A.module('aurora_reception').counts(pc.notes) if str(x.get('station')).lower() == 'rtldavis' else {}
+    for k, t in (('lost', 'Lost transmitter'), ('resync', 'Receiver re-sync')):
+        if n:
+            say = ['%s %s' % (p, n[k][q]) for p, q in (('24 hours', '24h'), ('72 hours', '72h'), ('week', 'Week'), ('month', 'Month')) if n[k][q] is not None]
+            r.row(None, t, ', '.join(say) if say else 'being counted since less than a day')
+            try:                                                 # an owner who counts it with a program of his own: the website shows that one
+                f = os.path.join(str(pc.load()['WeewxAurora']['status_folder']), {'lost': 'stall-period-counts.txt', 'resync': 'resync-counts.txt'}[k])
+                r.row(None, '', 'your own count, on the website: 24 hours %s, 72 hours %s, week %s, month %s' % tuple(A.read(f).split()[:4]))
+            except (OSError, KeyError, TypeError, ValueError):
+                pass
     if x.get('battery'):
         r.row(x['battery'] == 'OK', 'Sensor battery', x['battery'])
         if x['battery'] != 'OK':
@@ -811,6 +861,15 @@ def log_part(r, L):
         r.put('      ...and %d other kinds. They are in the report file.' % (len(E) - 8))
 
 
+def keeps_on(L):
+    """a warning that has been coming for hours and still does. Something that did not answer for a moment is not one, and what the other parts look at is not here either"""
+    now, G = time.time(), {}
+    for t, _, w in folded(L):
+        if now - t < 2 * 86400 and not re.search(r'timed out|HTTP Error|Failed to p|failed to tune|outside limits|connection was dropped|Temporary failure|onepush|OnePush|aurora_|Aurora', w):
+            G.setdefault(re.sub(r'\d+', '#', w)[:120], []).append((t, w))
+    return [g[-1][1] for g in G.values() if len(g) >= 3 and now - g[-1][0] < 86400 and g[-1][0] - g[0][0] > 7200]
+
+
 # ------------------------------------------------------------------ what has happened
 def title(key):
     return key[7:] if key.startswith('sensor:') else A.module('aurora_diary').NAMES.get(key, key)
@@ -820,7 +879,7 @@ def story(x, hide):
     """(first line, second line or '')"""
     a, b, k, why, n = x
     why = hide(why)[:170] if why else ''
-    if k in ('note', 'start'):
+    if k in ('note', 'start', 'lost'):
         return why, ''
     if k in ('gap', 'off'):
         return 'No readings for %s%s' % (long(b - a), '. ' + why if why else ''), ''
@@ -847,6 +906,10 @@ def squeeze(P):
 def history(r, D, days, only_file=False):
     now = time.time()
     P = [x for x in D.get('past', []) if (x[1] or x[0]) > now - days * 86400] + [[o[0], 0, k, o[3], o[2]] for k, o in D.get('open', {}).items()]
+    try:
+        P += [[t, t, 'lost', 'The receiver lost the weather station', 1] for t in (A.module('aurora_reception').load(r.notes) or {}).get('lost', []) if t > now - days * 86400]
+    except Exception:
+        pass
     P.sort(key=lambda x: x[0])
     if not P:
         r.put('      Nothing went wrong.', only_file)
@@ -861,7 +924,7 @@ def history(r, D, days, only_file=False):
         before = d
         if len(g) > 1:
             ends = [x[1] - x[0] for x in g if x[1]]
-            two = '%d times until %s, %s in all' % (len(g), when(g[-1][1] or g[-1][0]), long(sum(ends))) if g[0][2] != 'start' else '%d times until %s' % (len(g), when(g[-1][0]))
+            two = '%d times until %s, %s in all' % (len(g), when(g[-1][1] or g[-1][0]), long(sum(ends))) if g[0][2] not in ('start', 'lost') else '%d times until %s' % (len(g), when(g[-1][0]))
             if g[-1][1] == 0:
                 two += '. STILL NOT WORKING'
         if two:
@@ -882,7 +945,7 @@ def how_often(r, P, only_file=False):
     r.put('', only_file)
     r.put('HOW OFTEN', only_file)
     for k, L in sorted(K.items(), key=lambda x: -len(x[1])):
-        n = 'WeeWX restarted' if k == 'restart' else 'Readings missing' if k in ('gap', 'off') else title(k)
+        n = 'WeeWX restarted' if k == 'restart' else 'Receiver lost the station' if k == 'lost' else 'Readings missing' if k in ('gap', 'off') else title(k)
         if k == 'off':
             n += ' (restart)'
         t = '%d time%s' % (len(L), '' if len(L) == 1 else 's')
@@ -953,6 +1016,7 @@ def show(program):
     except (OSError, ValueError):
         pass
     r = Report(Private(base, conf))
+    r.notes = st['notes']
     try:
         with A.FB.look('status', 'Looking', 180):
             return everything(r, pc, st, a, base, conf, wrong, conf_wrong)
@@ -1014,8 +1078,15 @@ def everything(r, pc, st, a, base, conf, wrong, conf_wrong):
                 r.put('%29s%s%s' % ('', 'Try:  ' if tip.startswith('sudo ') else '', tip))
         if len(T) > 1:
             r.put('      Begin with the first one. It can be the cause of the others.')
-    else:
-        r.put('GOOD: all is well.')
+    more = keeps_on(L)
+    if not T:
+        r.put('GOOD: all is well.' if not more else 'GOOD, but WeeWX keeps warning about this:')
+    elif more:
+        r.put('WeeWX also keeps warning about this:')
+    for w in more[:3]:
+        r.put('      ' + (r.hide(w)[:240] or HIDDEN))
+    if more:
+        r.put('      It is not from Aurora. If everything on your website looks right, it may be harmless.')
     if D:
         r.put('', True)
         r.put('EVERYTHING THAT HAS HAPPENED, LAST 90 DAYS', True)
