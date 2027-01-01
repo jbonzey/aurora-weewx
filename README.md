@@ -229,3 +229,5 @@ Still stuck? Open an [issue](https://github.com/jbonzey/weewx-aurora-website/iss
 ## License and thanks
 
 GNU General Public License, version 3 or later. See `LICENSE`, and `CREDITS.md` for everybody whose work this stands on. The plugin was made from weewx-saratoga by Gary Roderick and Ken True. Designed by John Bonzey, created by Claude.
+
+Aurora is free and comes with no warranty. Please don't rely on it for safety decisions; follow the National Weather Service for warnings.
