@@ -2,8 +2,9 @@
 // usa-extremes-refresh.php - the warmest, coldest and wettest place in the USA, for the front page.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.8.7   31-Dec-2026
+// Version 0.9.0   01-Jan-2027
 // Revision history
+//   0.9.0  01-Jan-2027  waits 15 minutes after a look at NOAA that brought nothing, whoever opens this page
 //   0.8.7  31-Dec-2026  NOAA's list is fetched once a day, not every hour
 //   0.8.1  30-Dec-2026  the checks are always finished, also on a web host that stops a page once it has answered
 //   0.7.7  30-Dec-2026  the places around it decide; tried on 131 days of 2026
@@ -18,6 +19,7 @@ $S = au_settings(true);
 if ($S === null) { http_response_code(503); echo "The website is not set up yet, or aurora-settings.php has a mistake.\n"; exit; }
 define('USA_AGENT', $S['agent']);
 const USA_OUT = 10;   // hour in UTC. NOAA's list of yesterday comes out later than this, so before this nobody has to ask
+const USA_WAIT = 900;   // seconds to leave NOAA alone after a look that brought nothing
 const USA_STATES = ['AL', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM',
     'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'PR', 'VI'];
 $cacheFileDir = __DIR__ . '/cache/';
@@ -41,14 +43,22 @@ $jsonFile = $cacheFileDir . 'usa-extremes.json';
 $have = usa_list_day($cacheFile2);                                          // the day of the list that is saved here, or ''
 $want = str_replace('-', '', $utcYMD1); $before = str_replace('-', '', $utcYMD2);
 $rc = ''; $data = false; $asked = false;
+$tryFile = $cacheFileDir . 'usa-try.txt';                                   // its time: the last look that brought nothing. In it: what NOAA answered
+$late = is_file($tryFile) ? time() - (int)filemtime($tryFile) : USA_WAIT;
 if ($have !== $want && ($have !== $before || (int)gmdate('G') >= USA_OUT)) {
-    foreach ($have === $before ? [$utcYMD1] : [$utcYMD1, $utcYMD2] as $ymd) {
-        $url = gen_url($ymd); $asked = true;
-        echo "Fetching: $url\n";
-        list($data, $rc) = curl_get_contents($url);
-        if ($data !== false && $rc == '200') { break; }
-        echo "Not there (RC=$rc).\n";
-        $data = false;
+    if ($late >= 0 && $late < USA_WAIT) {                                   // as if it was asked just now, with the same answer
+        $asked = true; $rc = trim((string)file_get_contents($tryFile));
+        echo "Looked " . intdiv($late, 60) . " minutes ago (RC=$rc). NOAA is asked again 15 minutes after that.\n";
+    } else {
+        foreach ($have === $before ? [$utcYMD1] : [$utcYMD1, $utcYMD2] as $ymd) {
+            $url = gen_url($ymd); $asked = true;
+            echo "Fetching: $url\n";
+            list($data, $rc) = curl_get_contents($url);
+            if ($data !== false && $rc == '200') { break; }
+            echo "Not there (RC=$rc).\n";
+            $data = false;
+        }
+        if ($data === false) { @file_put_contents($tryFile, $rc, LOCK_EX); } else { @unlink($tryFile); }
     }
     if ($data !== false) {
         $bytes = file_put_contents($cacheFile2 . '.new', $data, LOCK_EX);   // in one step, so half a list is never kept

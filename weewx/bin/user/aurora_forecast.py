@@ -1,8 +1,9 @@
 # aurora_forecast.py - the forecast words, the five days and the alerts at the top of the main page, for any place in the USA.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.9   01-Jan-2027
+# Version 0.9.0   01-Jan-2027
 # Revision history
+#   0.9.0  01-Jan-2027  same as 0.8.9, the number goes along with the release
 #   0.8.9  01-Jan-2027  with an owner's own Claude key the question to Claude is made right again; before, the plain headline always came up
 #   0.8.7  31-Dec-2026  the Weather Service is asked at most once every 5 minutes, also when WeeWX saves every minute, and each website asks at its own moment
 #   0.8.4  31-Dec-2026  a look without an answer goes in the diary

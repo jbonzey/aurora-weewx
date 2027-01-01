@@ -1,4 +1,7 @@
 #errorCatcher Echo
+## the place is rounded to within about half a mile, because anybody can read these reports (John Bonzey, January 2027)
+#set $La = int(round(abs($station.stn_info.latitude_f) * 100))
+#set $Lo = int(round(abs($station.stn_info.longitude_f) * 100))
 #set $YM="%Y %m"
 #set $D=" %d"
 #set $M=" %b"
@@ -18,7 +21,7 @@
 
 
 NAME: $station.location                  
-ELEV: $station.altitude    LAT: $station.latitude[0]-$station.latitude[1] $station.latitude[2]    LONG: $station.longitude[0]-$station.longitude[1] $station.longitude[2]
+ELEV: $station.altitude    LAT: $('%02d-%05.2f' % ($La // 100, $La % 100 * 0.6)) $station.latitude[2]    LONG: $('%03d-%05.2f' % ($Lo // 100, $Lo % 100 * 0.6)) $station.longitude[2]
 
 
                    TEMPERATURE ($unit.label.outTemp.strip()), RAIN ($unit.label.rain.strip()), WIND SPEED ($unit.label.windSpeed.strip())

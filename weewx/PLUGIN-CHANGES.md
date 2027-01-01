@@ -44,6 +44,7 @@ Only in Aurora:
 - A new installation fills its day and night history from the records WeeWX already has.
 - The storm total is worked out from WeeWX's own records.
 - Optional tags for extra sensors, status counts, disk space and snowfall.
+- The place of the station is rounded to within about half a mile in `clientraw.txt`, `WEEWXtags.php` and the monthly and yearly reports, because anybody can read those files. `WEEWXtags.php?sce=view` is gone.
 - US dates, and one decimal for the average gust.
 - A station name or forecast with an apostrophe, such as Mike's Weather, no longer breaks `WEEWXtags.php`.
 - Two graphs of the reception, for stations that count it. They begin at 95%, or lower when the reception is weaker. One short bad moment gets a red mark with its number (`aurora_images.py`).

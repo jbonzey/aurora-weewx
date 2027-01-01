@@ -263,22 +263,6 @@ Astronomical tags/calculations
 //
 // WEEWXtags.php v#end raw$version#raw
 //
-// allow viewing of generated source
-if ( isset($_REQUEST['sce']) && strtolower($_REQUEST['sce']) == 'view' ) {
-//--self downloader --
-   $filenameReal = __FILE__;
-   $download_size = filesize($filenameReal);
-   header('Pragma: public');
-   header('Cache-Control: private');
-   header('Cache-Control: no-cache, must-revalidate');
-   header("Content-type: text/plain");
-   header("Accept-Ranges: bytes");
-   header("Content-Length: $download_size");
-   header('Connection: close');
-   readfile($filenameReal);
-   exit;
-}
-//
 // Units
 // -----#end raw
 #raw $uomtemp = #end raw '$unit.unit_type.outTemp[-1:]'; //  = 'C', 'F',  (or  'C', 'F', or '&deg;C', '&deg;F' )

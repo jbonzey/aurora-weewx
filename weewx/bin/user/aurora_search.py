@@ -1332,11 +1332,11 @@ class SundryTags(weewx.cheetahgenerator.SearchList):
             return ll_str
 
         # latitude
-        _lat_f = self.generator.stn_info.latitude_f
+        _lat_f = round(self.generator.stn_info.latitude_f, 2)     # rounded, because anybody can read the tags file
         lat_str = ll_to_str(_lat_f)
 
         # longitude
-        _long_f = self.generator.stn_info.longitude_f
+        _long_f = round(self.generator.stn_info.longitude_f, 2)
         long_str = ll_to_str(_long_f)
 
         # create a small dictionary with the tag names (keys) we want to use

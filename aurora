@@ -2,8 +2,9 @@
 # aurora - sets up Aurora for WeeWX, updates it, goes back to the version before (undo), and shows how it is doing.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.9   01-Jan-2027
+# Version 0.9.0   01-Jan-2027
 # Revision history
+#   0.9.0  01-Jan-2027  rounds the place in the monthly and yearly reports that are there already
 #   0.8.9  01-Jan-2027  same as 0.8.8, the number goes along with the release
 #   0.8.8  31-Dec-2026  a first setup with a volunteer as the snow station works again; a month that WeeWX and the older reports both have is put together
 #   0.8.7  31-Dec-2026  works again where WeeWX was installed with pip and the computer's own Python has configobj
@@ -1240,6 +1241,37 @@ def put_site(pc, release, a):
     return added
 
 
+def round_place(text):
+    """a monthly or yearly report with the place in its LAT and LONG line rounded, like everywhere else on the website. bytes in, bytes out; nothing else changes"""
+    def one(m):
+        out = []
+        for t, wide in ((m.group(2), 2), (m.group(4), 3)):
+            n = [float(x) for x in re.findall(rb'\d+(?:\.\d+)?', t)[:3]]                # 39-48.18, 39 48 11 or 39.803
+            if not n:
+                out.append(t)
+                continue
+            v = round(sum(x / 60 ** i for i, x in enumerate(n)) * 100)
+            side = re.search(rb'[NSEW]', t.upper())
+            out.append(b'%s%0*d-%05.2f%s' % (b'-' if t.lstrip().startswith(b'-') else b'', wide, v // 100, v % 100 * 0.6, b' ' + side.group() if side else b''))
+        return m.group(1) + out[0] + b'    ' + m.group(3) + out[1]
+    return re.sub(rb'(?m)^(.*?\bLAT(?:ITUDE)?: *)([^\r\n]*?)[ \t]*(\bLONG?(?:ITUDE)?: *)([^\r\n]*?)(?=[ \t]*\r?$)', one, text, count=1)
+
+
+def round_reports(pc):
+    """WeeWX makes the report of a past month only once, so the ones from before 0.9.0 still have the exact place. Hands back how many were changed"""
+    n = 0
+    for d in (os.path.join(pc.made, 'NOAA'), os.path.join(pc.own, 'NOAA')):               # own/NOAA has Aurora's copies of the older reports, the owner's own files stay as they are
+        for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            p = os.path.join(d, f)
+            if re.match(r'(NOAA|older)-\d{4}(-\d\d)?\.txt$', f) and os.path.isfile(p):
+                old = read(p, 'rb')
+                new = round_place(old)
+                if new != old:
+                    write(p, new, like=os.stat(p))               # a new time on it, so the upload sends it
+                    n += 1
+    return n
+
+
 def keep(pc):
     """a full copy of what is there now: settings, plugin, website files. Returns its folder"""
     st = state(pc)
@@ -1610,6 +1642,9 @@ def put_in(pc, a, say, first_time_ok=True):
         FB.step('look')
         FB.now('Putting the pages together')
         added = put_site(pc, HERE, a)
+        n = round_reports(pc)
+        if n and not fresh:
+            say('The place in %d monthly and yearly report%s is rounded now, like on the rest of your website.' % (n, '' if n == 1 else 's'))
         w = json.loads(read(os.path.join(B, 'what.json')))
         w['reports'] = added
         write(os.path.join(B, 'what.json'), json.dumps(w), 0o600)

@@ -2,8 +2,9 @@
 // map.php - the moving radar map, centered on the station.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.7.7   30-Dec-2026
+// Version 0.9.0   01-Jan-2027
 // Revision history
+//   0.9.0  01-Jan-2027  the newest radar picture comes first, the older ones after it; the backup radar no longer flashes up while the picture is on its way
 //   0.7.7  30-Dec-2026  the credits go away 5 seconds after the map is drawn; they stay in the bottom line and under About (OpenStreetMap allows this)
 //   0.6.2  29-Dec-2026  the map no longer shakes when the list below it changes; on the phone the credits are only below the map
 //   0.4.0  27-Dec-2026  joined with auburnweatherlive.com: webcam, snow and Station page behind settings, radar from NOAA
@@ -77,7 +78,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
 <script>
 (function () {
   var $ = function (i) { return document.getElementById(i); };
-  var list = [], at = 0, timer = null, playing = true, map, under, ready = false, nws = false, nwsAt = 0, wait = null, want = 0, was = false;
+  var list = [], at = 0, timer = null, playing = true, map, under, ready = false, nws = false, nwsAt = 0, wait = null, want = 0, was = false, rest = [], first = null, slow = null, late = false;
   var alerts = null, alertState = 'wait', moved = null, exact = false, seat = '', all = true;         /* all = draw watches and advisories too, not only the warnings. On from the start; the button under the map switches */
   function note(t) { $('note').textContent = t; $('note').style.display = t ? 'block' : 'none'; }
   var P = AURORA.point.split(',').map(Number), small = <?= $small ? 'true' : 'false' ?>;     /* rounded: about half a mile */
@@ -216,7 +217,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
     $('scrub').value = at;
     $('time').textContent = RAD.stamp(l[at].time, true);
     var last = l[l.length - 1].time;
-    if (!nws) { note(RAD.isOld(last) && (last >= want || was) ? 'Radar delayed. Latest is ' + RAD.stamp(last, true) : ''); }      /* the backup radar keeps its own label */
+    if (!nws) { note(late && RAD.isOld(last) ? 'Loading the radar...' : RAD.isOld(last) && (last >= want || was) ? 'Radar delayed. Latest is ' + RAD.stamp(last, true) : ''); }      /* the backup radar keeps its own label */
   }
   function step() {
     clearTimeout(timer);
@@ -226,15 +227,27 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
     timer = setTimeout(step, at === n - 1 ? 2000 : 400);
   }
   function drop(f) { if (map.getLayer(f.id)) { map.removeLayer(f.id); } if (map.getSource(f.id)) { map.removeSource(f.id); } }
-  function check() {                             /* nothing usable 8 seconds after asking: NWS loop */
-    clearTimeout(wait);
-    was = $('note').style.display === 'block';      /* no "Radar delayed" while newer pictures are still on their way */
+  /* old frames saved in the browser don't count: is newer radar still missing? */
+  function missing() { var l = live(), last = l.length ? l[l.length - 1].time : 0; return RAD.isOld(last) && last < want; }
+  function onWay() { return list.some(function (f) { return !f.good && !f.bad && !RAD.isOld(f.time); }); }
+  function check() {                             /* nothing usable 8 seconds after asking: NWS loop, or 20 seconds when NOAA has answered and pieces are coming in */
+    clearTimeout(wait); clearTimeout(slow); late = false;
+    was = $('note').style.display === 'block' && $('note').textContent.indexOf('Loading') !== 0;      /* no "Radar delayed" while newer pictures are still on their way */
+    slow = setTimeout(function () { if (!nws && missing()) { late = true; note('Loading the radar...'); } }, 3000);      /* an empty map must not look like clear skies */
     wait = setTimeout(function () {
-      /* old frames saved in the browser don't count: if newer radar should exist but won't load, show NWS */
-      var l = live(), last = l.length ? l[l.length - 1].time : 0;
-      if (RAD.isOld(last) && last < want) { backup(true); }
+      if (!missing()) { return; }
+      if (!onWay()) { late = false; backup(true); return; }
+      more();                                    /* the newest is slow: the one before it may be faster */
+      wait = setTimeout(function () { late = false; if (missing()) { backup(true); } }, RAD.most - RAD.wait);
     }, RAD.wait);
   }
+  function add(f) {
+    list.push(f);
+    list.sort(function (a, b) { return a.time - b.time; });
+    map.addSource(f.id, { type: 'raster', tileSize: RAD.size, maxzoom: RAD.deep, tiles: ['radar://' + RAD.tile(f.path, '{z}', '{x}', '{y}')] });
+    map.addLayer({ id: f.id, type: 'raster', source: f.id, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 0 }, 'raster-fade-duration': 0 } }, under);
+  }
+  function more() { first = null; rest.splice(0).forEach(add); }      /* the older pictures, newest first */
   function load() {
     if (!ready) { want = Infinity; check(); return; }
     want = Infinity;
@@ -243,15 +256,11 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
       want = got[got.length - 1].time;
       var l = live(), wasLast = !l.length || at === l.length - 1, t = l.length ? l[at].time : 0;
       list = list.filter(function (f) { if (f.good) { return true; } drop(f); return false; });   /* try failed ones again */
-      got.forEach(function (f) {
-        var have = list.filter(function (x) { return x.time === f.time; })[0];
-        if (have) { return; }
-        f.id = 'r' + f.time; f.good = false;
-        list.push(f);
-        map.addSource(f.id, { type: 'raster', tileSize: RAD.size, maxzoom: RAD.deep, tiles: ['radar://' + RAD.tile(f.path, '{z}', '{x}', '{y}')] });
-        map.addLayer({ id: f.id, type: 'raster', source: f.id, paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 0 }, 'raster-fade-duration': 0 } }, under);
-      });
-      list.sort(function (a, b) { return a.time - b.time; });
+      /* the newest picture goes first, by itself, because that is the one people want to see. The others follow as soon as it is there */
+      rest = got.filter(function (f) { return !list.some(function (x) { return x.time === f.time; }); }).reverse();
+      rest.forEach(function (f) { f.id = 'r' + f.time; f.good = f.bad = false; });
+      first = rest.shift() || null;
+      if (first) { add(first); }
       while (live().length > RAD.frames) { drop(live()[0]); list.splice(list.indexOf(live()[0]), 1); }
       l = live();
       if (l.length) { show(wasLast ? l.length - 1 : Math.max(0, l.findIndex(function (f) { return f.time >= t; }))); }
@@ -262,6 +271,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
     if (f.good || f.bad || !map.getSource(f.id) || !map.isSourceLoaded(f.id)) { return; }
     var l = live(), end = !l.length || at === l.length - 1, cur = l[at];
     f.good = true;
+    if (!RAD.isOld(f.time)) { late = false; }
+    if (f === first) { more(); }
     if (nws && !RAD.isOld(f.time)) { backup(false); map.resize(); }
     if (end || !cur) { show(live().length - 1); } else { show(live().indexOf(cur)); }
     if (playing && !timer) { timer = setTimeout(step, 2000); }
@@ -270,11 +281,11 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2
     if (!/^r\d/.test(e.sourceId || '') || !e.tile || e.tile.state !== 'loaded') { return; }
     list.filter(function (x) { return x.id === e.sourceId; }).forEach(whole);
   });
-  map.on('idle', function () { list.forEach(whole); });
+  map.on('idle', function () { list.slice().forEach(whole); });
   map.on('error', function (e) {
     if (!/^r\d/.test(e.sourceId || '')) { return; }
     var f = list.filter(function (x) { return x.id === e.sourceId; })[0];
-    if (f) { f.bad = true; }
+    if (f) { f.bad = true; if (f === first) { more(); } }
     if (list.length && list.every(function (x) { return x.bad && !x.good; })) { backup(true); }
   });
   map.on('load', function () {

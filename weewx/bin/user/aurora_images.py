@@ -1,8 +1,9 @@
 # aurora_images.py - draws the graphs with WeeWX's own program, and gives the reception charts room for a weak signal
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.9   01-Jan-2027
+# Version 0.9.0   01-Jan-2027
 # Revision history
+#   0.9.0  01-Jan-2027  same as 0.8.9, the number goes along with the release
 #   0.8.9  01-Jan-2027  same as 0.8.8, the number goes along with the release
 #   0.8.8  31-Dec-2026  same as 0.8.7, the number goes along with the release
 #   0.8.7  31-Dec-2026  one short bad moment gets a mark with its number, and no longer flattens the rest of the chart
@@ -22,7 +23,7 @@ from weeutil.weeutil import to_bool
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.8.9'
+VERSION = '0.9.0'
 FLOORS = ((90, 2), (80, 5), (50, 10), (0, 20))         # the bottom of the chart, and the step between its lines
 DIPS, SHORT = 3, 3                                     # so many dips of at most so many records are left out
 RED = '#c82020'

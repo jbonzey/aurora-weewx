@@ -3,13 +3,15 @@
    Lower 48 states, Alaska and Hawaii: the place in the settings decides which one.
    Copyright (c) 2026 John Bonzey
    Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-   Version 0.4.0   27-Dec-2026
+   Version 0.9.0   01-Jan-2027
    Revision history
+     0.9.0  01-Jan-2027  a longer wait when NOAA has answered and the picture is on its way
      0.4.0  27-Dec-2026  first version */
 var RAD = {
   frames: 12,           /* 12 frames, 10 minutes apart = 2 hours */
   nws: '',              /* the nearest National Weather Service radar loop, the backup */
-  wait: 8000,           /* no radar after 8 seconds: show the National Weather Service loop */
+  wait: 8000,           /* NOAA has not answered after 8 seconds: show the National Weather Service loop */
+  most: 20000,          /* NOAA has answered and the newest picture is on its way: wait this long for it */
   every: 300000         /* look for new radar every 5 minutes */
 };
 (function () {          /* to try the other two: map.php?look=alaska or map.php?look=hawaii */

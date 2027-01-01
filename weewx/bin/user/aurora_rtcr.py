@@ -314,7 +314,7 @@ except ImportError:
 
 
 # version number of this script
-RTCR_VERSION = '0.3.12'
+RTCR_VERSION = '0.3.13'
 
 
 def ensure_text(value):
@@ -2030,10 +2030,11 @@ class RealtimeClientrawThread(threading.Thread):
         # 159 - wet bulb temperature (Celsius)
         wb = packet_wx.get('wet_bulb')
         data[159] = wb if wb is not None else 0.0
-        # 160 - latitude (-ve for south)
-        data[160] = self.latitude
-        # 161 -  longitude (-ve for east)
-        data[161] = -1 * self.longitude
+        # 160 - latitude (-ve for south). Anybody can read this file, so the
+        # place is rounded to within about half a mile
+        data[160] = round(self.latitude, 2)
+        # 161 -  longitude (-ve for east), rounded too
+        data[161] = round(-1 * self.longitude, 2)
         # 162 - 9am reset rainfall total (mm)
         nineam_rain_vt = ValueTuple(self.buffer['rain'].nineam_sum,
                                     rain_unit,

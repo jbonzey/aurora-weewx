@@ -1,8 +1,9 @@
 # buoys.py - finds the buoys around a station and draws the map for them, on the owner's own computer.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.6   31-Dec-2026
+# Version 0.9.0   01-Jan-2027
 # Revision history
+#   0.9.0  01-Jan-2027  the station is drawn at its rounded place, never at the exact one
 #   0.8.6  31-Dec-2026  every map is as big as the one of auburnweatherlive.com, about 345 by 276 miles, and slides to where the most buoys are. All of them that fit are on it
 #   0.8.3  31-Dec-2026  more stations on the shore of the lakes, because the buoys there are out of the water in winter
 #   0.8.2  30-Dec-2026  one side may have two more buoys than the other; three buoys that send nothing the map can show are off the list
@@ -218,7 +219,7 @@ def draw(lat, lon, town, west, north, L):
     boxes += [(x - 8, y - 8, x + 8, y + 8) for _, x, y in B] + [(hx - 6, hy - 6, hx + 6, hy + 6)]
     T = []
     side = spot(hx, hy, len(town) * 9.6 + 2, 18, 9)
-    T.append([town, round(lat, 3), round(lon, 3), ('home ' + (side or '')).strip()])
+    T.append([town, round(lat, 2), round(lon, 2), ('home ' + (side or '')).strip()])
     first = min(L, key=lambda s: (not s['now'], s['shore'], s['far']))['id']
     # many orders are tried. The best one leaves no name out, then has room for the wind at each, and then the fewest names over land
     dry, start, best = {}, list(boxes), None
@@ -290,6 +291,7 @@ def draw(lat, lon, town, west, north, L):
 
 def settings(lat, lon, town):
     """(settings for the website, the picture), or None when there is no water near"""
+    lat, lon = round(lat, 2), round(lon, 2)                      # anybody can see the map, so the station is drawn within about half a mile
     best = None
     for west, north, L in window(lat, lon):
         L = sorted(L, key=lambda s: (s['lat'], s['lon']))
