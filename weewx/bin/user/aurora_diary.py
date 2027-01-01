@@ -1,8 +1,9 @@
 # aurora_diary.py - remembers what went wrong and when it worked again, for  sudo aurora status
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.8   31-Dec-2026
+# Version 0.8.9   01-Jan-2027
 # Revision history
+#   0.8.9  01-Jan-2027  same as 0.8.8, the number goes along with the release
 #   0.8.8  31-Dec-2026  same as 0.8.7, the number goes along with the release
 #   0.8.7  31-Dec-2026  own_moment(): every website asks the weather services at its own moment
 #   0.8.6  31-Dec-2026  watch(): how each sensor is doing, for the Station page and the report; the restart of the first update is in it also when there was an older gap
@@ -39,7 +40,7 @@ import zlib
 
 log = logging.getLogger(__name__)
 
-VERSION = '0.8.8'
+VERSION = '0.8.9'
 FILE_NAME = 'diary.json'
 KEEP = 90 * 86400
 MOST = 1500                                   # lines. A connection that comes and goes all day must not make the file big

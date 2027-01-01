@@ -2,8 +2,9 @@
 // aurora-data.php - hands the station's numbers to the pages as JSON.
 // Copyright (c) 2026 John Bonzey
 // Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-// Version 0.8.8   31-Dec-2026
+// Version 0.8.9   01-Jan-2027
 // Revision history
+//   0.8.9  01-Jan-2027  today's top gust shows in the monthly reports again, and counts for this month and this year
 //   0.8.8  31-Dec-2026  older reports count for this month and this year too, and fill in the month WeeWX started; records that the reports don't have show on the main page after 10 years of WeeWX
 //   0.8.6  31-Dec-2026  how each sensor is doing, for the Station page
 //   0.8.1  30-Dec-2026  a buoy that has sent nothing for over a year is left out
@@ -948,6 +949,7 @@ function aw_avgwind(): array
 // Nothing while the tags still belong to yesterday (the first minutes after midnight)
 function aw_sofar(): ?array
 {
+    global $SITE;
     if (aw_n('maxtemp') === null || aw_n('monthrn') === null || aw_n('yearrn') === null) { return null; }
     if (sprintf('%d-%d-%d', aw_n('date_year'), aw_n('date_month'), aw_n('date_day')) !== date('Y-n-j')) { return null; }
     $t = fn(string $n): ?string => aw_time($n) === null ? null : date('H:i', (int)strtotime((string)aw_time($n)));

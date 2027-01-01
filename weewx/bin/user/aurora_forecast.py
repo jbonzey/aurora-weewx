@@ -1,8 +1,9 @@
 # aurora_forecast.py - the forecast words, the five days and the alerts at the top of the main page, for any place in the USA.
 # Copyright (c) 2026 John Bonzey
 # Part of Aurora for WeeWX. Free software under the GNU General Public License, version 3 or later (see LICENSE). It comes without any warranty.
-# Version 0.8.7   31-Dec-2026
+# Version 0.8.9   01-Jan-2027
 # Revision history
+#   0.8.9  01-Jan-2027  with an owner's own Claude key the question to Claude is made right again; before, the plain headline always came up
 #   0.8.7  31-Dec-2026  the Weather Service is asked at most once every 5 minutes, also when WeeWX saves every minute, and each website asks at its own moment
 #   0.8.4  31-Dec-2026  a look without an answer goes in the diary
 #   0.8.0  30-Dec-2026  the night low and a few words for each day, for the phone
@@ -583,7 +584,7 @@ def ask_once(cs, recent, model, wrong='', o=None, serious=False):
         parts = ['"%s": %s' % (label(evening(q), not q['isDaytime'], first), q['detailedForecast']) for q in (c['p'], c['night']) if q]
         src.append('Card %d. %s' % (i + 1, ' '.join(parts)))
     src = '\n'.join(src)
-    ask = 'It is %s%s in ' + TOWN.replace('%', '') + '.\n\nMeasured by the home station:\n%s\n\nForecast from the National Weather Service:\n%s\n\nRecent headlines, for variety:\n%s\n' % (
+    ask = ('It is %s%s in ' + TOWN.replace('%', '%%') + '.\n\nMeasured by the home station:\n%s\n\nForecast from the National Weather Service:\n%s\n\nRecent headlines, for variety:\n%s\n') % (
         now().strftime('%A, %B %-d, %-I:%M %p'), ' (%s)' % holiday(now().date()) if holiday(now().date()) else '', told(o) or '- not available right now', src, '\n'.join('- ' + h for h in recent[-6:]) or '- none')
     if serious:
         ask += '\nThe weather is dangerous for some people right now. Be plain and calm this time, nothing playful.\n'

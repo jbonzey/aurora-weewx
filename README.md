@@ -28,7 +28,7 @@ You answer a few questions in your web browser. Aurora does the rest.
 - **Your webcam**, if you have one, on the front page and on a page of its own.
 - **More on the front page.** Air quality or how fast you would sunburn, how high the fire risk is, and the warmest, coldest and wettest places in the USA yesterday.
 - **A More menu.** Airport weather, earthquakes, sun and moon, buoys, a page about your station, and a way to contact you.
-- **A Station page.** Shows at a glance whether everything is working, from the battery to the last upload. Every sensor has a line of its own: working, comes and goes, or silent. With a RTLDavis receiver it also counts how often the station was lost.
+- **A Station page.** Shows at a glance whether everything is working, from the battery to the last upload. Every sensor has a line of its own: working, comes and goes, or silent. With an RTLDavis receiver it also counts how often the station was lost.
 
 ### The week ahead and hour by hour
 ![The forecast page, with weather alerts and the week ahead](docs/forecast.jpg)
