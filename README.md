@@ -80,7 +80,7 @@ This was a small desktop computer (Intel Core i5-8259U). WeeWX receives this sta
 
 ## Set it up, step by step
 
-It takes about 10 minutes. Do this on the computer that runs WeeWX.
+Answering the questions takes about 10 minutes. Installing takes another 10 to 25 minutes, and you can watch how far it is. Do this on the computer that runs WeeWX.
 
 **1. Download it.** Open the [newest release](https://github.com/jbonzey/weewx-aurora-website/releases/latest). Scroll down to **Assets** and click the file **weewx-aurora-website-...zip**. It goes to your Downloads folder.
 
@@ -96,13 +96,15 @@ Type your password if it asks. Nothing shows while you type, and that is normal.
 
 **4. Answer the questions.** Much is filled in already from WeeWX.
 
-![One of the setup pages](docs/setup.jpg)
+![The setup page for the snow station: one is suggested, and yellow labels show which ones are far away, much lower or miss some days](docs/setup.jpg)
+
+*Picking a snow station. Aurora suggests one and says what is wrong with the others.*
 
 | Page | What it asks | Good to know |
 | --- | --- | --- |
 | Your station | Name, town, place on the map, time zone | Check the town. It can show a bigger town nearby. Visitors only ever get a rounded place, within about a mile |
-| Website FTP login | Your web address and the login from your web host | Click **Test this login**. The folder is often `/public_html`. If your login opens right in the folder of the website, it is just `/` |
-| Weather history | A folder with older monthly reports, if you used another weather program before WeeWX | The WeeWX history is found by itself. See [Older reports](#older-reports) |
+| Website FTP login | Your web address and the login from your web host | Type the FTP server name exactly as your web host gives it, dot for dot. Then click **Test this login**. The folder is often `/public_html`. If your login opens right in the folder of the website, it is just `/` |
+| Weather history | A folder with older monthly reports, if you used another weather program before WeeWX. Then which official station to use for NOAA's normal highs and lows | The WeeWX history is found by itself. See [Older reports](#older-reports). For the normals one is suggested, with the reason. Not sure? Leave it as it is |
 | Snowfall | Where the snow numbers come from: automatic, measured by you, or no snow at all. Then which station, a backup, and who measures the snow on the ground near you | You see a card for each volunteer, and you pick. See [Snowfall](#snowfall) |
 | Webcam | Do you have a webcam picture online? | It has to be one picture with a file name that never changes, for example `latest.jpg`. The setup looks whether it is there. No is fine. The rest fills the space |
 | Extra sensors | Which ones to show, and a name for each | For example Greenhouse or Garage |
@@ -154,6 +156,7 @@ That last part matters most. In 24 snowy states we looked at more than 2,600 pla
 
 - It checks live who has reported in the last days, and who fills in late.
 - On time comes first. Then how far away he is, and whether he is about as high up as you are. Snow can be very different a few hundred feet higher.
+- Yellow labels show what to watch out for: far away, much lower or higher than you, or misses some days. Red means not on time. Under the backup it says why that one is suggested.
 - Up to 15 miles is best, up to 25 comes with a warning, and farther is not offered. When nobody near you is reliable, it says so and recommends measuring it yourself.
 - When a service is down, it goes by its own list, so the setup always works.
 
@@ -206,7 +209,7 @@ Is NOAA or another weather service down for a while? Aurora tries again by itsel
 - **The list of stations:** only if you say yes. Your site's name, town, state and web address are then shown on auburnweatherlive.com. Change your answer with `sudo aurora setup`, and you are off it.
 - **Updates:** never by themselves. The Station page tells when there is a new release. GitHub is asked once a day, by your computer.
 - **Easy on the weather services:** Aurora asks for something new only as often as it's needed. Alerts at most every 5 minutes, the forecast and air quality once an hour, NOAA's list for the USA once a day. Each station asks for alerts and air quality at its own moment, so they don't all come at once.
-- **Normals:** found by themselves. Once, your computer gets NOAA's 1991-2020 normal high, low and rain of the closest official station, up to 50 miles away. Your Station page names it under About. They are never mixed with your own readings.
+- **Normals:** the closest official station is suggested, up to 50 miles away, and you can pick another one in the setup, for example one at about your own height. Your computer gets its 1991-2020 normal high, low and rain from NOAA once. Your Station page names it under About. They are never mixed with your own readings.
 - **Air quality:** found by itself. Once an hour your computer reads the EPA's AirNow list and uses the closest place with official readings, up to 50 miles away. Nothing that close? Then the sunburn forecast is shown in its place.
 - **Snowfall:** only if you chose it in the setup. A few short looks a day for the official number, and once an hour from October to May for spotter reports. What you type in yourself is in a file of its own on your web host. No update touches it, and your computer keeps a copy.
 - **A sensor that is silent:** shows as `--`, and after 7 days without any value it is left out. It comes back by itself with the first new value.
